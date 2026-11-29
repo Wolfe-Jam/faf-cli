@@ -2,18 +2,40 @@ name: Update Homebrew
 on:
   push:
     tags: ["v*"]
+  # Re-send a published version to the tap by hand (also proves the App token).
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Published version to send to the tap (e.g. 8.13.0)"
+        required: true
+        type: string
+
+permissions: {}
 
 jobs:
   homebrew:
     runs-on: ubuntu-latest
     steps:
+      # A short-lived token from the wolfe-jam-homebrew GitHub App (Actions:
+      # write on the taps only), minted per run and expiring within the hour.
+      # It replaces the HOMEBREW_TAP_TOKEN personal token.
+      - name: Mint a token for the tap
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.HOMEBREW_APP_ID }}
+          private-key: ${{ secrets.HOMEBREW_APP_PRIVATE_KEY }}
+          owner: Wolfe-Jam
+          repositories: homebrew-faf
+
       - name: Update Homebrew formula
         run: |
-          VERSION="${GITHUB_REF#refs/tags/v}"
+          VERSION="${VERSION#v}"
           gh workflow run update-formula.yml \
             -R Wolfe-Jam/homebrew-faf \
             -f formula=faf-cli \
-            -f version=$VERSION \
+            -f version="$VERSION" \
             -f npm_package=faf-cli
         env:
-          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
