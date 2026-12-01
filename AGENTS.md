@@ -4,7 +4,7 @@
 
 # AGENTS.md — faf-cli
 
-CLI for IANA-registered .faf + .fafm — context DNA and portable agent memory, scored by the always-33 engine — TypeScript · type: cli · v8.13.0
+CLI for IANA-registered .faf + .fafm — context DNA and portable agent memory, scored by the always-33 engine — TypeScript · type: cli · v8.13.1
 
 > Authored by faf — do not edit the managed block; refresh with `faf export --agents`. Hand-written content outside the managed block is preserved.
 
@@ -72,7 +72,7 @@ npm run format -- --check
 # 1 other step in the file
 ```
 
-Also: `.github/workflows/claude-code-review.yml` (on pull_request) · `.github/workflows/claude.yml` (on issue_comment, pull_request_review_comment, issues, pull_request_review) · `.github/workflows/context7-refresh.yml` (on push, workflow_dispatch) · `.github/workflows/homebrew.yml` (on push) · `.github/workflows/publish-npm.yml` (on release, workflow_dispatch) · `.github/workflows/release.yml` (on push, workflow_dispatch) · and 1 more in `.github/workflows/`.
+Also: `.github/workflows/claude-code-review.yml` (on pull_request) · `.github/workflows/claude.yml` (on issue_comment, pull_request_review_comment, issues, pull_request_review) · `.github/workflows/context7-refresh.yml` (on push, workflow_dispatch) · `.github/workflows/homebrew.yml` (on push, workflow_dispatch) · `.github/workflows/publish-npm.yml` (on release, workflow_dispatch) · `.github/workflows/release.yml` (on push, workflow_dispatch) · and 1 more in `.github/workflows/`.
 
 ## Where things live
 
