@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Tools that write through the library can name the facts file the way `faf export` does.
 
 ### Added
-- `factsRefFor` is a root export. `faf export` passes it to every writer, so the MCPs that compose the writers name a legacy `.faf` or a `project.faf` one folder up the same way (`claim=.faf`, `../project.faf`), not `project.faf`.
+- **`factsRefFor` is a root export** ([#293](https://github.com/Wolfe-Jam/faf-cli/pull/293)). `faf export` passes it to every writer, so the MCPs that compose the writers name a legacy `.faf` or a `project.faf` one folder up the same way (`claim=.faf`, `../project.faf`), not `project.faf`.
 
 ## [8.13.0] - 2026-11-26 — The Every Repo Edition
 
