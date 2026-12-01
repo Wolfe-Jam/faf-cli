@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `factsRefFor` is a root export. `faf export` passes it to every writer, so the MCPs that compose the writers name a legacy `.faf` or a `project.faf` one folder up the same way (`claim=.faf`, `../project.faf`), not `project.faf`.
+
 ## [8.13.0] - 2026-11-26 — The Every Repo Edition
 
 faf auto knows Cargo workspaces and Agent Plugins, and AGENTS.md carries the release gate and the CI checks.
