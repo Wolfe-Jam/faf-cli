@@ -30,6 +30,7 @@ export { findFafFile, readFaf, readFafRaw } from './interop/faf.js';
 // How a context file written into a folder names the facts file (the AGENTS.md
 // pointer, every claim= stamp): `faf export` passes it to each writer, so an
 // MCP that composes the writers passes the same and writes the same bytes.
+// Both paths must exist: create the folder first, and pass a found facts file.
 export { factsRefFor } from './interop/faf.js';
 // Home / filesystem-root guard — the check `faf init` / `faf auto` / `faf go`
 // refuse on, by identity (device + inode), not spelling. Consumers (faf-mcp,

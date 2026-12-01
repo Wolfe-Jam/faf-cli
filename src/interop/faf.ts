@@ -456,6 +456,10 @@ export function gitRepoRel(fafPath: string, cwd: string = process.cwd()): string
  * outside the project (an `--output` elsewhere), the path would climb out and
  * carry this machine's folders into a file meant to be shared, so it is the
  * file name alone.
+ *
+ * Both paths must exist: it resolves real paths, so a `dir` not yet created
+ * throws ENOENT. Create the folder first (as `faf export` does) and pass a
+ * found facts file, never `findFafFile()`'s null.
  */
 export function factsRefFor(dir: string, fafPath: string): string {
   const realDir = realpathSync(dir);

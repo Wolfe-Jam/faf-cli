@@ -32,13 +32,34 @@ describe('PIT: factsRefFor is a root export', () => {
     expect(api.factsRefFor(pkg, join(root, 'project.faf'))).toBe('../project.faf');
   });
 
-  test('passed to a root writer, it is the claim= the file carries', () => {
-    const dir = realpathSync(tempFolders.mkdtemp(join(tmpdir(), 'faf-ref-writer-')));
-    writeFileSync(join(dir, '.faf'), FAF);
-    const fafPath = join(dir, '.faf');
-    api.writeAgentsMd(dir, api.enrichFromRepo(dir, api.readFaf(fafPath)), api.factsRefFor(dir, fafPath));
-    const agents = readFileSync(join(dir, 'AGENTS.md'), 'utf-8');
-    expect(agents).toContain('claim=.faf');
-    expect(agents).not.toContain('claim=project.faf');
-  });
+  // Every root writer, end to end: the claim= stamp each file carries is the
+  // path factsRefFor returns, for a legacy .faf and for a project.faf one up.
+  const WRITERS: Array<[string, (dir: string, fafPath: string, ref: string) => void]> = [
+    ['AGENTS.md', (d, f, r) => api.writeAgentsMd(d, api.enrichFromRepo(d, api.readFaf(f)), r)],
+    ['GEMINI.md', (d, f, r) => api.writeGeminiMd(d, api.enrichFromRepo(d, api.readFaf(f)), r)],
+    ['.cursorrules', (d, f, r) => api.writeCursorrules(d, api.readFaf(f), r)],
+    ['.github/copilot-instructions.md', (d, f, r) => api.writeCopilotInstructions(d, api.readFaf(f), r)],
+  ];
+
+  for (const [file, write] of WRITERS) {
+    test(`${file}: a legacy .faf is stamped claim=.faf`, () => {
+      const dir = realpathSync(tempFolders.mkdtemp(join(tmpdir(), 'faf-ref-legacy-w-')));
+      writeFileSync(join(dir, '.faf'), FAF);
+      const fafPath = join(dir, '.faf');
+      write(dir, fafPath, api.factsRefFor(dir, fafPath));
+      const text = readFileSync(join(dir, file), 'utf-8');
+      expect(text).toContain('claim=.faf');
+      expect(text).not.toContain('claim=project.faf');
+    });
+
+    test(`${file}: a project.faf one folder up is stamped claim=../project.faf`, () => {
+      const root = realpathSync(tempFolders.mkdtemp(join(tmpdir(), 'faf-ref-parent-w-')));
+      const pkg = join(root, 'pkg');
+      mkdirSync(pkg);
+      writeFileSync(join(root, 'project.faf'), FAF);
+      const fafPath = join(root, 'project.faf');
+      write(pkg, fafPath, api.factsRefFor(pkg, fafPath));
+      expect(readFileSync(join(pkg, file), 'utf-8')).toContain('claim=../project.faf');
+    });
+  }
 });
