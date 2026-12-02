@@ -449,7 +449,7 @@ export function gitRepoRel(fafPath: string, cwd: string = process.cwd()): string
  * How the context files faf writes into `dir` name the facts file: the AGENTS.md
  * pointer, the `claim=` stamp and the "Authored from" line. One rule for every
  * file: the path from `dir` (the folder faf writes into, the project folder by
- * default) to the real facts file, also for a file in a subfolder such as
+ * default) to the facts file as found, also for a file in a subfolder such as
  * `.github/copilot-instructions.md`. It names the facts file; it is not a link
  * relative to each file. It finds a legacy `.faf` or a project.faf one folder
  * up, and uses real folder paths so a symlinked folder still resolves; a linked
