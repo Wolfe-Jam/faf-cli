@@ -42,7 +42,7 @@ export function showCommand(options: ShowOptions = {}): void {
   const data = readFaf(fafPath);
   // Real scorer — never a reimplementation. Same pipeline as export --html.
   const result = withKernel(fafPath, () => scoreFafYaml(readFafRaw(fafPath)));
-  writeProjectHtml(dir, data, result, factsRefFor(dir, fafPath), { force: options.force });
+  writeProjectHtml(dir, data, result, factsRefFor(dir, fafPath), { force: options.force, legacyFafPath: fafPath });
 
   const htmlPath = join(dir, 'project.html');
   const opened = openInBrowser(htmlPath);

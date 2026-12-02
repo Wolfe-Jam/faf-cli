@@ -1,4 +1,4 @@
-import { join } from 'path';
+import { basename, isAbsolute, join } from 'path';
 import { deprecate } from 'node:util';
 import type { FafData, ScoreResult } from '../core/types.js';
 import { FAF_HEX } from '../ui/colors.js';
@@ -74,6 +74,24 @@ export function renderProjectHtml(
   result: ScoreResult,
   fafPath = 'project.faf',
 ): string {
+  // A path given as absolute is this machine's: only its file name reaches the page.
+  const ref = isAbsolute(fafPath) ? basename(fafPath) : fafPath;
+  return renderPage(data, result, ref, ref);
+}
+
+/** The page faf wrote before #300 (every release up to 8.13.1): `project.faf`
+ *  in the title, description and eyebrow, and the facts file's absolute path
+ *  in the footer. Used only to recognise such a page as faf's. */
+function renderLegacyProjectHtml(data: FafData, result: ScoreResult, absoluteFafPath: string): string {
+  return renderPage(data, result, 'project.faf', absoluteFafPath);
+}
+
+function renderPage(
+  data: FafData,
+  result: ScoreResult,
+  label: string,
+  footer: string,
+): string {
   const name = esc(data.project?.name ?? 'Project');
   const tierName = result.tier?.name ?? 'WHITE';
   const vis = TIER_VIS[tierName] ?? TIER_VIS.WHITE;
@@ -111,8 +129,8 @@ export function renderProjectHtml(
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>${name} — ${esc(fafPath)}</title>
-<meta name="description" content="Visual render of ${esc(fafPath)}. Authored by faf — humans like visuals, we gave them one.">
+<title>${name} — ${esc(label)}</title>
+<meta name="description" content="Visual render of ${esc(label)}. Authored by faf — humans like visuals, we gave them one.">
 <meta name="robots" content="index,follow">
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
@@ -144,7 +162,7 @@ footer strong{color:#e6edf3}
 <body>
 <div class="wrap">
 <div class="bar"></div>
-<div class="eyebrow">${esc(fafPath)} · visual render</div>
+<div class="eyebrow">${esc(label)} · visual render</div>
 <header>
 <h1>${name}</h1>
 <span class="badge">${vis.glyph} ${esc(tierName)}</span>
@@ -178,7 +196,7 @@ ${
 </section>
 
 <footer>
-Rendered on-demand from your current <strong>${esc(fafPath)}</strong><br>
+Rendered on-demand from your current <strong>${esc(footer)}</strong><br>
 <strong>Humans like visuals. <span style="color:#00D4D4">We gave them one.</span></strong>
 </footer>
 </div>
@@ -187,11 +205,12 @@ Rendered on-demand from your current <strong>${esc(fafPath)}</strong><br>
 `;
 }
 
-/** The start of faf's mark in every project.html it renders: the description
- *  line (`<meta name="description" content="Visual render of <facts file>. …
- *  by faf — …">`). Before #300 it always said `project.faf`; the shorter start
- *  matches those pages and the new ones. */
-const HTML_MARK = '<meta name="description" content="Visual render of ';
+/** faf's mark in every project.html it renders: the description line,
+ *  `<meta name="description" content="Visual render of <facts file>. Authored
+ *  by faf — …">`. Before #300 the facts file was always `project.faf`; the
+ *  pattern matches those pages and the new ones, and not a hand page that only
+ *  starts the same way. */
+const HTML_MARK = /^<meta name="description" content="Visual render of [^"]+\. Authored by faf — /;
 
 /** True when `bytes` are a project.html faf rendered: a line that is faf's
  *  description meta (every faf release has written it). */
@@ -199,7 +218,7 @@ export function hasProjectHtmlMark(bytes: Uint8Array): boolean {
   return new TextDecoder()
     .decode(bytes)
     .split(/\r?\n/)
-    .some(line => line.trim().startsWith(HTML_MARK) && line.includes(' by faf'));
+    .some(line => HTML_MARK.test(line.trim()));
 }
 
 /** Options for {@link writeProjectHtml}. */
@@ -208,6 +227,11 @@ export interface ProjectHtmlWriteOptions {
    *  since faf wrote it, or from before 7.13 — the explicit overwrite
    *  (`--force`). Default: it is refused and left as it is. */
   force?: boolean;
+  /** The facts file's absolute path, as faf's commands found it: a page faf
+   *  wrote before #300 named it in the footer, and is recognised by it (a page
+   *  from before 7.13, with no render hash, that is exactly that render is
+   *  faf's and is replaced). Never written to the page. */
+  legacyFafPath?: string;
 }
 
 /** Write project.html beside project.faf (repo root) — atomically, and never
@@ -231,6 +255,7 @@ export function writeProjectHtml(
     hasMark: hasProjectHtmlMark,
     mark: "faf mark (the `Visual render of …` description line)",
     force: write.force,
+    legacy: write.legacyFafPath ? [renderLegacyProjectHtml(data, result, write.legacyFafPath)] : undefined,
   });
 }
 

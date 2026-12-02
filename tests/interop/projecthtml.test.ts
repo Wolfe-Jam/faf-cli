@@ -98,11 +98,12 @@ describe('ENGINE: interop/projecthtml', () => {
     expect(html).toContain('inherited from Wolfe-Jam/private-src');
   });
 
-  test('includes the source faf path (HTML-escaped)', () => {
+  test('names the facts file (HTML-escaped); an absolute path gives only its file name (#300)', () => {
     const html = renderProjectHtml(data, result, '/repo/project.faf');
     expect(html).toContain('Rendered on-demand from your current');
-    expect(html).toContain('/repo/project.faf');
-    const evil = renderProjectHtml(data, result, '/x/<b>p</b>.faf');
+    expect(html).toContain('current <strong>project.faf</strong>');
+    expect(html).not.toContain('/repo/');
+    const evil = renderProjectHtml(data, result, 'x/<b>p</b>.faf');
     expect(evil).not.toContain('<b>p</b>');
     expect(evil).toContain('&lt;b&gt;');
   });
@@ -184,10 +185,39 @@ describe('PIT: project.html names the facts file as found (#300)', () => {
     }
   });
 
+  test('a page from before 7.13 (no render hash, absolute footer) is faf\'s: faf export updates it, exit 0', () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'faf-html-pre713-')));
+    try {
+      writeFileSync(join(dir, 'project.faf'), FAF);
+      execFileSync(process.execPath, [CLI, 'export', '--html'], { cwd: dir, stdio: 'ignore' });
+      // The page an older release wrote: project.faf in the head, this folder's
+      // absolute path in the footer, and no faf-render line (before 7.13).
+      const now = readFileSync(join(dir, 'project.html'), 'utf-8');
+      const old = now
+        .split('\n')
+        .filter((l) => !l.startsWith('<meta name="faf-render"'))
+        .join('\n')
+        .replace('current <strong>project.faf</strong>', `current <strong>${join(dir, 'project.faf')}</strong>`);
+      writeFileSync(join(dir, 'project.html'), old);
+      execFileSync(process.execPath, [CLI, 'export', '--html'], { cwd: dir, stdio: 'ignore' }); // throws on a non-zero exit
+      const after = readFileSync(join(dir, 'project.html'), 'utf-8');
+      expect(after).toBe(now);
+      expect(after).not.toContain(dir);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('the library renderer keeps an absolute path off the page: only the file name', () => {
+    const html = renderProjectHtml({ project: { name: 'p' } } as FafData, { score: 0, tier: { name: 'WHITE' } } as unknown as ScoreResult, '/home/someone/work/repo/.faf');
+    expect(html).not.toContain('/home/someone');
+    expect(html).toContain('<title>p — .faf</title>');
+  });
+
   test('a page from before still carries faf\'s mark, so faf may replace it', () => {
     const old = '<head>\n<meta name="description" content="Visual render of project.faf. Authored by faf — humans like visuals, we gave them one.">\n</head>';
     expect(hasProjectHtmlMark(new TextEncoder().encode(old))).toBe(true);
-    const hand = '<meta name="description" content="Visual render of my notes.">';
+    const hand = '<meta name="description" content="Visual render of our roadmap, drawn by fafnir">';
     expect(hasProjectHtmlMark(new TextEncoder().encode(hand))).toBe(false);
   });
 });
