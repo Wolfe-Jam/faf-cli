@@ -449,10 +449,11 @@ export function gitRepoRel(fafPath: string, cwd: string = process.cwd()): string
  * How the context files faf writes into `dir` name the facts file: the AGENTS.md
  * pointer, the `claim=` stamp and the "Authored from" line. One rule for every
  * file: the path from `dir` (the folder faf writes into, the project folder by
- * default) to the real facts file, also for a file in a subfolder such as
+ * default) to the facts file as found, also for a file in a subfolder such as
  * `.github/copilot-instructions.md`. It names the facts file; it is not a link
  * relative to each file. It finds a legacy `.faf` or a project.faf one folder
- * up, and uses real paths so a symlinked folder still resolves. When `dir` is
+ * up, and uses real folder paths so a symlinked folder still resolves; a linked
+ * facts file keeps its own name. When `dir` is
  * outside the project (an `--output` elsewhere), the path would climb out and
  * carry this machine's folders into a file meant to be shared, so it is the
  * file name alone.
@@ -463,7 +464,10 @@ export function gitRepoRel(fafPath: string, cwd: string = process.cwd()): string
  */
 export function factsRefFor(dir: string, fafPath: string): string {
   const realDir = realpathSync(dir);
-  const realFaf = realpathSync(fafPath);
+  // The facts file's folder is resolved, its name is kept: a project.faf that
+  // links to conf/base.faf is named project.faf, the file an agent can open
+  // here, not its target's name (#296).
+  const realFaf = join(realpathSync(dirname(fafPath)), basename(fafPath));
   const fromFaf = relative(dirname(realFaf), realDir);
   // Climbing out is `..` or `../…`; a folder named `..cache` is inside.
   const insideProject = fromFaf !== '..' && !fromFaf.startsWith(`..${sep}`) && !isAbsolute(fromFaf);

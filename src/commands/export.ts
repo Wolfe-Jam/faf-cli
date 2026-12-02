@@ -68,7 +68,7 @@ export function exportCommand(options: ExportOptions = {}): void {
   if (options.output) {makeDirInside(dir);}
   const data = readFaf(fafPath);
   // How each file names the facts file (AGENTS.md pointer, every claim= stamp):
-  // the path from where the files land to the real facts file (factsRefFor).
+  // the path from where the files land to the facts file as found (factsRefFor).
   const factsRef = factsRefFor(dir, fafPath);
   const exportAll =
     options.all ||
