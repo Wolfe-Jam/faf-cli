@@ -1,5 +1,5 @@
 <!-- faf: faf-cli | TypeScript | cli | CLI for the .faf format — IANA-registered AI context that versions with your code -->
-<!-- faf: doc=changelog | latest=v8.13.1 | canonical=project.faf | family=FAF -->
+<!-- faf: doc=changelog | latest=v8.13.2 | canonical=project.faf | family=FAF -->
 
 # Changelog
 
@@ -9,6 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [8.13.2] - 2026-12-02
+
+project.html no longer carries this machine's path, a linked project.faf keeps its own name, and `faf taf setup` writes taf-git 3.0.2.
 
 ### Changed
 - **`faf taf setup` uses taf-git 3.0.2** (was 3.0.0): a first run with no `.taf` starts one, and JUnit receipts count a test with a `>` in its name. The receipt job is `Wolfe-Jam/taf-git/.github/workflows/receipt.yml@v3.0.2`, the same line faf-cli's own CI uses.

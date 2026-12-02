@@ -1,6 +1,6 @@
 {
   "name": "faf-cli",
-  "version": "8.13.1",
+  "version": "8.13.2",
   "description": "Persistent AI context + memory — .faf and .fafm, IANA-registered. faf auto knows Cargo workspaces and Agent Plugins, and AGENTS.md carries the release gate and the CI checks. Anthropic-merged.",
   "type": "module",
   "icon": "https://faf.one/orange-smiley.svg",
