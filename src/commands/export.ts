@@ -68,7 +68,7 @@ export function exportCommand(options: ExportOptions = {}): void {
   if (options.output) {makeDirInside(dir);}
   const data = readFaf(fafPath);
   // How each file names the facts file (AGENTS.md pointer, every claim= stamp):
-  // the path from where the files land to the real facts file (factsRefFor).
+  // the path from where the files land to the facts file as found (factsRefFor).
   const factsRef = factsRefFor(dir, fafPath);
   const exportAll =
     options.all ||
@@ -136,7 +136,7 @@ export function exportCommand(options: ExportOptions = {}): void {
     // never a reimplementation. project.html is a view, not a format.
     run(() => {
       const result = withKernel(fafPath, () => scoreFafYaml(readFafRaw(fafPath)));
-      writeProjectHtml(dir, data, result, fafPath, { force: options.force });
+      writeProjectHtml(dir, data, result, factsRef, { force: options.force, legacyFafPath: fafPath });
       console.log(`  project.html`);
     });
   }

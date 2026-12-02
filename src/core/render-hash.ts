@@ -4,7 +4,7 @@
  * snapshot, a `faf decompile --output` file) only when the file is byte for
  * byte what faf last wrote there.
  *
- * A mark (`Visual render of project.faf`, `_meta["one.faf/context"]`) only
+ * A mark (`Visual render of …`, `_meta["one.faf/context"]`) only
  * shows that faf wrote the file once: a hand edit made after that — a section
  * added to the page, a `tools` list or a `remotes` endpoint added to the card —
  * still carries the mark, and a rewrite would lose it. So every whole file faf
@@ -55,7 +55,7 @@ const HTML_LINE = /^<meta name="faf-render" content="(sha256:[0-9a-f]{64})">$/;
 /** Any line that starts like faf's render line: one that is not exactly faf's
  *  form (a trailing space, an upper-case hash) is faf's line, edited. */
 const HTML_LINE_START = '<meta name="faf-render"';
-const HTML_ANCHOR = '<meta name="description" content="Visual render of project.faf.';
+const HTML_ANCHOR = '<meta name="description" content="Visual render of ';
 
 /** `doc` with faf's render line added after its description line (or at the top). */
 function stampHtml(doc: string): string {
@@ -167,6 +167,10 @@ export interface RenderedWriteOptions {
   mark: string;
   /** Replace the file whatever it holds — the explicit overwrite (`--force`). */
   force?: boolean;
+  /** Renders of this same content that older faf releases wrote (without a
+   *  render hash). A pre-7.13 file that is exactly one of them is faf's and is
+   *  replaced. */
+  legacy?: string[];
 }
 
 /** What {@link writeRendered} did. */
@@ -197,7 +201,8 @@ function ownershipOf(existing: Buffer, lf: Buffer | null, format: RenderFormat):
  * byte:
  *   - "<file> was edited since faf wrote it — faf left it unchanged. Use --force to replace it."
  *   - with faf's older mark (written before 7.13): exactly faf's `render` →
- *     nothing to change (`unchanged`); otherwise "<file> has no faf render hash
+ *     nothing to change (`unchanged`); exactly one of `legacy` (an older
+ *     release's render of this content) → replaced (`updated`); otherwise "<file> has no faf render hash
  *     (written before 7.13), so faf cannot tell whether it was edited — faf
  *     left it unchanged. Use --force once to replace it; after that faf
  *     recognises its own output."
@@ -228,6 +233,7 @@ export function writeRendered(path: string, render: string, opts: RenderedWriteO
 
 /** For a file already there (`existing`; `lf`, its LF reading when every
  *  line ends CRLF): true when faf may replace it (its render hash matches);
+ *  also true for a pre-7.13 file that is exactly one of `opts.legacy`;
  *  false when it is faf's pre-7.13 render of this very content (nothing to
  *  change); otherwise a SafePathError `not-owned` — see {@link writeRendered}. */
 function ownedOrRefused(full: string, existing: Buffer, lf: Buffer | null, canonical: string, opts: RenderedWriteOptions): boolean {
@@ -241,6 +247,10 @@ function ownedOrRefused(full: string, existing: Buffer, lf: Buffer | null, canon
   }
   const exact = Buffer.from(canonical, 'utf-8');
   if (existing.equals(exact) || (lf !== null && lf.equals(exact))) {return false;}
+  for (const old of opts.legacy ?? []) {
+    const bytes = Buffer.from(old, 'utf-8');
+    if (existing.equals(bytes) || (lf !== null && lf.equals(bytes))) {return true;}
+  }
   throw new SafePathError(
     'not-owned',
     full,
