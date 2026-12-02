@@ -53,7 +53,7 @@ describe('PIT: faf taf setup', () => {
     taf('setup', { write: true });
     expect(existsSync(wfPath())).toBe(true);
     const wf = readFileSync(wfPath(), 'utf-8');
-    expect(wf).toContain('uses: Wolfe-Jam/taf-git/.github/workflows/receipt.yml@v3.0.0');
+    expect(wf).toContain('uses: Wolfe-Jam/taf-git/.github/workflows/receipt.yml@v3.0.2');
     expect(wf).toContain('artifact-name: taf-test-output');
     expect(wf).toContain('test-output-file: test-output.txt');
     // receipt.yml saves to taf-receipts unless told otherwise.

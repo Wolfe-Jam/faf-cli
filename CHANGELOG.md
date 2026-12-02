@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **`faf taf setup` uses taf-git 3.0.2** (was 3.0.0): a first run with no `.taf` starts one, and JUnit receipts count a test with a `>` in its name. The receipt job is `Wolfe-Jam/taf-git/.github/workflows/receipt.yml@v3.0.2`, the same line faf-cli's own CI uses.
+
 ### Fixed
 - **project.html names the facts file as the other files do, never this machine's path** ([#300](https://github.com/Wolfe-Jam/faf-cli/issues/300)). `faf export --html` and `faf show` printed the full local path of the facts file in the page footer (`/Users/…/project.faf`), and the title, eyebrow and description always said `project.faf`, also for a legacy `.faf`. All four now use the name `faf export` stamps (`project.faf`, `.faf`, `../project.faf`). Every page faf wrote before is still faf's and is updated, a page from before 7.13 (no render hash) included; a library caller that passes an absolute path gets only its file name on the page.
 - **A `project.faf` that links to another file is named `project.faf`** ([#296](https://github.com/Wolfe-Jam/faf-cli/issues/296)). With `project.faf` → `conf/base.faf`, `faf export` and `faf sync` wrote `claim=base.faf` and "facts are in `base.faf`", a file not in the folder. The facts file's folder is resolved and its own name kept; a folder reached through a link still resolves as before.

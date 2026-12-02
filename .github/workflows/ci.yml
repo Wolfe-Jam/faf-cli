@@ -499,7 +499,7 @@ jobs:
     if: "!cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main'"
     permissions:
       contents: write
-    uses: Wolfe-Jam/taf-git/.github/workflows/receipt.yml@v3.0.0
+    uses: Wolfe-Jam/taf-git/.github/workflows/receipt.yml@v3.0.2
     with:
       artifact-name: test-output
       test-output-file: test-output.txt
