@@ -226,7 +226,8 @@ describe('BRAKE: a whole file faf renders carries a render hash, and faf replace
     const { scoreFafYaml } = await import('../../src/core/scorer.js');
     const { readFaf } = await import('../../src/interop/faf.js');
     const fafPath = join(d, 'project.faf');
-    const old = renderProjectHtml(readFaf(fafPath), scoreFafYaml(FAF), fafPath);
+    // Named as faf names it (factsRefFor), never this machine's path (#300).
+    const old = renderProjectHtml(readFaf(fafPath), scoreFafYaml(FAF), 'project.faf');
     const page = join(d, 'project.html');
     writeFileSync(page, old);
     const ino = statSync(page).ino;

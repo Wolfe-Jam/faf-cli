@@ -1,5 +1,5 @@
 import { join } from 'path';
-import { findFafFile, readFaf, readFafRaw, withKernel } from '../interop/faf.js';
+import { factsRefFor, findFafFile, readFaf, readFafRaw, withKernel } from '../interop/faf.js';
 import { writeProjectHtml } from '../interop/projecthtml.js';
 import { scoreFafYaml } from '../core/scorer.js';
 import { dim, fafCyan } from '../ui/colors.js';
@@ -42,7 +42,7 @@ export function showCommand(options: ShowOptions = {}): void {
   const data = readFaf(fafPath);
   // Real scorer — never a reimplementation. Same pipeline as export --html.
   const result = withKernel(fafPath, () => scoreFafYaml(readFafRaw(fafPath)));
-  writeProjectHtml(dir, data, result, fafPath, { force: options.force });
+  writeProjectHtml(dir, data, result, factsRefFor(dir, fafPath), { force: options.force });
 
   const htmlPath = join(dir, 'project.html');
   const opened = openInBrowser(htmlPath);

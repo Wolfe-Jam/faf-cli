@@ -1,12 +1,15 @@
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
-import { mkdirSync, rmSync, readFileSync, existsSync } from 'fs';
+import { mkdirSync, mkdtempSync, rmSync, readFileSync, existsSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import {
   renderProjectHtml,
   generateProjectHtml,
   writeProjectHtml,
+  hasProjectHtmlMark,
 } from '../../src/interop/projecthtml.js';
+import { execFileSync } from 'child_process';
+import { realpathSync, writeFileSync } from 'fs';
 import type { FafData, ScoreResult } from '../../src/core/types.js';
 
 describe('ENGINE: interop/projecthtml', () => {
@@ -142,3 +145,50 @@ describe('ENGINE: interop/projecthtml', () => {
     expect(generateProjectHtml(data, result)).toBe(renderProjectHtml(data, result));
   });
 });
+
+// #300: the page names the facts file the way every other file faf writes
+// does (factsRefFor), and never this machine's path.
+describe('PIT: project.html names the facts file as found (#300)', () => {
+  const CLI = join(import.meta.dir, '..', '..', 'src', 'cli.ts');
+  const FAF = 'faf_version: "3.0"\nproject:\n  name: legacy-demo\n';
+
+  test('a legacy .faf: title, eyebrow, description and footer say .faf; no folder path', () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'faf-html-legacy-')));
+    try {
+      writeFileSync(join(dir, '.faf'), FAF);
+      execFileSync(process.execPath, [CLI, 'export', '--html'], { cwd: dir, stdio: 'ignore' });
+      const html = readFileSync(join(dir, 'project.html'), 'utf-8');
+      expect(html).toContain('<title>legacy-demo — .faf</title>');
+      expect(html).toContain('<div class="eyebrow">.faf · visual render</div>');
+      expect(html).toContain('content="Visual render of .faf.');
+      expect(html).toContain('current <strong>.faf</strong>');
+      expect(html).not.toContain('project.faf');
+      expect(html).not.toContain(dir);
+      expect(hasProjectHtmlMark(new TextEncoder().encode(html))).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('a project.faf one folder up: faf show in a subfolder names ../project.faf', () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'faf-html-parent-')));
+    try {
+      writeFileSync(join(root, 'project.faf'), FAF);
+      mkdirSync(join(root, 'pkg'));
+      execFileSync(process.execPath, [CLI, 'show'], { cwd: join(root, 'pkg'), stdio: 'ignore' });
+      const html = readFileSync(join(root, 'pkg', 'project.html'), 'utf-8');
+      expect(html).toContain('current <strong>../project.faf</strong>');
+      expect(html).not.toContain(root);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test('a page from before still carries faf\'s mark, so faf may replace it', () => {
+    const old = '<head>\n<meta name="description" content="Visual render of project.faf. Authored by faf — humans like visuals, we gave them one.">\n</head>';
+    expect(hasProjectHtmlMark(new TextEncoder().encode(old))).toBe(true);
+    const hand = '<meta name="description" content="Visual render of my notes.">';
+    expect(hasProjectHtmlMark(new TextEncoder().encode(hand))).toBe(false);
+  });
+});
+

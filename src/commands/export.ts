@@ -136,7 +136,7 @@ export function exportCommand(options: ExportOptions = {}): void {
     // never a reimplementation. project.html is a view, not a format.
     run(() => {
       const result = withKernel(fafPath, () => scoreFafYaml(readFafRaw(fafPath)));
-      writeProjectHtml(dir, data, result, fafPath, { force: options.force });
+      writeProjectHtml(dir, data, result, factsRef, { force: options.force });
       console.log(`  project.html`);
     });
   }

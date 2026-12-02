@@ -9,7 +9,7 @@
  * (`project.html → docs/project.html`) — was still replaced whole.
  *
  * Round 3 replaced a file only when it carried faf's own mark (project.html's
- * `Visual render of project.faf` description line, the Server Card's
+ * `Visual render of …` description line, the Server Card's
  * `_meta["one.faf/context"]`, the A2A card's FAF context extension). Round 4
  * goes further (owner-rule-r4.test.ts): the file must be byte for byte what
  * faf last wrote, proved by the render hash it carries; a file from before
@@ -81,7 +81,7 @@ describe('BRAKE: the library writers keep a file faf did not write (W01-W03, K13
     writeFileSync(join(d, 'project.html'), HAND_HTML);
     const e = refusal(() => writeProjectHtml(d, DATA, SCORE));
     expect(e.reason).toBe('not-owned');
-    expect(e.message).toBe(`${join(d, 'project.html')} has no faf mark (the \`Visual render of project.faf\` description line), so faf did not write it — faf left it unchanged.`);
+    expect(e.message).toBe(`${join(d, 'project.html')} has no faf mark (the \`Visual render of …\` description line), so faf did not write it — faf left it unchanged.`);
     expect(readFileSync(join(d, 'project.html'), 'utf-8')).toBe(HAND_HTML);
 
     writeProjectHtml(d, DATA, SCORE, 'project.faf', { force: true });
@@ -157,7 +157,7 @@ describe('BRAKE: the commands refuse in one line and take --force (show, export,
       const r = run(d, args);
       expect(r.status).toBe(1);
       expect(r.stderr.trim().split('\n')).toEqual([
-        `faf: ${join(d, 'project.html')} has no faf mark (the \`Visual render of project.faf\` description line), so faf did not write it — faf left it unchanged. Use --force to replace it.`,
+        `faf: ${join(d, 'project.html')} has no faf mark (the \`Visual render of …\` description line), so faf did not write it — faf left it unchanged. Use --force to replace it.`,
       ]);
       expect(readFileSync(join(d, 'project.html'), 'utf-8')).toBe(HAND_HTML);
     }

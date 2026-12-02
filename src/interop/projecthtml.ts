@@ -64,7 +64,11 @@ function rows(entries: [string, unknown][]): string {
     .join('\n');
 }
 
-/** Render project.faf data + its score into a self-contained HTML string. */
+/** Render project.faf data + its score into a self-contained HTML string.
+ *  `fafPath` is how the page names the facts file: `faf export` and `faf show`
+ *  pass `factsRefFor(dir, fafPath)` (`project.faf`, `.faf`, `../project.faf`),
+ *  the name every file faf writes uses. Pass a name, not this machine's path:
+ *  the page is meant to be shared. */
 export function renderProjectHtml(
   data: FafData,
   result: ScoreResult,
@@ -107,8 +111,8 @@ export function renderProjectHtml(
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>${name} — project.faf</title>
-<meta name="description" content="Visual render of project.faf. Authored by faf — humans like visuals, we gave them one.">
+<title>${name} — ${esc(fafPath)}</title>
+<meta name="description" content="Visual render of ${esc(fafPath)}. Authored by faf — humans like visuals, we gave them one.">
 <meta name="robots" content="index,follow">
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
@@ -140,7 +144,7 @@ footer strong{color:#e6edf3}
 <body>
 <div class="wrap">
 <div class="bar"></div>
-<div class="eyebrow">project.faf · visual render</div>
+<div class="eyebrow">${esc(fafPath)} · visual render</div>
 <header>
 <h1>${name}</h1>
 <span class="badge">${vis.glyph} ${esc(tierName)}</span>
@@ -184,9 +188,10 @@ Rendered on-demand from your current <strong>${esc(fafPath)}</strong><br>
 }
 
 /** The start of faf's mark in every project.html it renders: the description
- *  line (`<meta name="description" content="Visual render of project.faf. …
- *  by faf — …">`). */
-const HTML_MARK = '<meta name="description" content="Visual render of project.faf.';
+ *  line (`<meta name="description" content="Visual render of <facts file>. …
+ *  by faf — …">`). Before #300 it always said `project.faf`; the shorter start
+ *  matches those pages and the new ones. */
+const HTML_MARK = '<meta name="description" content="Visual render of ';
 
 /** True when `bytes` are a project.html faf rendered: a line that is faf's
  *  description meta (every faf release has written it). */
@@ -224,7 +229,7 @@ export function writeProjectHtml(
     root: dir,
     format: 'html',
     hasMark: hasProjectHtmlMark,
-    mark: "faf mark (the `Visual render of project.faf` description line)",
+    mark: "faf mark (the `Visual render of …` description line)",
     force: write.force,
   });
 }

@@ -4,7 +4,7 @@
  * snapshot, a `faf decompile --output` file) only when the file is byte for
  * byte what faf last wrote there.
  *
- * A mark (`Visual render of project.faf`, `_meta["one.faf/context"]`) only
+ * A mark (`Visual render of …`, `_meta["one.faf/context"]`) only
  * shows that faf wrote the file once: a hand edit made after that — a section
  * added to the page, a `tools` list or a `remotes` endpoint added to the card —
  * still carries the mark, and a rewrite would lose it. So every whole file faf
@@ -55,7 +55,7 @@ const HTML_LINE = /^<meta name="faf-render" content="(sha256:[0-9a-f]{64})">$/;
 /** Any line that starts like faf's render line: one that is not exactly faf's
  *  form (a trailing space, an upper-case hash) is faf's line, edited. */
 const HTML_LINE_START = '<meta name="faf-render"';
-const HTML_ANCHOR = '<meta name="description" content="Visual render of project.faf.';
+const HTML_ANCHOR = '<meta name="description" content="Visual render of ';
 
 /** `doc` with faf's render line added after its description line (or at the top). */
 function stampHtml(doc: string): string {
