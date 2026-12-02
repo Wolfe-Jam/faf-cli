@@ -35,7 +35,7 @@ export function isTafSnapshot(bytes: Uint8Array): boolean {
 
 /** The taf-git release the workflow uses. faf-cli's own CI pins the same
  *  version (tests/commands/taf-setup.test.ts checks it). */
-const FAF_TAF_GIT_VERSION = 'v3.0.0';
+const FAF_TAF_GIT_VERSION = 'v3.0.2';
 /** taf-git's reusable receipt job: the only job with write access. */
 const FAF_TAF_RECEIPT = `Wolfe-Jam/taf-git/.github/workflows/receipt.yml@${FAF_TAF_GIT_VERSION}`;
 /** The artifact the test job uploads and the receipt job reads. */
