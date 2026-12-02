@@ -7,7 +7,7 @@
  * `claim=project.faf`, naming a file that is not there.
  */
 import { afterAll, describe, test, expect } from 'bun:test';
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'fs';
+import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import * as api from '../../src/index.js';
@@ -15,6 +15,7 @@ import { tempDirs } from '../helpers/temp-dirs.js';
 
 const tempFolders = tempDirs();
 afterAll(() => tempFolders.removeAll());
+const posix = process.platform !== 'win32';
 const FAF = 'faf_version: "3.0"\nproject:\n  name: ref-demo\n  main_language: TypeScript\n';
 
 describe('PIT: factsRefFor is a root export', () => {
@@ -62,4 +63,33 @@ describe('PIT: factsRefFor is a root export', () => {
       expect(readFileSync(join(pkg, file), 'utf-8')).toContain('claim=../project.faf');
     });
   }
+});
+
+// #296: a project.faf that is a link inside the project is named as found
+// (`project.faf`), not by its target's file name (`base.faf`, which is not in
+// the folder). A folder reached through a link still resolves, as before.
+describe('PIT: a symlinked project.faf keeps its own name (#296)', () => {
+  test.skipIf(!posix)('project.faf → conf/base.faf: factsRefFor and every writer name project.faf', () => {
+    const dir = realpathSync(tempFolders.mkdtemp(join(tmpdir(), 'faf-ref-link-')));
+    mkdirSync(join(dir, 'conf'));
+    writeFileSync(join(dir, 'conf', 'base.faf'), FAF);
+    symlinkSync(join('conf', 'base.faf'), join(dir, 'project.faf'));
+    const fafPath = api.findFafFile(dir);
+    expect(fafPath).toBe(join(dir, 'project.faf'));
+    const ref = api.factsRefFor(dir, fafPath!);
+    expect(ref).toBe('project.faf');
+    api.writeAgentsMd(dir, api.enrichFromRepo(dir, api.readFaf(fafPath!)), ref);
+    const agents = readFileSync(join(dir, 'AGENTS.md'), 'utf-8');
+    expect(agents).toContain('claim=project.faf');
+    expect(agents).not.toContain('base.faf');
+  });
+
+  test.skipIf(!posix)('a folder reached through a link still names project.faf', () => {
+    const real = realpathSync(tempFolders.mkdtemp(join(tmpdir(), 'faf-ref-realdir-')));
+    writeFileSync(join(real, 'project.faf'), FAF);
+    const linked = join(realpathSync(tempFolders.mkdtemp(join(tmpdir(), 'faf-ref-linkdir-'))), 'proj');
+    symlinkSync(real, linked);
+    expect(api.factsRefFor(linked, join(linked, 'project.faf'))).toBe('project.faf');
+    expect(api.factsRefFor(real, join(linked, 'project.faf'))).toBe('project.faf');
+  });
 });

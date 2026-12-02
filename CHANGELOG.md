@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **A `project.faf` that links to another file is named `project.faf`** ([#296](https://github.com/Wolfe-Jam/faf-cli/issues/296)). With `project.faf` → `conf/base.faf`, `faf export` and `faf sync` wrote `claim=base.faf` and "facts are in `base.faf`", a file not in the folder. The facts file's folder is resolved and its own name kept; a folder reached through a link still resolves as before.
+
 ## [8.13.1] - 2026-12-01
 
 Tools that write through the library can name the facts file the way `faf export` does.
