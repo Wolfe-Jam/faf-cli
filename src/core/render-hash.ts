@@ -171,6 +171,11 @@ export interface RenderedWriteOptions {
    *  render hash). A pre-7.13 file that is exactly one of them is faf's and is
    *  replaced. */
   legacy?: string[];
+  /** The parts an older release rendered differently from `legacy` for reasons
+   *  that are not an edit (its own scorer, wording it used then), masked out of
+   *  both sides before the comparison. Every other byte must still match, so an
+   *  edit to the page is still refused. */
+  legacyMask?: (text: string) => string;
 }
 
 /** What {@link writeRendered} did. */
@@ -250,6 +255,11 @@ function ownedOrRefused(full: string, existing: Buffer, lf: Buffer | null, canon
   for (const old of opts.legacy ?? []) {
     const bytes = Buffer.from(old, 'utf-8');
     if (existing.equals(bytes) || (lf !== null && lf.equals(bytes))) {return true;}
+  }
+  if (opts.legacyMask && opts.legacy?.length) {
+    const mask = opts.legacyMask;
+    const mine = mask((lf ?? existing).toString('utf-8'));
+    if (opts.legacy.some((old) => mask(old) === mine)) {return true;}
   }
   throw new SafePathError(
     'not-owned',

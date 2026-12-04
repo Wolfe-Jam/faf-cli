@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>faf-cli — project.faf</title>
+<meta name="description" content="Visual render of project.faf. Authored by faf — humans like visuals, we gave them one.">
+<meta name="robots" content="index,follow">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#0a0a0a;color:#e6edf3;line-height:1.55;padding:48px 20px}
+.wrap{max-width:880px;margin:0 auto}
+.bar{height:3px;border-radius:2px;background:linear-gradient(90deg,transparent,#FF6B35,transparent);margin-bottom:40px}
+header{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;margin-bottom:8px}
+h1{font-size:2.2rem;font-weight:800;letter-spacing:-1px}
+.badge{font-size:1.05rem;font-weight:800;color:#FF6B35;white-space:nowrap}
+.score{font-size:1.05rem;font-weight:700;color:#8b949e}
+.eyebrow{font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#6e7681;margin-bottom:36px}
+section{margin-bottom:34px}
+h2{font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#FF6B35;margin-bottom:14px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.07)}
+.row{display:flex;gap:18px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.04)}
+.k{flex:0 0 150px;color:#8b949e;font-size:.9rem;text-transform:capitalize}
+.v{flex:1;color:#e6edf3;font-size:.95rem;word-break:break-word}
+.meter{height:8px;border-radius:4px;background:rgba(255,255,255,.06);overflow:hidden;margin:6px 0 10px}
+.meter span{display:block;height:100%;background:#FF6B35;width:100%}
+.award{font-size:.95rem}
+.statline{margin-bottom:32px}
+.awd-pre{color:#6E7681}
+.awd-win{color:#FFFFFF;font-weight:700}
+.muted{color:#6e7681;font-size:.85rem}
+footer{margin-top:48px;padding-top:20px;border-top:1px solid rgba(255,255,255,.07);font-size:.82rem;color:#6e7681}
+footer strong{color:#e6edf3}
+@media(max-width:560px){.row{flex-direction:column;gap:2px}.k{flex:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="bar"></div>
+<div class="eyebrow">project.faf · visual render</div>
+<header>
+<h1>faf-cli</h1>
+<span class="badge">🏆 TROPHY</span>
+<span class="score">100%</span>
+</header>
+<div class="meter"><span></span></div>
+<p class="award statline"><span class="awd-pre">✅ All Required slots filled.</span> <span class="awd-win">100% Trophy 🏆 Awarded</span></p>
+
+<section>
+<h2>The 6 W's</h2>
+<div class="row"><div class="k">who</div><div class="v">Developers and teams using AI coding assistants</div></div>
+<div class="row"><div class="k">what</div><div class="v">IANA-registered CLI for persistent project context and agent memory</div></div>
+<div class="row"><div class="k">why</div><div class="v">Ends context re-discovery — define once, AI remembers forever</div></div>
+<div class="row"><div class="k">where</div><div class="v">npm registry, Homebrew, GitHub</div></div>
+<div class="row"><div class="k">when</div><div class="v">Production since September 2025; Bun-native since v6</div></div>
+<div class="row"><div class="k">how</div><div class="v">Detects the stack from repo files and scores with the always-33 WASM kernel; the goal and six W&#39;s are only suggested, never written</div></div>
+
+</section>
+
+<section>
+<h2>Project</h2>
+<div class="row"><div class="k">goal</div><div class="v">CLI for IANA-registered .faf + .fafm — context DNA and portable agent memory, scored by the always-33 engine</div></div>
+<div class="row"><div class="k">main_language</div><div class="v">TypeScript</div></div>
+<div class="row"><div class="k">type</div><div class="v">cli</div></div>
+<div class="row"><div class="k">faf_version</div><div class="v">3.0</div></div>
+</section>
+
+<section>
+<h2>Stack</h2>
+<div class="row"><div class="k">hosting</div><div class="v">npm + Homebrew</div></div>
+<div class="row"><div class="k">build</div><div class="v">Bun (bun build) + tsc</div></div>
+<div class="row"><div class="k">cicd</div><div class="v">GitHub Actions</div></div>
+</section>
+
+<footer>
+Rendered on-demand from your current <strong>__FAF_PATH__</strong><br>
+<strong>Humans like visuals. <span style="color:#00D4D4">We gave them one.</span></strong>
+</footer>
+</div>
+</body>
+</html>

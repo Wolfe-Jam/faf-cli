@@ -1,0 +1,5 @@
+faf_version: "3.0"
+project:
+  name: plain
+  goal: A plain page
+  main_language: TypeScript
