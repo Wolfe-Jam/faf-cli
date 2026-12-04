@@ -19,6 +19,10 @@ import type { Dirent } from 'fs';
 import { join, extname, resolve } from 'path';
 import { readRepoDir, readRepoFile, statRepoFile, withRepoRoot } from '../core/safe-write.js';
 import { KNOWLEDGE_BASE } from './turbo-cat-knowledge.js';
+import { detectPythonProject, pythonRuntime } from './python.js';
+
+/** The Python manifests python.ts reads. */
+const PYTHON_MANIFESTS = new Set(['pyproject.toml', 'setup.py', 'setup.cfg', 'requirements.txt', 'Pipfile']);
 import { detectDartProject } from './dart.js';
 import { detectGoProject } from './go.js';
 import { detectCsharpProject } from './csharp.js';
@@ -163,6 +167,8 @@ function scanConfigFiles(projectDir: string): FoundFormat[] {
   const cur = resolve(projectDir);
   /** One JVM classification per directory (pom + gradle + settings would triple-fire). */
   const jvmDirsDone = new Set<string>();
+  /** One Python classification per directory (pyproject + requirements would double-fire). */
+  let pythonDone = false;
   const entries = readRepoDir(cur);
   if (!entries) {return found;}
   for (const e of entries) {
@@ -223,6 +229,26 @@ function scanConfigFiles(projectDir: string): FoundFormat[] {
       continue;
     }
 
+    // Content-aware: a Python manifest backs libraries, backends, CLIs, MCP
+    // and data science — read what it declares (python.ts), once per directory.
+    if (PYTHON_MANIFESTS.has(f)) {
+      if (pythonDone) {continue;}
+      pythonDone = true;
+      const pp = detectPythonProject(cur);
+      if (pp) {
+        const slots: Record<string, string> = { mainLanguage: 'Python', runtime: pythonRuntime(pp) };
+        if (pp.packageManager) {slots.packageManager = pp.packageManager;}
+        if (pp.buildBackend) {slots.buildTool = pp.buildBackend;}
+        if (pp.appType === 'backend' && pp.framework) {
+          slots.backend = pp.framework;
+        } else if (pp.appType === 'mcp') {
+          slots.apiType = 'MCP';
+        }
+        const frameworks = pp.framework ? [pp.framework, 'Python'] : ['Python'];
+        found.push({ slots, priority: 36, frameworks, fileName: f });
+        continue;
+      }
+    }
     const k = KNOWLEDGE_BASE[f];
     if (!k) {continue;}
     // Sourced-only gate: manifest.json only asserts the chrome stack when

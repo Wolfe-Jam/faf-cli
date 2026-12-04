@@ -1,0 +1,193 @@
+/**
+ * WJTTC — a Python repo reads as well as a package.json repo (stack parity,
+ * step 1). The name, type, description, runtime, package manager, build tool
+ * and hosting come from what the repo declares; the folder name is used only
+ * when no manifest names the project. Made-up names only.
+ */
+import { afterAll, describe, test, expect } from 'bun:test';
+import { mkdirSync, realpathSync, writeFileSync } from 'fs';
+import { join } from 'path';
+import { tmpdir } from 'os';
+import { tempDirs } from '../helpers/temp-dirs.js';
+import { readToml, tomlKeys, tomlString, tomlStrings } from '../../src/detect/toml-lite.js';
+import { requirementName } from '../../src/detect/python.js';
+import { detectLanguage, detectProjectTypeWithRationale } from '../../src/detect/scanner.js';
+import { detectStack, detectStackWithFacts } from '../../src/detect/stack.js';
+import { turboCatScan } from '../../src/detect/turbo-cat.js';
+import { suggestIntent } from '../../src/core/suggest.js';
+
+const temp = tempDirs();
+afterAll(() => temp.removeAll());
+
+function repo(files: Record<string, string>, folder = 'repo'): string {
+  const root = realpathSync(temp.mkdtemp(join(tmpdir(), 'faf-python-')));
+  const dir = join(root, folder);
+  mkdirSync(dir);
+  for (const [rel, text] of Object.entries(files)) {
+    mkdirSync(join(dir, rel, '..'), { recursive: true });
+    writeFileSync(join(dir, rel), text);
+  }
+  return dir;
+}
+
+const PUBLISH = 'on: release\njobs:\n  pypi:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: pypa/gh-action-pypi-publish@release/v1\n';
+
+/** A pydantic-shaped library: PEP 621, hatchling, uv, classifiers, a PyPI release. */
+const TIDEWATER = {
+  'pyproject.toml': [
+    '[build-system]',
+    'requires = ["hatchling"]',
+    'build-backend = "hatchling.build"',
+    '',
+    '[project]',
+    'name = "tidewater"',
+    'description = "Tide tables for harbour pilots"',
+    'requires-python = ">=3.10"',
+    'classifiers = [',
+    "    'Development Status :: 5 - Production/Stable',",
+    "    'Intended Audience :: Developers',",
+    "    'Intended Audience :: Science/Research',",
+    "    'Topic :: Scientific/Engineering :: Oceanography',",
+    ']',
+    'dependencies = ["httpx>=0.27"]',
+    '',
+    '[tool.uv]',
+    'default-groups = ["dev"]',
+    '',
+  ].join('\n'),
+  'uv.lock': 'version = 1\n',
+  '.github/workflows/release.yml': PUBLISH,
+};
+
+describe('BRAKE: toml-lite reads declared values', () => {
+  test('multi-line arrays, comments, quoted keys, triple-quoted strings; [[tables]] and inline tables kept apart', () => {
+    const t = readToml([
+      '[project]',
+      'name = "a#b" # the # inside the string stays',
+      "description = '''",
+      'Two lines',
+      "of text'''",
+      'dependencies = [',
+      '  "x>=1",  # first',
+      "  'y',",
+      '  { path = "z" },',
+      ']',
+      'license = { text = "MIT" }',
+      '',
+      '[project.scripts]',
+      '"my-tool" = "pkg:main"',
+      '',
+      '[[tool.thing]]',
+      'name = "ignored"',
+    ].join('\n'));
+    expect(tomlString(t, 'project', 'name')).toBe('a#b');
+    expect(tomlString(t, 'project', 'description')).toBe('Two lines\nof text');
+    expect(tomlStrings(t, 'project', 'dependencies')).toEqual(['x>=1', 'y']);
+    expect(tomlString(t, 'project', 'license')).toBeNull();
+    expect(tomlKeys(t, 'project.scripts')).toEqual(['my-tool']);
+    expect(t.has('tool.thing')).toBe(false);
+  });
+
+  test('requirement names are PEP 503-normalised', () => {
+    expect(requirementName('FastAPI[standard]>=0.110 ; python_version > "3.9"')).toBe('fastapi');
+    expect(requirementName('Typing_Extensions==4')).toBe('typing-extensions');
+    expect(requirementName('zope.interface')).toBe('zope-interface');
+  });
+});
+
+describe('BRAKE: a Python library reads from its manifest, not its folder', () => {
+  test('name, type with its # found:, runtime, package manager, build backend, hosting', () => {
+    const dir = repo(TIDEWATER, 'renamed-clone');
+    const { data, facts } = detectStackWithFacts(dir);
+    const project = data.project as Record<string, string>;
+    expect(project.name).toBe('tidewater');
+    expect(project.type).toBe('library');
+    expect(project.main_language).toBe('Python');
+    expect((data._meta as { found: string[] }).found).toEqual(['pyproject.toml declares package tidewater, no scripts']);
+    expect(facts.runtime).toBe('Python >=3.10');
+    expect(facts.package_manager).toBe('uv');
+    expect(facts.build).toBe('hatchling');
+    expect(facts.hosting).toBe('PyPI');
+    expect(data.key_files).toContain('pyproject.toml');
+  });
+
+  test('the same repo in two folders gives the same detection', () => {
+    const a = detectStack(repo(TIDEWATER, 'tidewater'));
+    const b = detectStack(repo(TIDEWATER, 'some-other-folder'));
+    expect(b).toEqual(a);
+  });
+
+  test('no release workflow: hosting stays empty, never assumed', () => {
+    const { ['.github/workflows/release.yml']: _drop, ...rest } = TIDEWATER;
+    expect(detectStackWithFacts(repo(rest)).facts.hosting).toBe('');
+  });
+
+  test('suggestions: the description for goal and what; classifiers for who and when', () => {
+    const s = suggestIntent(repo(TIDEWATER));
+    expect(s['project.goal']).toEqual({ value: 'Tide tables for harbour pilots', source: 'pyproject.toml description' });
+    expect(s['human_context.who']).toEqual({ value: 'Developers, Science/Research', source: 'pyproject.toml Intended Audience' });
+    expect(s['human_context.when']).toEqual({ value: 'Production/Stable', source: 'pyproject.toml Development Status' });
+    // what: the description is already the goal (one text, one slot), so the Topic follows
+    expect(s['human_context.what']?.source).toBe('pyproject.toml Topic');
+  });
+
+  test('Turbo-Cat agrees with the scanner', () => {
+    const { slotFills } = turboCatScan(repo(TIDEWATER));
+    expect(slotFills.mainLanguage).toBe('Python');
+    expect(slotFills.packageManager).toBe('uv');
+    expect(slotFills.buildTool).toBe('hatchling');
+    expect(slotFills.runtime).toBe('Python >=3.10');
+  });
+});
+
+describe('BRAKE: Python apps and CLIs', () => {
+  test('requirements.txt with Flask is a Flask backend', () => {
+    const { data } = detectStackWithFacts(repo({ 'requirements.txt': 'Flask==3.0\ngunicorn\n' }));
+    expect((data.project as Record<string, string>).type).toBe('backend');
+    expect((data.stack as Record<string, string>).backend).toBe('Flask');
+    expect(data.key_files).toContain('requirements.txt');
+  });
+
+  test('[project.scripts] is a CLI, as package.json bin is', () => {
+    const dir = repo({ 'pyproject.toml': '[project]\nname = "kelpctl"\n\n[project.scripts]\nkelpctl = "kelpctl:main"\n' });
+    expect(detectProjectTypeWithRationale(dir)).toEqual({ type: 'cli', found: ['pyproject.toml scripts: kelpctl'] });
+  });
+
+  test("a framework's own repo is a library (decision 7)", () => {
+    const dir = repo({ 'pyproject.toml': '[project]\nname = "fastapi"\ndependencies = ["starlette"]\n' });
+    expect(detectProjectTypeWithRationale(dir).type).toBe('library');
+  });
+
+  test('a bare requirements.txt classifies nothing: the fallback says so', () => {
+    const dir = repo({ 'requirements.txt': 'requests\n' });
+    expect(detectProjectTypeWithRationale(dir).found).toEqual(['no classifying signals — fallback']);
+    expect(detectLanguage(dir)).toBe('Python');
+  });
+});
+
+describe('BRAKE: other stacks keep their ground', () => {
+  test('a JS package beside a pyproject.toml stays a JS package', () => {
+    const dir = repo({
+      'package.json': JSON.stringify({ name: 'shoal', bin: { shoal: 'cli.js' }, dependencies: { commander: '^14' } }),
+      'pyproject.toml': '[project]\nname = "shoal-py"\ndependencies = ["fastapi"]\n',
+    });
+    const project = detectStack(dir).project as Record<string, string>;
+    expect(project.type).toBe('cli');
+    expect(project.name).toBe('shoal');
+  });
+
+  test('requirements.txt beside a package.json does not make the repo Python', () => {
+    const dir = repo({ 'package.json': JSON.stringify({ name: 'docs-site' }), 'requirements.txt': 'mkdocs\n' });
+    expect(detectLanguage(dir)).toBe('JavaScript');
+  });
+
+  test('a polyglot root (package.json + uv workspace) is not typed by a member', () => {
+    const dir = repo({
+      'package.json': JSON.stringify({ name: 'reef-stack', private: true, workspaces: ['frontend'] }),
+      'frontend/package.json': JSON.stringify({ name: 'frontend', dependencies: { react: '^19' } }),
+      'pyproject.toml': '[tool.uv.workspace]\nmembers = ["backend"]\n',
+      'backend/pyproject.toml': '[project]\nname = "backend"\ndependencies = ["fastapi"]\n',
+    });
+    expect(detectProjectTypeWithRationale(dir).found.some(f => f.includes('backend/pyproject.toml'))).toBe(false);
+  });
+});

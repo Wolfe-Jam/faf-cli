@@ -1,6 +1,7 @@
 import type { FafData, SlotDef } from '../core/types.js';
 import { basename } from 'path';
 import { mainCrate } from './cargo.js';
+import { detectPythonProject } from './python.js';
 import { SLOTS, appTypeUsesSlot } from '../core/slots.js';
 import { FAF_VERSION } from '../core/version.js';
 import {
@@ -60,6 +61,7 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
   const cicd = detectCicd(dir);
   const hosting = detectHosting(dir);
   const buildTool = detectBuildTool(dir);
+  const python = detectPythonProject(dir);
 
   // Find specific frameworks by category
   // A project with the kit is a SvelteKit project, whatever plain Svelte scores.
@@ -102,7 +104,9 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
         break;
       case 'backend':
         // SvelteKit IS the backend (server routes, form actions, hooks)
-        facts[field] = isSvelte ? (hasSvelteKit ? 'SvelteKit' : (backendFw?.name ?? '')) : (backendFw?.name ?? '');
+        facts[field] = isSvelte
+          ? (hasSvelteKit ? 'SvelteKit' : (backendFw?.name ?? ''))
+          : (backendFw?.name ?? (python?.appType === 'backend' ? python.framework : ''));
         break;
       case 'api_type':
         // SvelteKit uses form actions + server routes
@@ -157,7 +161,8 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
 
   // Build project section
   const project: Record<string, string> = {
-    name: pkg?.name ?? mainCrate(dir)?.name ?? (basename(dir) || 'project'),
+    // The manifest's declared name; the folder name only when none declares one
+    name: pkg?.name ?? mainCrate(dir)?.name ?? (python?.name || basename(dir) || 'project'),
     // A polyglot repo's root package.json describes the tooling shell, not the
     // product — leave goal for the README interrogator / the human to fill.
     goal: isPolyglot ? '' : (pkg?.description ?? ''),
