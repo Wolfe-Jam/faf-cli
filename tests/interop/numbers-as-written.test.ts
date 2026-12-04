@@ -90,6 +90,13 @@ describe('PIT: numbers as written in every context file (#303)', () => {
     expect(out).not.toMatch(/(?<![\d.])1\.1(?!\d)/);
   });
 
+  test('project.html: every number as written', () => {
+    const html = api.renderProjectHtml(read(), { score: 0, tier: { name: 'RED' } } as never);
+    expect(html).toContain('2026.10');
+    expect(html).toContain('22.10');
+    expect(html).not.toMatch(LOST);
+  });
+
   test('data not read from a file renders as before (no source, no change)', () => {
     const d = { project: { name: 'n', goal: 2026.1 } } as unknown as ReturnType<typeof api.readFaf>;
     expect(api.fafMetaTag(d)).toContain('| 2026.1 -->');
