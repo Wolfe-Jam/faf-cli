@@ -123,7 +123,7 @@ program
 
 program
   .command('sync')
-  .description('.faf → CLAUDE.md — one way; writes faf\'s block only; Pro also updates Claude Code\'s MEMORY.md')
+  .description('.faf → CLAUDE.md — one way; writes faf\'s block only; with FAF_PRO=1 also Claude Code\'s MEMORY.md (tri-sync, free)')
   .option('--watch', 'Watch for changes')
   .action((options) => syncCommand(options));
 
@@ -326,7 +326,7 @@ program
 
 program
   .command('pro [subcommand]')
-  .description('Pro features & licensing (activate opens faf.one/pro)')
+  .description('tri-sync status and how to turn it on (activate opens faf.one/pro)')
   .action((subcommand) => proCommand(subcommand));
 
 program
