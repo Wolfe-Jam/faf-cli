@@ -247,6 +247,7 @@ export function renderAgentsMd(data: FafData, factsRef = 'project.faf', repo?: R
 /** Write AGENTS.md — non-destructive: injects/updates the faf block, preserves the rest.
  *  factsRef: the facts file's path relative to `dir` (default `project.faf`). */
 export function writeAgentsMd(dir: string, data: FafData, factsRef = 'project.faf'): void {
+  data = asWrittenData(data); // the command list as written, as the file prints it (#303)
   const listed = Object.values(data.commands ?? {}).filter((v) => present(v)).map((v) => commandOnly(v));
   const repo = readRepoInstructions(dir, listed);
   injectFafBlock(join(dir, FAF_CONTEXT_FILES.agents), renderAgentsMd(data, factsRef, repo));

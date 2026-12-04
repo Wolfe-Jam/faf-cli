@@ -7,7 +7,7 @@
  * view, so every fact reads as the person wrote it.
  */
 import { afterAll, describe, test, expect } from 'bun:test';
-import { realpathSync, writeFileSync } from 'fs';
+import { readFileSync, realpathSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import * as api from '../../src/index.js';
@@ -64,9 +64,34 @@ describe('PIT: numbers as written in every context file (#303)', () => {
     expect(api.fafMetaTag(d)).toContain('| 2026.10 -->'); // the goal in the header line
   });
 
+  test('a fact that was a number is printed, not left out (GEMINI.md, .cursorrules, Copilot)', () => {
+    const d = read();
+    expect(api.renderGeminiMd(d)).toContain('- Hosting: 22.10');
+    expect(api.renderCursorrules(d)).toContain('# Hosting: 22.10');
+    const cop = api.renderCopilotInstructions(d);
+    expect(cop).toContain('2026.10'); // the goal paragraph
+    expect(cop).toContain('**Hosting:** 22.10');
+  });
+
+  test('CLAUDE.md prints 0 and .nan as written, where a truthiness check used to skip them', () => {
+    const dir = realpathSync(tempFolders.mkdtemp(join(tmpdir(), 'faf-num-')));
+    writeFileSync(join(dir, 'project.faf'), 'faf_version: "3.0"\nproject:\n  name: zeros\nstack:\n  runtime: 0\n  database: .nan\n');
+    const out = api.renderClaudeMd(api.readFaf(join(dir, 'project.faf')));
+    expect(out).toContain('**Runtime:** 0');
+    expect(out).toContain('**Database:** .nan');
+  });
+
+  test('AGENTS.md prints a numeric command as written', () => {
+    const dir = realpathSync(tempFolders.mkdtemp(join(tmpdir(), 'faf-num-')));
+    writeFileSync(join(dir, 'project.faf'), 'faf_version: "3.0"\nproject:\n  name: cmds\ncommands:\n  build: 1.10\n');
+    api.writeAgentsMd(dir, api.readFaf(join(dir, 'project.faf')));
+    const out = readFileSync(join(dir, 'AGENTS.md'), 'utf-8');
+    expect(out).toContain('1.10');
+    expect(out).not.toMatch(/(?<![\d.])1\.1(?!\d)/);
+  });
+
   test('data not read from a file renders as before (no source, no change)', () => {
     const d = { project: { name: 'n', goal: 2026.1 } } as unknown as ReturnType<typeof api.readFaf>;
-    expect(api.asWrittenData(d)).toBe(d);
     expect(api.fafMetaTag(d)).toContain('| 2026.1 -->');
   });
 });

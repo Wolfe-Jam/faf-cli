@@ -138,6 +138,11 @@ export function factAt(data: object, path: readonly string[]): string | null {
  * so every fact in every context file reads as the person wrote it, not only
  * the six W's. A copy (the data is not changed) that keeps its source, so
  * `factAt` still finds the file. Data not read from a file renders as before.
+ * Internal to the renderers: a number in the result is its written text (a
+ * string), so the `T` it returns is only a rendering view, never data to compute on.
+ * A fact that was a number now prints where filled() or a truthiness check used
+ * to drop it (`hosting: 22.10` in GEMINI.md, `runtime: 0` in CLAUDE.md): a fact
+ * the person wrote is shown, not left out.
  */
 export function asWrittenData<T extends object>(data: T): T {
   const w = writtenTree(data);
