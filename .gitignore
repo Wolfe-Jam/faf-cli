@@ -165,3 +165,6 @@ tests/.tmp-fafm*/
 
 # faf-cli page — written at build by scripts/site-stamp.mjs
 public/release.json
+
+# nelly.tape renders this; nelly.png is its last frame
+demos/nelly.gif
