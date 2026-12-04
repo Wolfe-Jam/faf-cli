@@ -2,6 +2,7 @@
 # A real run at 2x: npx faf-cli auto, go (answers typed for the made-up
 # acme-api in demos/hero-sample), export, sync, then `tree` of the repo.
 # Run from demos/. Warm the npx cache first (npx -y faf-cli --version).
+# Needs `tree` (brew install tree) for the last frame.
 Output "faf-flow.gif"
 
 Set FontSize 16
