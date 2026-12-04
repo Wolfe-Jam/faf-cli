@@ -10,13 +10,13 @@
 
 | Tier | Score | Status |
 |------|-------|--------|
-| ✪ **Trophy** | 100% | AI never has to guess — AI is optimized to code (work glyph; social 🏆) |
-| ★ **Gold** | 99%+ | 1 slot from Trophy |
-| ◆ **Silver** | 95%+ | Close — keep going |
-| ◇ **Bronze** | 85%+ | Interim — keep going |
-| ● **Green** | 70%+ | Interim — keep going |
-| ● **Yellow** | 55%+ | AI flipping coins |
-| ○ **Red** | <55% | AI working blind |
+| ✪ **Trophy** | 100% | AI never has to guess |
+| ★ **Gold** | 99% | One step from Trophy |
+| ◆ **Silver** | 95–98% | Close; AI guesses on a little |
+| ◇ **Bronze** | 85–94% | On the ladder; AI still guesses |
+| ● **Green** | 70–84% | Halfway; AI guesses often |
+| ● **Yellow** | 55–69% | AI flipping coins |
+| ○ **Red** | 1–54% | AI working blind |
 | ♡ **White** | 0% | No context at all |
 
 **At 55%, AI is guessing half the time.** At 100%, AI never guesses.

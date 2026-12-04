@@ -187,16 +187,16 @@ Your own rules for the AI — *"use full words in identifiers," "use bun, not np
 
 **✪ Trophy 100% — all or nothing.** From v6.6.0 onward, faf-cli recommends only Trophy. 100% on the FCL is what makes the layers above (MD instructions, Agents, AI tooling) work — sub-Trophy leaves gaps that AI guesses on. Sub-Trophy tiers (including Bronze 85) remain on the ladder as honest interim states — they are not deleted; we just no longer *aim* for 85 as the goal.
 
-| Tier | From | Status |
-|------|------|--------|
-| ✪ **Trophy** | 100% | AI is optimized to code — the target |
-| ★ **Gold** | 99% | Exceptional |
-| ◆ **Silver** | 95% | Top tier |
-| ◇ **Bronze** | 85% | Production ready |
-| ● **Green** | 70% | Solid foundation |
-| ● **Yellow** | 55% | Needs improvement |
-| ○ **Red** | 1% | Major work needed |
-| ♡ **White** | 0% | Empty |
+| Tier | Score | Status |
+|------|-------|--------|
+| ✪ **Trophy** | 100% | AI never has to guess |
+| ★ **Gold** | 99% | One step from Trophy |
+| ◆ **Silver** | 95–98% | Close; AI guesses on a little |
+| ◇ **Bronze** | 85–94% | On the ladder; AI still guesses |
+| ● **Green** | 70–84% | Halfway; AI guesses often |
+| ● **Yellow** | 55–69% | AI flipping coins |
+| ○ **Red** | 1–54% | AI working blind |
+| ♡ **White** | 0% | No context at all |
 
 **Always-33.** The score is filled ÷ active across all 33 Mk4 slots. Your app-type decides which slots are active; the rest are `slotignored` and stay visible. Same file, same engine, same number — see [docs/SCORING.md](./docs/SCORING.md).
 
