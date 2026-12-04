@@ -176,7 +176,8 @@ describe('PIT: project.html names the facts file as found (#300)', () => {
     try {
       writeFileSync(join(root, 'project.faf'), FAF);
       mkdirSync(join(root, 'pkg'));
-      execFileSync(process.execPath, [CLI, 'show'], { cwd: join(root, 'pkg'), stdio: 'ignore' });
+      // CI set: `faf show` opens a browser otherwise, on a folder the finally block deletes.
+      execFileSync(process.execPath, [CLI, 'show'], { cwd: join(root, 'pkg'), stdio: 'ignore', env: { ...process.env, CI: '1' } });
       const html = readFileSync(join(root, 'pkg', 'project.html'), 'utf-8');
       expect(html).toContain('current <strong>../project.faf</strong>');
       expect(html).not.toContain(root);
