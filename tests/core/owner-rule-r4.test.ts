@@ -88,7 +88,7 @@ function project(): string {
 }
 const edited = (p: string): string => `${p} was edited since faf wrote it — faf left it unchanged. Use --force to replace it.`;
 const pre713 = (p: string): string =>
-  `${p} has no faf render hash (written before 7.13), so faf cannot tell whether it was edited — faf left it unchanged. Use --force once to replace it; after that faf recognises its own output.`;
+  `${p} has no faf render hash (written before 7.13), and it is not what faf would have written from today's facts: it was edited, or project.faf changed since, and faf cannot tell which — faf left it unchanged. Use --force once to replace it; after that faf recognises its own output.`;
 
 /** Whether the render hash a JSON file carries is the hash of the file
  *  without it: faf adds the key on a line of its own with a comma (into a

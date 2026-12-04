@@ -105,7 +105,7 @@ describe('BRAKE: the library writers keep a file faf did not write (W01-W03, K13
     writeFileSync(join(d, 'project.html'), old);
     const pre = refusal(() => writeProjectHtml(d, DATA, SCORE));
     expect(pre.reason).toBe('not-owned');
-    expect(pre.message).toBe(`${join(d, 'project.html')} has no faf render hash (written before 7.13), so faf cannot tell whether it was edited — faf left it unchanged. Use --force once to replace it; after that faf recognises its own output.`);
+    expect(pre.message).toBe(`${join(d, 'project.html')} has no faf render hash (written before 7.13), and it is not what faf would have written from today's facts: it was edited, or project.faf changed since, and faf cannot tell which — faf left it unchanged. Use --force once to replace it; after that faf recognises its own output.`);
     expect(readFileSync(join(d, 'project.html'), 'utf-8')).toBe(old);
     // …unless it is exactly faf's render of the current data: faf's, nothing to change.
     writeFileSync(join(d, 'project.html'), renderProjectHtml(DATA, SCORE));
