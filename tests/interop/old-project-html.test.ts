@@ -84,7 +84,8 @@ describe('PIT: pages from older releases are replaced (#307)', () => {
 
   test('an old page with CRLF line endings is still faf\'s', () => {
     const { dir, old } = place('7.1.4-trophy');
-    writeFileSync(join(dir, 'project.html'), old.replace(/\n/g, '\r\n'));
+    // A Windows checkout may already have CRLF: every line ends CRLF exactly once.
+    writeFileSync(join(dir, 'project.html'), old.replace(/\r?\n/g, '\r\n'));
     execFileSync(process.execPath, [CLI, 'export', '--html'], { cwd: dir, stdio: 'ignore' });
     expect(readFileSync(join(dir, 'project.html'), 'utf-8')).toContain('<meta name="faf-render"');
   });
