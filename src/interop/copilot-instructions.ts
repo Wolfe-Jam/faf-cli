@@ -3,7 +3,7 @@ import type { FafData } from '../core/types.js';
 import { FAF_CONTEXT_FILES, makeDirInside } from '../core/safe-write.js';
 import { fafMetaTag } from './claude.js';
 import { FAF_END, FAF_START, injectFafBlock } from './inject.js';
-import { filled, sixWsFilled, slotLabel } from './labels.js';
+import { asWrittenData, filled, sixWsFilled, slotLabel } from './labels.js';
 
 /**
  * Command slots → the imperative verb that introduces them in "## Build & run".
@@ -42,6 +42,7 @@ const COMMAND_SLOTS = new Set<string>([...COMMAND_VERBS.map(([k]) => k), 'cicd']
  * emitter is built once and grows with the data.
  */
 export function renderCopilotInstructions(data: FafData, factsRef = 'project.faf'): string {
+  data = asWrittenData(data); // numbers as written in the file (#303)
   const lines: string[] = [];
   const name = data.project?.name ?? 'Project';
 

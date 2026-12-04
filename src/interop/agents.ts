@@ -3,7 +3,7 @@ import type { FafData } from '../core/types.js';
 import { FAF_CONTEXT_FILES } from '../core/safe-write.js';
 import { fafMetaTag } from './claude.js';
 import { injectFafBlock } from './inject.js';
-import { titleLabel } from './labels.js';
+import { asWrittenData, titleLabel } from './labels.js';
 import { splitCommandNote, commandOnly } from './command-note.js';
 import { ciSection, readRepoInstructions, releaseSection, type RepoInstructions } from './agents-release-ci.js';
 
@@ -32,6 +32,7 @@ const HUMAN_PREF = new Set([
  * Design: BETTER guide + hand exemplar (faf-cli AGENTS.md) + agents-md-facts.
  */
 export function renderAgentsMd(data: FafData, factsRef = 'project.faf', repo?: RepoInstructions): string {
+  data = asWrittenData(data); // numbers as written in the file (#303)
   const lines: string[] = [];
   const push = (s = '') => lines.push(s);
 
@@ -246,6 +247,7 @@ export function renderAgentsMd(data: FafData, factsRef = 'project.faf', repo?: R
 /** Write AGENTS.md — non-destructive: injects/updates the faf block, preserves the rest.
  *  factsRef: the facts file's path relative to `dir` (default `project.faf`). */
 export function writeAgentsMd(dir: string, data: FafData, factsRef = 'project.faf'): void {
+  data = asWrittenData(data); // the command list as written, as the file prints it (#303)
   const listed = Object.values(data.commands ?? {}).filter((v) => present(v)).map((v) => commandOnly(v));
   const repo = readRepoInstructions(dir, listed);
   injectFafBlock(join(dir, FAF_CONTEXT_FILES.agents), renderAgentsMd(data, factsRef, repo));
