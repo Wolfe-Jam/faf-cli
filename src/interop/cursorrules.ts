@@ -3,10 +3,11 @@ import type { FafData } from '../core/types.js';
 import { FAF_CONTEXT_FILES } from '../core/safe-write.js';
 import { fafMetaTag } from './claude.js';
 import { injectFafBlock } from './inject.js';
-import { filled, sixWsFilled, slotLabel } from './labels.js';
+import { asWrittenData, filled, sixWsFilled, slotLabel } from './labels.js';
 
 /** Render .cursorrules content from .faf data */
 export function renderCursorrules(data: FafData, factsRef = 'project.faf'): string {
+  data = asWrittenData(data); // numbers as written in the file (#303)
   const lines: string[] = [];
 
   lines.push(fafMetaTag(data, { claim: factsRef }));

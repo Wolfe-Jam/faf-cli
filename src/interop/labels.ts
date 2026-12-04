@@ -11,7 +11,7 @@
 
 import { parse, parseDocument } from 'yaml';
 import { SLOT_BY_PATH, isPlaceholder } from '../core/slots.js';
-import { fafSourceOf, type FafSource } from '../core/faf-source.js';
+import { carryFafSource, fafSourceOf, type FafSource } from '../core/faf-source.js';
 
 /** All-caps acronym tokens that stay upper-cased inside a Title-Cased label. */
 export const ACRONYMS = new Set([
@@ -129,6 +129,20 @@ export function factAt(data: object, path: readonly string[]): string | null {
     w = w !== null && typeof w === 'object' ? (w as Record<string, unknown>)[k] : undefined;
   }
   return factText(asWritten(v, w));
+}
+
+/**
+ * `data` with every number shown as written in the file it was read from:
+ * `goal: 2026.10` stays `2026.10`, `version: 2026.10` stays `2026.10`,
+ * `hosting: 22.10` stays `22.10` (#303). The view the renderers print from,
+ * so every fact in every context file reads as the person wrote it, not only
+ * the six W's. A copy (the data is not changed) that keeps its source, so
+ * `factAt` still finds the file. Data not read from a file renders as before.
+ */
+export function asWrittenData<T extends object>(data: T): T {
+  const w = writtenTree(data);
+  if (w === undefined) {return data;}
+  return carryFafSource(data, asWritten(data, w) as T);
 }
 
 /**

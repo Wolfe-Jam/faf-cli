@@ -3,7 +3,7 @@ import type { FafData } from '../core/types.js';
 import { FAF_CONTEXT_FILES } from '../core/safe-write.js';
 import { fafMetaTag } from './claude.js';
 import { injectFafBlock } from './inject.js';
-import { titleLabel } from './labels.js';
+import { asWrittenData, titleLabel } from './labels.js';
 import { splitCommandNote, commandOnly } from './command-note.js';
 import { ciSection, readRepoInstructions, releaseSection, type RepoInstructions } from './agents-release-ci.js';
 
@@ -32,6 +32,7 @@ const HUMAN_PREF = new Set([
  * Design: BETTER guide + hand exemplar (faf-cli AGENTS.md) + agents-md-facts.
  */
 export function renderAgentsMd(data: FafData, factsRef = 'project.faf', repo?: RepoInstructions): string {
+  data = asWrittenData(data); // numbers as written in the file (#303)
   const lines: string[] = [];
   const push = (s = '') => lines.push(s);
 

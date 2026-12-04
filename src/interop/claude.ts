@@ -2,7 +2,7 @@ import { existsSync, realpathSync, statSync } from 'fs';
 import { join } from 'path';
 import type { FafData } from '../core/types.js';
 import { FAF_END, FAF_START, injectFafBlock } from './inject.js';
-import { sixWsFilled, slotLabel } from './labels.js';
+import { asWrittenData, sixWsFilled, slotLabel } from './labels.js';
 import { FAF_CONTEXT_FILES, readUtf8, resolveInside } from '../core/safe-write.js';
 
 const CLAUDE_MD = FAF_CONTEXT_FILES.claude;
@@ -80,6 +80,7 @@ export interface FafMetaOpts {
  * Spec: `memory/cross-ai-2-line-meta-stamp.md`. Issue #64.
  */
 export function fafMetaTag(data: FafData, opts: FafMetaOpts = {}): string {
+  data = asWrittenData(data); // numbers as written in the file (#303)
   const name = String(data.project?.name ?? '').trim();
   const lang = String(data.project?.main_language ?? '').trim();
   const type = String(data.project?.type ?? '').trim();
@@ -127,6 +128,7 @@ export function agentsMdBeside(dir: string): boolean {
 }
 
 export function renderClaudeMd(data: FafData, factsRef = 'project.faf', opts: ClaudeMdOptions = {}): string {
+  data = asWrittenData(data); // numbers as written in the file (#303)
   const lines: string[] = [];
   const name = data.project?.name ?? 'Project';
   const lang = data.project?.main_language ?? '';

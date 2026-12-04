@@ -3,7 +3,7 @@ import type { FafData } from '../core/types.js';
 import { FAF_CONTEXT_FILES } from '../core/safe-write.js';
 import { fafMetaTag } from './claude.js';
 import { injectFafBlock } from './inject.js';
-import { filled, sixWsFilled, slotLabel } from './labels.js';
+import { asWrittenData, filled, sixWsFilled, slotLabel } from './labels.js';
 import { splitCommandNote } from './command-note.js';
 
 /** A value carrying real content — non-empty, not slotignored, non-empty array. */
@@ -22,6 +22,7 @@ const NON_STACK = new Set(['target_user', 'core_problem', 'mission_purpose']);
  * spec for a different reader.
  */
 export function renderGeminiMd(data: FafData, factsRef = 'project.faf'): string {
+  data = asWrittenData(data); // numbers as written in the file (#303)
   const lines: string[] = [];
 
   const instant = data.instant_context as { key_files?: string[] } | undefined;
