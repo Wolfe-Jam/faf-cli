@@ -48,9 +48,18 @@ Node 22+ · also `bunx faf-cli auto` · [faf.one](https://faf.one) · [docs.faf.
 | **2. Confirm** | `npx faf-cli go` | each suggestion in gray: Tab to edit, Enter to confirm. Only what you confirm is written |
 | **3. Write** | `npx faf-cli export` · `npx faf-cli sync` | `AGENTS.md`, `GEMINI.md`, `.cursorrules` and Copilot's instructions · `CLAUDE.md`, importing `AGENTS.md` |
 
+<div align="center">
+
+![The whole flow on a fresh repo: npx faf-cli auto at 35%, npx faf-cli go to Trophy 100%, export and sync, then tree shows AGENTS.md, CLAUDE.md and project.faf beside package.json](./demos/faf-flow.gif)
+
+<sub>The whole flow, a real run at 2× speed: <code>auto</code>, then <code>go</code> with answers typed for a made-up repo (✪ 100%), then <code>export</code> and <code>sync</code>, then <code>tree</code> (<a href="./demos/faf-flow.tape">tape</a>).</sub>
+
+</div>
+
 ```
 project/
 ├── AGENTS.md        ← agents follow this
+├── CLAUDE.md        ← Claude reads this
 ├── package.json     ← npm reads this
 ├── project.faf      ← AI reads this
 ├── README.md        ← humans read this
