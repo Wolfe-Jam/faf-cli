@@ -90,6 +90,21 @@ describe('PIT: numbers as written in every context file (#303)', () => {
     expect(out).not.toMatch(/(?<![\d.])1\.1(?!\d)/);
   });
 
+  test('project.html: every number as written', () => {
+    const html = api.renderProjectHtml(read(), { score: 0, tier: { name: 'RED' } } as never);
+    expect(html).toContain('2026.10');
+    expect(html).toContain('22.10');
+    expect(html).not.toMatch(LOST);
+  });
+
+  test('project.html prints 0 and .nan as written, where a truthiness check used to skip them', () => {
+    const dir = realpathSync(tempFolders.mkdtemp(join(tmpdir(), 'faf-num-')));
+    writeFileSync(join(dir, 'project.faf'), 'faf_version: "3.0"\nproject:\n  name: zeros\nstack:\n  runtime: 0\n  database: .nan\n');
+    const html = api.renderProjectHtml(api.readFaf(join(dir, 'project.faf')), { score: 0, tier: { name: 'RED' } } as never);
+    expect(html).toMatch(/runtime<\/div><div class="v">0</);
+    expect(html).toMatch(/database<\/div><div class="v">\.nan</);
+  });
+
   test('data not read from a file renders as before (no source, no change)', () => {
     const d = { project: { name: 'n', goal: 2026.1 } } as unknown as ReturnType<typeof api.readFaf>;
     expect(api.fafMetaTag(d)).toContain('| 2026.1 -->');

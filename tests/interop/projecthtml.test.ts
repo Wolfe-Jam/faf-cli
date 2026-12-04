@@ -209,6 +209,28 @@ describe('PIT: project.html names the facts file as found (#300)', () => {
     }
   });
 
+  test('a page from before 7.13 with a number in its facts (printed 2026.1 then) is still faf\'s, and now reads 2026.10 (#303)', () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'faf-html-pre713-num-')));
+    try {
+      writeFileSync(join(dir, 'project.faf'), 'faf_version: "3.0"\nproject:\n  name: legacy-num\n  goal: 2026.10\n');
+      execFileSync(process.execPath, [CLI, 'export', '--html'], { cwd: dir, stdio: 'ignore' });
+      const now = readFileSync(join(dir, 'project.html'), 'utf-8');
+      expect(now).toContain('2026.10');
+      // What an older release wrote: the parsed number, no render hash, absolute footer.
+      const old = now
+        .split('\n')
+        .filter((l) => !l.startsWith('<meta name="faf-render"'))
+        .join('\n')
+        .replaceAll('2026.10', '2026.1')
+        .replace('current <strong>project.faf</strong>', `current <strong>${join(dir, 'project.faf')}</strong>`);
+      writeFileSync(join(dir, 'project.html'), old);
+      execFileSync(process.execPath, [CLI, 'export', '--html'], { cwd: dir, stdio: 'ignore' }); // throws on a non-zero exit
+      expect(readFileSync(join(dir, 'project.html'), 'utf-8')).toBe(now);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test('the library renderer keeps an absolute path off the page: only the file name', () => {
     const html = renderProjectHtml({ project: { name: 'p' } } as FafData, { score: 0, tier: { name: 'WHITE' } } as unknown as ScoreResult, '/home/someone/work/repo/.faf');
     expect(html).not.toContain('/home/someone');

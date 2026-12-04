@@ -3,7 +3,7 @@ import { deprecate } from 'node:util';
 import type { FafData, ScoreResult } from '../core/types.js';
 import { FAF_HEX } from '../ui/colors.js';
 import { writeRendered } from '../core/render-hash.js';
-import { factText } from './labels.js';
+import { asWrittenData, factText } from './labels.js';
 
 /**
  * project.html — the visual render of project.faf.
@@ -89,7 +89,10 @@ export function renderProjectHtml(
 ): string {
   // A path given as absolute is this machine's: only its file name reaches the page.
   const ref = isAbsolute(fafPath) ? basename(fafPath) : fafPath;
-  return renderPage(data, result, ref, ref);
+  // Numbers as written in the file (#303). Not in renderLegacyProjectHtml: the
+  // releases it recognises printed the parsed number (2026.1), and it must
+  // reproduce their bytes.
+  return renderPage(asWrittenData(data), result, ref, ref);
 }
 
 /** The page faf wrote before #300 (every release up to 8.13.1): `project.faf`
