@@ -5,44 +5,46 @@
 
 <h1>
 <img src="https://www.faf.one/orange-smiley.svg" alt="FAF" width="72" /><br>
-faf-cli<br>
-<sub><sub>CONTEXT, versioned.</sub></sub>
+faf-cli
 </h1>
 
-### The context every AI coding agent reads — authored from your repo, never guessed.
+**FAF defines. AGENTS.md instructs. AI codes.**
 
-**One `.faf` file → `AGENTS.md` · `CLAUDE.md` · `GEMINI.md` · `.cursorrules`,<br>
-detected from your real stack, scored, and versioned with your code. No drift. No re-explaining.**
+The context every AI coding agent reads — authored from your repo's real stack, never guessed.
 
-<!-- ① PRIME — the crown receipts -->
-[![Anthropic MCP #2759](https://img.shields.io/badge/Anthropic_MCP-merged_%232759-blueviolet)](https://github.com/modelcontextprotocol/servers/pull/2759)
-[![IANA vnd.faf+yaml](https://img.shields.io/badge/IANA-vnd.faf%2Byaml-008B8B)](https://www.iana.org/assignments/media-types/application/vnd.faf+yaml)
-[![IANA vnd.fafm+yaml](https://img.shields.io/badge/IANA-vnd.fafm%2Byaml-008B8B)](https://www.iana.org/assignments/media-types/application/vnd.fafm+yaml)
-[![IANA vnd.fafa+yaml](https://img.shields.io/badge/IANA-vnd.fafa%2Byaml-008B8B)](https://www.iana.org/assignments/media-types/application/vnd.fafa+yaml)
-[![Mentioned in Awesome Claude Code](https://awesome.re/mentioned-badge.svg)](https://github.com/hesreallyhim/awesome-claude-code)
-[![downloads](https://img.shields.io/npm/dt/faf-cli?color=008B8B&label=downloads)](https://www.npmjs.com/package/faf-cli)
-[![npm](https://img.shields.io/npm/v/faf-cli?color=00CCFF)](https://www.npmjs.com/package/faf-cli)
-[![Business card · Get yours →](https://wolfe-jam.github.io/agent-business-card/badge.svg)](https://wolfe-jam.github.io/agent-business-card/?repo=Wolfe-Jam/faf-cli)
+One IANA-registered `.faf` file ([`application/vnd.faf+yaml`](https://www.iana.org/assignments/media-types/application/vnd.faf+yaml)) becomes `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and `.cursorrules`. Detected, scored and versioned with your code.
 
-<br>
+![npx faf-cli auto writes project.faf on a fresh repo, then npx faf-cli export --agents writes AGENTS.md](./demos/faf-hero.gif)
 
-[![FAF downloads](https://img.shields.io/endpoint?url=https://faf.one/api/downloads.json)](https://faf.one/downloads) · across npm, PyPI and crates.io · **IANA-registered · Anthropic-merged (#2759)**
-
-⭐ [Star it on GitHub](https://github.com/Wolfe-Jam/faf-cli): bookmarks it for you, helps other devs find it too.
-
-<!-- ② papers · funnel · testing — one line -->
-[![DOI: Context paper](https://img.shields.io/badge/DOI-Context%20paper-FF6B35)](https://doi.org/10.5281/zenodo.18251362)
-[![DOI: Memory paper](https://img.shields.io/badge/DOI-Memory%20paper-FF6B35)](https://doi.org/10.5281/zenodo.20348942)
-[![project.faf → faf](https://img.shields.io/badge/project.faf-inside-008B8B)](https://github.com/Wolfe-Jam/faf)
-[![TAF](./badge.svg)](https://github.com/Wolfe-Jam/taf-git)
-[![CI](https://github.com/Wolfe-Jam/faf-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/Wolfe-Jam/faf-cli/actions/workflows/ci.yml)
-
-FAF defines. AGENTS.md instructs. AI codes.
-
-<!-- trophy — bottom of hero -->
-[![FAF Trophy 100%](https://img.shields.io/badge/FAF-%E2%9C%AA%20100%25-000000?labelColor=FF6B35)](https://faf.one)
+<sub>A real run of <code>npx faf-cli auto</code> on a fresh repo, then <code>npx faf-cli export --agents</code> (<a href="./demos/faf-hero.tape">tape</a>, recorded with <a href="https://github.com/charmbracelet/vhs">VHS</a>).</sub>
 
 </div>
+
+```bash
+npx faf-cli auto
+```
+
+Node 22+ · also `bunx faf-cli auto` · [faf.one](https://faf.one) · [docs.faf.one](https://docs.faf.one)
+
+- **From your real stack:** `faf auto` fills `project.faf` from the repo and scores how ready it is for AI.
+- **One file, every agent:** `faf export` and `faf sync` write `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules` and GitHub Copilot's instructions from it.
+- **Git-native:** the context travels with every clone, fork and checkout.
+
+⭐ [Star faf-cli on GitHub](https://github.com/Wolfe-Jam/faf-cli) if it saves you re-explaining your project to an agent.
+
+[![npm](https://img.shields.io/npm/v/faf-cli?color=00CCFF)](https://www.npmjs.com/package/faf-cli)
+[![IANA vnd.faf+yaml](https://img.shields.io/badge/IANA-vnd.faf%2Byaml-008B8B)](https://www.iana.org/assignments/media-types/application/vnd.faf+yaml)
+[![Anthropic MCP #2759](https://img.shields.io/badge/Anthropic_MCP-merged_%232759-blueviolet)](https://github.com/modelcontextprotocol/servers/pull/2759)
+
+---
+
+## How it works
+
+| Step | Run | You get |
+|------|-----|---------|
+| **1. Detect** | `npx faf-cli auto` | `project.faf` with your stack detected and scored, plus suggestions for the goal and six W's |
+| **2. Confirm** | `npx faf-cli go` | each suggestion in gray: Tab to edit, Enter to confirm. Only what you confirm is written |
+| **3. Write** | `npx faf-cli export` · `npx faf-cli sync` | `AGENTS.md`, `GEMINI.md`, `.cursorrules` and Copilot's instructions · `CLAUDE.md`, importing `AGENTS.md` |
 
 ```
 project/
@@ -108,7 +110,7 @@ Run `faf` with no arguments:
 | Command | What it does |
 |---------|--------------|
 | `faf init` | Create `project.faf` from your local project; suggest the goal and six W's |
-| `faf git <url>` | Instant `.faf` from any GitHub repo (a shallow clone) |
+| `faf git <url>` | `project.faf` for any public GitHub repo, from one shallow clone |
 | `faf auto` | Detect the stack, fill the slots it detects, score; suggest the goal and six W's (runs `faf init` first if there is no `project.faf`) |
 | `faf go` | Fill the human slots: each suggestion in gray, Tab to edit, Enter to confirm (`--github`: also the repo's GitHub description) |
 | `faf score` | Check AI-readiness (0–100%) |
@@ -140,7 +142,14 @@ faf memory etch "a durable fact" --id my-fact
 faf memory show
 ```
 
-### What's New in v8.13.0 — The Every Repo Edition
+### What's New in v8.13.2
+
+- **project.html names the facts file as the other files do, never this machine's path** ([#300](https://github.com/Wolfe-Jam/faf-cli/issues/300)): the footer, title, eyebrow and description use `project.faf`, `.faf` or `../project.faf`.
+- **A `project.faf` that links to another file is named `project.faf`** ([#296](https://github.com/Wolfe-Jam/faf-cli/issues/296)), not the linked file's name.
+- **`faf taf setup` uses taf-git 3.0.2** ([#295](https://github.com/Wolfe-Jam/faf-cli/pull/295)).
+- **v8.13.1:** `factsRefFor` is a root export ([#293](https://github.com/Wolfe-Jam/faf-cli/pull/293)), so the MCP servers name the facts file the way `faf export` does.
+
+#### v8.13.0 — The Every Repo Edition
 
 **faf auto knows Cargo workspaces and Agent Plugins, and AGENTS.md carries the release gate and the CI checks.**
 
@@ -167,16 +176,16 @@ Your own rules for the AI — *"use full words in identifiers," "use bun, not np
 
 **✪ Trophy 100% — all or nothing.** From v6.6.0 onward, faf-cli recommends only Trophy. 100% on the FCL is what makes the layers above (MD instructions, Agents, AI tooling) work — sub-Trophy leaves gaps that AI guesses on. Sub-Trophy tiers (including Bronze 85) remain on the ladder as honest interim states — they are not deleted; we just no longer *aim* for 85 as the goal.
 
-| Tier | Score | Status |
-|------|-------|--------|
-| ✪ **Trophy** | 100% | AI never has to guess — target |
-| ★ **Gold** | 99%+ | 1 slot from Trophy |
-| ◆ **Silver** | 95%+ | Close — keep going |
-| ◇ **Bronze** | 85%+ | On the ladder (was the old recommend-min; not the target) |
-| ● **Green** | 70%+ | Interim — keep going |
-| ● **Yellow** | 55%+ | AI flipping coins |
-| ○ **Red** | <55% | AI working blind |
-| ♡ **White** | 0% | No context at all |
+| Tier | From | Status |
+|------|------|--------|
+| ✪ **Trophy** | 100% | AI is optimized to code — the target |
+| ★ **Gold** | 99% | Exceptional |
+| ◆ **Silver** | 95% | Top tier |
+| ◇ **Bronze** | 85% | Production ready |
+| ● **Green** | 70% | Solid foundation |
+| ● **Yellow** | 55% | Needs improvement |
+| ○ **Red** | 1% | Major work needed |
+| ♡ **White** | 0% | Empty |
 
 **Always-33.** The score is filled ÷ active across all 33 Mk4 slots. Your app-type decides which slots are active; the rest are `slotignored` and stay visible. Same file, same engine, same number — see [docs/SCORING.md](./docs/SCORING.md).
 
@@ -188,7 +197,7 @@ Your own rules for the AI — *"use full words in identifiers," "use bun, not np
 
 ```
 sync:      .faf  ───→  CLAUDE.md   (one way: faf's block only; @AGENTS.md when it exists)
-tri-sync:  .faf  ───→  CLAUDE.md + Claude Code's MEMORY.md   (Pro: faf's block only; Claude's notes kept)
+tri-sync:  .faf  ───→  CLAUDE.md + Claude Code's MEMORY.md   (Advanced: faf's block only; Claude's notes kept)
 ```
 
 ---
@@ -259,17 +268,38 @@ src/
 
 ## Testing
 
-> **Robust. Reliable. Next-level WJTTC tested.** — The Foundation Edition.
-
 ```bash
-npm test                       # extensive WJTTC + e2e suite
+bun run test                   # the full suite: WJTTC tiers + e2e
 ```
+
+2,800+ tests run on every push and pull request: Ubuntu and macOS, plus Windows and Node 22 / 24 jobs.
 
 - **WJTTC Build Resilience** — regression classes locked.
 - **WJTTC Kernel Stress** — WASM kernel boundary tests.
 - **e2e lifecycle** — commands in sequence.
 
-Test reports in `reports/`.
+---
+
+## Recognition
+
+<div align="center">
+
+[![IANA vnd.fafm+yaml](https://img.shields.io/badge/IANA-vnd.fafm%2Byaml-008B8B)](https://www.iana.org/assignments/media-types/application/vnd.fafm+yaml)
+[![IANA vnd.fafa+yaml](https://img.shields.io/badge/IANA-vnd.fafa%2Byaml-008B8B)](https://www.iana.org/assignments/media-types/application/vnd.fafa+yaml)
+[![Mentioned in Awesome Claude Code](https://awesome.re/mentioned-badge.svg)](https://github.com/hesreallyhim/awesome-claude-code)
+[![downloads](https://img.shields.io/npm/dt/faf-cli?color=008B8B&label=downloads)](https://www.npmjs.com/package/faf-cli)
+[![Business card · Get yours →](https://wolfe-jam.github.io/agent-business-card/badge.svg)](https://wolfe-jam.github.io/agent-business-card/?repo=Wolfe-Jam/faf-cli)
+
+[![FAF downloads](https://img.shields.io/endpoint?url=https://faf.one/api/downloads.json)](https://faf.one/downloads) · across npm, PyPI and crates.io · **IANA-registered · Anthropic-merged (#2759)**
+
+[![DOI: Context paper](https://img.shields.io/badge/DOI-Context%20paper-FF6B35)](https://doi.org/10.5281/zenodo.18251362)
+[![DOI: Memory paper](https://img.shields.io/badge/DOI-Memory%20paper-FF6B35)](https://doi.org/10.5281/zenodo.20348942)
+[![project.faf → faf](https://img.shields.io/badge/project.faf-inside-008B8B)](https://github.com/Wolfe-Jam/faf)
+[![TAF](./badge.svg)](https://github.com/Wolfe-Jam/taf-git)
+[![CI](https://github.com/Wolfe-Jam/faf-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/Wolfe-Jam/faf-cli/actions/workflows/ci.yml)
+[![FAF Trophy 100%](https://img.shields.io/badge/FAF-%E2%9C%AA%20100%25-000000?labelColor=FF6B35)](https://faf.one)
+
+</div>
 
 ---
 

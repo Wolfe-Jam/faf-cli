@@ -1,0 +1,10 @@
+{
+  "name": "acme-api",
+  "version": "1.4.0",
+  "description": "REST API for Acme orders, built on Hono and Postgres",
+  "type": "module",
+  "scripts": { "dev": "tsx watch src/index.ts", "build": "tsc", "test": "vitest run", "lint": "eslint src" },
+  "dependencies": { "hono": "^4.6.0", "pg": "^8.13.0", "zod": "^3.23.0" },
+  "devDependencies": { "typescript": "^5.6.0", "vitest": "^2.1.0", "tsx": "^4.19.0", "eslint": "^9.0.0" },
+  "engines": { "node": ">=22" }
+}
