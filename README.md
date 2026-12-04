@@ -10,13 +10,17 @@ faf-cli
 
 **FAF defines. AGENTS.md instructs. AI codes.**
 
+[![npm](https://img.shields.io/npm/v/faf-cli?color=00CCFF)](https://www.npmjs.com/package/faf-cli)
+[![IANA vnd.faf+yaml](https://img.shields.io/badge/IANA-vnd.faf%2Byaml-008B8B)](https://www.iana.org/assignments/media-types/application/vnd.faf+yaml)
+[![Anthropic MCP #2759](https://img.shields.io/badge/Anthropic_MCP-merged_%232759-blueviolet)](https://github.com/modelcontextprotocol/servers/pull/2759)
+
 The context every AI coding agent reads — authored from your repo's real stack, never guessed.
 
 One IANA-registered `.faf` file ([`application/vnd.faf+yaml`](https://www.iana.org/assignments/media-types/application/vnd.faf+yaml)) becomes `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and `.cursorrules`. Detected, scored and versioned with your code.
 
-![npx faf-cli auto writes project.faf on a fresh repo, then npx faf-cli export --agents writes AGENTS.md](./demos/faf-hero.gif)
+![npx faf-cli auto writes project.faf on a fresh repo, npx faf-cli export --agents writes AGENTS.md, and the top of that AGENTS.md is shown](./demos/faf-hero.gif)
 
-<sub>A real run of <code>npx faf-cli auto</code> on a fresh repo, then <code>npx faf-cli export --agents</code> (<a href="./demos/faf-hero.tape">tape</a>, recorded with <a href="https://github.com/charmbracelet/vhs">VHS</a>).</sub>
+<sub>A real run on a fresh repo: <code>npx faf-cli auto</code>, then <code>npx faf-cli export --agents</code>, then the AGENTS.md it wrote (<a href="./demos/faf-hero.tape">tape</a>, recorded with <a href="https://github.com/charmbracelet/vhs">VHS</a>).</sub>
 
 </div>
 
@@ -24,17 +28,15 @@ One IANA-registered `.faf` file ([`application/vnd.faf+yaml`](https://www.iana.o
 npx faf-cli auto
 ```
 
+Then `npx faf-cli export` writes `AGENTS.md` and the rest ([How it works](#how-it-works)).
+
 Node 22+ · also `bunx faf-cli auto` · [faf.one](https://faf.one) · [docs.faf.one](https://docs.faf.one)
 
-- **From your real stack:** `faf auto` fills `project.faf` from the repo and scores how ready it is for AI.
-- **One file, every agent:** `faf export` and `faf sync` write `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules` and GitHub Copilot's instructions from it.
+- **From your real stack:** `npx faf-cli auto` fills `project.faf` from the repo and scores how ready it is for AI.
+- **One file, every agent:** `npx faf-cli export` and `npx faf-cli sync` write `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules` and GitHub Copilot's instructions from it.
 - **Git-native:** the context travels with every clone, fork and checkout.
 
 ⭐ [Star faf-cli on GitHub](https://github.com/Wolfe-Jam/faf-cli) if it saves you re-explaining your project to an agent.
-
-[![npm](https://img.shields.io/npm/v/faf-cli?color=00CCFF)](https://www.npmjs.com/package/faf-cli)
-[![IANA vnd.faf+yaml](https://img.shields.io/badge/IANA-vnd.faf%2Byaml-008B8B)](https://www.iana.org/assignments/media-types/application/vnd.faf+yaml)
-[![Anthropic MCP #2759](https://img.shields.io/badge/Anthropic_MCP-merged_%232759-blueviolet)](https://github.com/modelcontextprotocol/servers/pull/2759)
 
 ---
 
@@ -88,7 +90,7 @@ brew install wolfe-jam/faf/faf-cli && faf auto   # Homebrew (auto-taps)
 bunx faf-cli git https://github.com/facebook/react
 
 # Your own project
-bunx faf-cli init              # Create .faf
+bunx faf-cli init              # Create project.faf
 bunx faf-cli auto              # Fill the tech slots from the repo, then score
 bunx faf-cli go                # Confirm the goal and six W's, suggested in gray
 ```
@@ -119,7 +121,7 @@ Run `faf` with no arguments:
 | `faf memory` | `.fafm` soul ops — convert Claude memory, etch, recall, ls, show |
 | `faf diff` / `log` | Semantic context diff + score timeline across git history |
 | `faf hooks --install` | Pre-commit guard against context regression |
-| `faf taf setup` | Write the CI workflow that prints a Test Receipt for every run: a test job with a read-only token, then a receipt job (JavaScript with Jest, Vitest or Bun; Python; Go; Rust; Java with Maven or Gradle; .NET) |
+| `faf taf setup` | Show the CI workflow that gives every run a Test Receipt (`--write` creates it): a test job with a read-only token, then a receipt job (JavaScript with Jest, Vitest or Bun; Python; Go; Rust; Java with Maven or Gradle; .NET) |
 | `faf taf receipts` | Your Test Receipts in the terminal, newest first |
 | `faf compile` / `decompile` | `.faf` → `.fafb` **v2** sealed brick; `decompile` shows sections as JSON |
 | `faf check` | Validate a `.faf` file |
@@ -200,6 +202,8 @@ sync:      .faf  ───→  CLAUDE.md   (one way: faf's block only; @AGENTS.m
 tri-sync:  .faf  ───→  CLAUDE.md + Claude Code's MEMORY.md   (Advanced: faf's block only; Claude's notes kept)
 ```
 
+The MEMORY.md step is part of Advanced: see [docs/PRO.md](./docs/PRO.md).
+
 ---
 
 ## Docs
@@ -272,7 +276,7 @@ src/
 bun run test                   # the full suite: WJTTC tiers + e2e
 ```
 
-2,800+ tests run on every push and pull request: Ubuntu and macOS, plus Windows and Node 22 / 24 jobs.
+2,800+ tests run on every pull request and push to main, on Ubuntu and macOS; Windows runs them too, and Node 22 / 24 jobs smoke-test the build and the packed CLI.
 
 - **WJTTC Build Resilience** — regression classes locked.
 - **WJTTC Kernel Stress** — WASM kernel boundary tests.
