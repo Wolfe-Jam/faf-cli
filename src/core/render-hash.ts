@@ -171,6 +171,11 @@ export interface RenderedWriteOptions {
    *  render hash). A pre-7.13 file that is exactly one of them is faf's and is
    *  replaced. */
   legacy?: string[];
+  /** The parts an older release rendered differently from `legacy` for reasons
+   *  that are not an edit (its own scorer, wording it used then), masked out of
+   *  both sides before the comparison. Every other byte must still match, so an
+   *  edit to the page is still refused. */
+  legacyMask?: (text: string) => string;
 }
 
 /** What {@link writeRendered} did. */
@@ -201,9 +206,11 @@ function ownershipOf(existing: Buffer, lf: Buffer | null, format: RenderFormat):
  * byte:
  *   - "<file> was edited since faf wrote it — faf left it unchanged. Use --force to replace it."
  *   - with faf's older mark (written before 7.13): exactly faf's `render` →
- *     nothing to change (`unchanged`); exactly one of `legacy` (an older
- *     release's render of this content) → replaced (`updated`); otherwise "<file> has no faf render hash
- *     (written before 7.13), so faf cannot tell whether it was edited — faf
+ *     nothing to change (`unchanged`); one of `legacy` (an older release's
+ *     render of this content, exactly or after `legacyMask`) → replaced
+ *     (`updated`); otherwise "<file> has no faf render hash (written before
+ *     7.13), and it is not what faf would have written from today's facts: it
+ *     was edited, or project.faf changed since, and faf cannot tell which — faf
  *     left it unchanged. Use --force once to replace it; after that faf
  *     recognises its own output."
  *   - without the mark: "<file> has no <mark>, so faf did not write it — faf left it unchanged."
@@ -251,10 +258,15 @@ function ownedOrRefused(full: string, existing: Buffer, lf: Buffer | null, canon
     const bytes = Buffer.from(old, 'utf-8');
     if (existing.equals(bytes) || (lf !== null && lf.equals(bytes))) {return true;}
   }
+  if (opts.legacyMask && opts.legacy?.length) {
+    const mask = opts.legacyMask;
+    const mine = mask((lf ?? existing).toString('utf-8'));
+    if (opts.legacy.some((old) => mask(old) === mine)) {return true;}
+  }
   throw new SafePathError(
     'not-owned',
     full,
-    `${full} has no faf render hash (written before 7.13), so faf cannot tell whether it was edited — faf left it unchanged. Use --force once to replace it; after that faf recognises its own output.`,
+    `${full} has no faf render hash (written before 7.13), and it is not what faf would have written from today's facts: it was edited, or project.faf changed since, and faf cannot tell which — faf left it unchanged. Use --force once to replace it; after that faf recognises its own output.`,
     { onWrite: true },
   );
 }

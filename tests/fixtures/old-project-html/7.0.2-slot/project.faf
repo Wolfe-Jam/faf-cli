@@ -1,0 +1,8 @@
+faf_version: "3.0"
+project:
+  name: oldpage
+  goal: Show an old page
+  main_language: TypeScript
+stack:
+  hosting: slotignored
+  database: Postgres
