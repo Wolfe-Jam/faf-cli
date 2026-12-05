@@ -700,6 +700,122 @@
         "description": null,
         "source": "pubspec.yaml"
       }
+    },
+    {
+      "name": "gradle-spring-initializr-demo",
+      "files": {
+        "settings.gradle": "rootProject.name = 'demo'\n",
+        "build.gradle": "plugins { id 'java' }\ndescription = 'Demo project for Spring Boot'\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "go-module-demo-default",
+      "files": {
+        "go.mod": "module demo\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "go-path-ending-app-kept",
+      "files": {
+        "go.mod": "module github.com/tidewatch/app\n"
+      },
+      "expected": {
+        "name": "app",
+        "description": null,
+        "source": "go.mod"
+      }
+    },
+    {
+      "name": "dart-package-named-like-wrapper",
+      "files": {
+        "pubspec.yaml": "name: tide_build\ndescription: Builds tide tables.\n",
+        "lib/tide_build.dart": ""
+      },
+      "expected": {
+        "name": "tide_build",
+        "description": "Builds tide tables.",
+        "source": "pubspec.yaml"
+      }
+    },
+    {
+      "name": "dart-package-with-example-member",
+      "files": {
+        "pubspec.yaml": "name: skiff_build\ndescription: Builds skiffs.\nworkspace:\n  - example\n",
+        "lib/skiff_build.dart": "",
+        "example/pubspec.yaml": "name: skiff_build_example\n"
+      },
+      "expected": {
+        "name": "skiff_build",
+        "description": "Builds skiffs.",
+        "source": "pubspec.yaml"
+      }
+    },
+    {
+      "name": "dart-melos-double-star",
+      "files": {
+        "pubspec.yaml": "name: skiff_workspace\n",
+        "melos.yaml": "packages:\n  - packages/**\n",
+        "packages/core/skiff/pubspec.yaml": "name: skiff\ndescription: Small boats.\n"
+      },
+      "expected": {
+        "name": "skiff",
+        "description": "Small boats.",
+        "source": "packages/core/skiff/pubspec.yaml (workspace member skiff)",
+        "descriptionSource": "packages/core/skiff/pubspec.yaml"
+      }
+    },
+    {
+      "name": "dart-melos-lists-root",
+      "files": {
+        "pubspec.yaml": "name: skiff_workspace\n",
+        "melos.yaml": "packages:\n  - .\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "gradle-marked-name-with-src",
+      "files": {
+        "settings.gradle": "rootProject.name = 'tide-parent'\ninclude 'tide-core'\n",
+        "src/docs/index.adoc": "",
+        "tide-core/build.gradle": ""
+      },
+      "expected": null
+    },
+    {
+      "name": "maven-member-parent-pom-description",
+      "files": {
+        "pom.xml": "<project><artifactId>log4j-bom</artifactId><packaging>pom</packaging><modules><module>log4j-parent</module></modules></project>\n",
+        "log4j-parent/pom.xml": "<project><artifactId>log4j</artifactId><packaging>pom</packaging><description>Apache Log4j Parent</description><modules><module>../log4j-api</module></modules></project>\n"
+      },
+      "expected": {
+        "name": "log4j",
+        "description": null,
+        "source": "log4j-parent/pom.xml (workspace member log4j)",
+        "descriptionSource": "log4j-parent/pom.xml"
+      }
+    },
+    {
+      "name": "maven-description-echoes-name",
+      "files": {
+        "pom.xml": "<project><artifactId>swagger-core</artifactId><description>swagger-core</description></project>\n"
+      },
+      "expected": {
+        "name": "swagger-core",
+        "description": null,
+        "source": "pom.xml"
+      }
+    },
+    {
+      "name": "dart-underscore-root-with-bin",
+      "files": {
+        "pubspec.yaml": "name: _tide_packages\nworkspace:\n  - packages/tide\n  - packages/tide_tools\n",
+        "bin/tide": "",
+        "packages/tide/pubspec.yaml": "name: tide_core\n",
+        "packages/tide_tools/pubspec.yaml": "name: tide_tools\n"
+      },
+      "expected": null
     }
   ]
 }

@@ -81,7 +81,8 @@ function norm(name: string): string {
  *  wrapper name (`workspace`, `_`) gives ''. */
 export function wrapperStem(name: string | null): string | null {
   if (name === null) {return '';}
-  if (spec.wrapperNames.includes(name.toLowerCase())) {return '';}
+  // A leading `_` marks a pub name that is not a package (`_flutter_packages`)
+  if (spec.wrapperNames.includes(name.toLowerCase()) || name.startsWith('_')) {return '';}
   const m = name.match(new RegExp(`^(.+?)[-_](?:${spec.wrapperSuffixes.join('|')})$`, 'i'));
   return m ? m[1] : null;
 }
@@ -90,10 +91,11 @@ export function wrapperStem(name: string | null): string | null {
  *  (no other stack's manifest speaks for it) and the folder names it. */
 const STOP: ManifestIdentity = { name: null, description: null, source: '', stop: true };
 
-/** A wrapper root's identity (decision 3; his rule, 2026-12-05). A wrapper
- *  root never names the project itself: its own name is often only the
- *  wrapper's (`hadoop-main`, `apm`, `parent`). In order:
- *  1. the member named like the folder or the repo;
+/** A wrapper root's identity (decision 3; his rules, 2026-12-05). A wrapper
+ *  root's own name is often only the wrapper's (`hadoop-main`, `apm`,
+ *  `parent`), so it names the project only when it is the repo's. In order:
+ *  1. the member named like the folder or the repo, else the root itself when
+ *     its own name is exactly the folder's or the repo's;
  *  2. the member the root's name names without its wrapper ending
  *     (`guava-parent` → guava, `openapi-generator-project` → openapi-generator);
  *  3. nothing: the folder (or `faf git`'s repo URL) names it, as before. */
@@ -107,6 +109,10 @@ function wrapperIdentity(dir: string, root: ManifestIdentity, members: ManifestI
   const wanted = [basename(dir), opts.repoName].filter((n): n is string => Boolean(n)).map(norm);
   const like = members.find(m => m.name && wanted.includes(norm(m.name)));
   if (like) {return asMember(like);}
+  // The root named exactly like the folder or the repo (cxf, tika): the repo
+  // names it, not the wrapper, and its description is the project's
+  const exact = [basename(dir), opts.repoName].filter(Boolean);
+  if (root.name && exact.includes(root.name) && wrapperStem(root.name) === null) {return root;}
   const stem = wrapperStem(root.name);
   const named = stem ? members.find(m => m.name && norm(m.name) === norm(stem)) : undefined;
   return named ? asMember(named) : STOP;
@@ -157,7 +163,8 @@ function dartIdentity(dir: string, opts: IdentityOptions): ManifestIdentity | nu
   // A name that only marks a wrapper (`_`, `dio_workspace`) is one even with
   // code of its own; otherwise a root with `lib/` or `bin/` is a package
   const marked = root.name !== null && wrapperStem(root.name) !== null;
-  if (!marked && (repoExists(dir, 'lib') || repoExists(dir, 'bin'))) {return root;}
+  const hasCode = repoExists(dir, 'lib') || repoExists(dir, 'bin');
+  if (!marked && hasCode) {return root;}
   const melos = yamlMapping(readRepoFile(dir, 'melos.yaml'));
   const patterns = [doc.workspace, melos?.packages].flatMap(v => (Array.isArray(v) ? v : []))
     .filter((p): p is string => typeof p === 'string');
@@ -165,15 +172,39 @@ function dartIdentity(dir: string, opts: IdentityOptions): ManifestIdentity | nu
   for (const pattern of patterns) {
     for (const rel of expandGlob(dir, pattern)) {
       const member = yamlMapping(readRepoFile(dir, join(rel, 'pubspec.yaml')));
-      if (member !== null && !members.some(m => m.source === `${rel}/pubspec.yaml`)) {members.push(read(member, `${rel}/pubspec.yaml`));}
+      // `.` lists the root itself, which is not its own member
+      if (rel && member !== null && !members.some(m => m.source === `${rel}/pubspec.yaml`)) {members.push(read(member, `${rel}/pubspec.yaml`));}
     }
   }
-  return members.length > 0 || marked ? wrapperIdentity(dir, root, members, opts) : root;
+  // With members, a wrapper; a marked name with no members and no code of its
+  // own (amplify_flutter_repo) names nothing; a package named `*_build` with
+  // `lib/` and no members is just a package
+  if (members.length > 0) {
+    const picked = wrapperIdentity(dir, root, members, opts);
+    // With code of its own, a root whose members name nothing is a package
+    // with examples (`skiff_build` + example/), unless its name is a bare
+    // wrapper name (`_`, `workspace`)
+    if (!hasCode || !picked.stop) {return picked;}
+    return wrapperStem(root.name) === '' ? STOP : root;
+  }
+  return marked && !hasCode ? STOP : root;
+}
+
+/** The folders under `base`, to `depth` levels (dot-folders skipped). */
+function descendants(dir: string, base: string, depth: number): string[] {
+  if (depth === 0) {return [];}
+  const out: string[] = [];
+  for (const e of readRepoDir(dir, base || '.') ?? []) {
+    if (!e.isDirectory() || e.name.startsWith('.') || e.name === 'node_modules') {continue;}
+    const rel = base ? `${base}/${e.name}` : e.name;
+    out.push(rel, ...descendants(dir, rel, depth - 1));
+  }
+  return out;
 }
 
 /** A member pattern → the folders it names, a `*` in any segment
- *  (`packages/*\/*`); `**` reads as one level. `..` and absolute paths are
- *  not followed. */
+ *  (`packages/*\/*`) and `**` for any depth (to 4 levels). `..` and absolute
+ *  paths are not followed. */
 function expandGlob(dir: string, pattern: string): string[] {
   const parts = pattern.replace(/\\/g, '/').split('/').filter(p => p && p !== '.');
   if (pattern.startsWith('/') || parts.includes('..')) {return [];}
@@ -183,6 +214,10 @@ function expandGlob(dir: string, pattern: string): string[] {
     for (const base of paths) {
       if (!part.includes('*')) {
         next.push(base ? `${base}/${part}` : part);
+        continue;
+      }
+      if (part === '**') {
+        next.push(...descendants(dir, base, 4));
         continue;
       }
       const re = new RegExp(`^${part.replace(/\*+/g, '*').split('*').map(x => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
@@ -200,9 +235,11 @@ function expandGlob(dir: string, pattern: string): string[] {
  *  `gopkg.in/yaml.v3` → yaml). go.mod declares no description. */
 export function goModuleName(modulePath: string): string | null {
   const parts = modulePath.replace(/^"|"$/g, '').split('/').filter(Boolean);
+  // A generator's default (`go mod init app`) is a bare module, never a path
+  const bare = parts.length === 1;
   let last = parts.pop();
   if (last && /^v\d+$/.test(last) && parts.length > 0) {last = parts.pop();}
-  return declaredName(last?.replace(/\.v\d+$/, ''), 'go');
+  return declaredName(last?.replace(/\.v\d+$/, ''), bare ? 'go' : undefined);
 }
 
 function goIdentity(dir: string): ManifestIdentity | null {
@@ -341,7 +378,12 @@ function jvmIdentity(dir: string, opts: IdentityOptions): ManifestIdentity | nul
     if (xmlText(children.get('packaging'))?.trim() === 'pom' && modules.length > 0) {
       const members = modules.flatMap(rel => {
         const content = readRepoFile(dir, join(rel, 'pom.xml'));
-        return content === null ? [] : [pomIdentity(content, `${rel}/pom.xml`)];
+        if (content === null) {return [];}
+        const member = pomIdentity(content, `${rel}/pom.xml`);
+        // A member that is itself a parent pom describes the parent, not the project
+        const kids = xmlRootChildren(content);
+        const parent = xmlText(kids.get('packaging'))?.trim() === 'pom' && pomModules(kids.get('modules')).length > 0;
+        return [parent ? { ...member, description: null } : member];
       });
       return wrapperIdentity(dir, pomIdentity(pom, 'pom.xml'), members, opts);
     }
@@ -366,7 +408,9 @@ function gradleIdentity(dir: string, opts: IdentityOptions): ManifestIdentity | 
     ...(name && description && buildFile ? { descriptionSource: buildFile } : {}),
   };
   const includes = gradleIncludes(settings);
-  if (includes.length > 0 && !repoExists(dir, 'src')) {
+  // A name that only marks a wrapper (`micronaut-parent`) is one even with a
+  // `src/` (often docs only)
+  if (includes.length > 0 && (!repoExists(dir, 'src') || (name !== null && wrapperStem(name) !== null))) {
     const members = includes.map(rel => {
       const file = buildOf(rel);
       return {
@@ -483,8 +527,12 @@ const READERS: Array<(dir: string, opts: IdentityOptions) => ManifestIdentity | 
  *  Python's, or null when none declares a name or a description. */
 export function manifestIdentity(dir: string, opts: IdentityOptions = {}): ManifestIdentity | null {
   for (const read of READERS) {
-    const id = read(dir, opts);
-    if (id?.stop) {return null;}
+    const read1 = read(dir, opts);
+    if (read1?.stop) {return null;}
+    // A description that only repeats the name (`swagger-core`) says nothing
+    const id = read1 && read1.description && read1.name && norm(read1.description) === norm(read1.name)
+      ? { ...read1, description: null }
+      : read1;
     if (id && (id.name || id.description)) {return id;}
   }
   return null;

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "_doc": "SINGLE SOURCE of manifest-identity KNOWLEDGE (Truth is faf-cli). Logic stays in identity.ts. wrapperNames / wrapperSuffixes: a wrapper root's own name that only marks the wrapper (guava-parent, dio_workspace, spring-boot-build); the member named by the rest names the project. generatorDefaults: names a project generator writes, per stack (Spring Initializr `demo` in a pom, Android Studio / KMP wizard / IntelliJ in settings.gradle, `module app`), and descriptions (Spring Initializr, flutter create, dart create): not the project's own words; read as not declared, like Bundler's TODO summary. A wrapper root never names the project itself (his call, 2026-12-05 round 3). His calls, 2026-12-05 (stack parity, step 2).",
+  "_doc": "SINGLE SOURCE of manifest-identity KNOWLEDGE (Truth is faf-cli). Logic stays in identity.ts. wrapperNames / wrapperSuffixes: a wrapper root's own name that only marks the wrapper (guava-parent, dio_workspace, spring-boot-build); the member named by the rest names the project. generatorDefaults: names a project generator writes, per stack (Spring Initializr `demo` in a pom or settings.gradle, Android Studio / KMP wizard / IntelliJ in settings.gradle, a bare `module app`), and descriptions (Spring Initializr, flutter create, dart create): not the project's own words; read as not declared, like Bundler's TODO summary. A wrapper root never names the project itself (his call, 2026-12-05 round 3). His calls, 2026-12-05 (stack parity, step 2).",
   "wrapperNames": [
     "workspace",
     "_",
@@ -26,12 +26,15 @@
         "demo"
       ],
       "gradle": [
+        "demo",
         "My Application",
         "KotlinProject",
-        "untitled"
+        "untitled",
+        "untitled1"
       ],
       "go": [
-        "app"
+        "app",
+        "demo"
       ]
     },
     "descriptions": [
@@ -47,7 +50,10 @@
       "A starting point for Dart libraries or applications.",
       "A simple Dart package.",
       "A new Flutter application.",
-      "A new Flutter package project."
+      "A new Flutter package project.",
+      "A server app using the shelf package and Docker.",
+      "An absolute bare-bones web app.",
+      "A new Dart FFI package project."
     ]
   }
 }

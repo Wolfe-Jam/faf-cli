@@ -167,3 +167,29 @@ describe('BRAKE: a wrapper root never names the project itself (second focused c
     expect(nameOf(dir)).toBe('checkout');
   });
 });
+
+describe('BRAKE: a wrapper root named exactly like the repo names it, with its description (his call)', () => {
+  const CXF = {
+    'pom.xml': '<project><artifactId>cxf</artifactId><packaging>pom</packaging><description>Services framework for the JVM</description><modules><module>core</module><module>rt</module></modules></project>\n',
+    'core/pom.xml': '<project><artifactId>cxf-core</artifactId></project>\n',
+    'rt/pom.xml': '<project><artifactId>cxf-rt</artifactId></project>\n',
+  };
+
+  test('in a folder named like it, and under faf git', async () => {
+    const dir = repo(CXF, 'cxf');
+    expect(nameOf(dir)).toBe('cxf');
+    expect(suggestIntent(dir)['project.goal']).toEqual({ value: 'Services framework for the JVM', source: 'pom.xml description' });
+    const { authorFafFromRepo } = await import('../../src/detect/git-repo.js');
+    expect(authorFafFromRepo(repo(CXF, 'repo'), { repoUrl: 'https://github.com/apache/cxf' }).project?.name).toBe('cxf');
+  });
+
+  test('the match is exact: a folder named `CXF` is not the root `cxf`', () => {
+    expect(nameOf(repo(CXF, 'CXF'))).toBe('CXF');
+  });
+
+  test('in an unrelated folder: the folder, and the root description is not offered', () => {
+    const dir = repo(CXF, 'checkout');
+    expect(nameOf(dir)).toBe('checkout');
+    expect(suggestIntent(dir)['project.goal']).toBeUndefined();
+  });
+});
