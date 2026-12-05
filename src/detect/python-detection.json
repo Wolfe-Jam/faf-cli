@@ -194,8 +194,7 @@
     "Procfile",
     "app.py",
     "main.py",
-    "server.py",
-    "__main__.py"
+    "server.py"
   ],
   "otherStackManifests": [
     "Cargo.toml",
@@ -234,8 +233,7 @@
     "app.py",
     "server.py",
     "wsgi.py",
-    "asgi.py",
-    "__main__.py"
+    "asgi.py"
   ],
   "serverCommands": [
     "uvicorn",

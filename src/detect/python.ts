@@ -3,7 +3,7 @@ import { readRepoDir, readRepoFile, repoExists } from '../core/safe-write.js';
 import { commonPrefix, expandMember } from './cargo.js';
 import { listRootCsprojs } from './csharp.js';
 import { isJvmRoot } from './jvm.js';
-import { readToml, tomlHas, tomlKeys, tomlString, tomlStrings, type TomlTables } from './toml-lite.js';
+import { readToml, tomlHas, tomlKeys, tomlString, tomlStrings, tomlSubtables, type TomlTables } from './toml-lite.js';
 import spec from './python-detection.json';
 
 /**
@@ -42,6 +42,8 @@ export interface PythonProject {
   name: string;
   /** Its declared one-line description, or ''. */
   description: string;
+  /** The file the description came from (`setup.cfg`), or ''. */
+  descriptionFile: string;
   /** `requires-python` (or Poetry's / Pipfile's python), as written, or ''. */
   requiresPython: string;
   /** uv · poetry · pdm · pipenv · pip, from a lockfile or tool table, or ''. */
@@ -58,6 +60,8 @@ export interface PythonProject {
   /** The manifests declare something: a package, a dependency or workspace
    *  members. A pyproject.toml holding only tool settings declares nothing. */
   declares: boolean;
+  /** The root (or the member naming it) declares a package or a workspace. */
+  isPackage: boolean;
 }
 
 const MCP_PACKAGES = spec.mcpPackages as string[];
@@ -86,6 +90,7 @@ interface Declared {
   manifest: string;
   name: string;
   description: string;
+  descriptionFile: string;
   requiresPython: string;
   /** Dependency name → the file that declares it. */
   dependencies: Map<string, string>;
@@ -181,9 +186,11 @@ function setupArgs(text: string): Map<string, string> {
   return args;
 }
 
-/** Python source without its `#` comments (a `#` inside a string stays). */
+/** Python source without its `#` comments and docstrings (a `#` inside a
+ *  string stays; a triple-quoted string is emptied, so `setup(` written in
+ *  a docstring is not the call). */
 function withoutPyComments(text: string): string {
-  return text.split('\n').map(line => {
+  return text.replace(/("""|''')[\s\S]*?\1/g, "''").split('\n').map(line => {
     let quote: string | null = null;
     for (let i = 0; i < line.length; i++) {
       const c = line[i];
@@ -255,7 +262,10 @@ function requirementsIn(dir: string, file: string): string[] {
   let last = -1;
   let via: string[] | null = null;
   const settle = (): void => {
-    if (via && last >= 0 && via.length > 0 && !via.some(v => v.startsWith('-r'))) {names[last] = '';}
+    // Direct: `-r requirements.in`, `-c …`, or the project's own file
+    // (`# via tidesrv (setup.py)`, `(pyproject.toml)`), as pip-compile and uv write
+    const direct = (v: string): boolean => /^-[rc]\b/.test(v) || /\((setup\.py|setup\.cfg|pyproject\.toml)\)/.test(v);
+    if (via && last >= 0 && via.length > 0 && !via.some(direct)) {names[last] = '';}
     via = null;
   };
   for (const raw of (readRepoFile(dir, file) ?? '').split('\n')) {
@@ -297,12 +307,15 @@ function readDeclared(dir: string, rel: string): Declared | null {
   if (!py && !cfgMeta && !cfgOptions && setupPy === null && !pipfile && reqFiles.length === 0) {return null;}
 
   const d: Declared = {
-    manifest: '', name: '', description: '', requiresPython: '',
+    manifest: '', name: '', description: '', descriptionFile: '', requiresPython: '',
     dependencies: new Map(), scripts: [], classifiers: [], isPackage: false,
   };
   const take = (manifest: string, name: string, description: string): void => {
     if (!d.name && name) {d.name = name; d.manifest = manifest;}
-    if (!d.description && description) {d.description = description.replace(/\s+/g, ' ').trim();}
+    if (!d.description && description) {
+      d.description = description.replace(/\s+/g, ' ').trim();
+      d.descriptionFile = manifest;
+    }
   };
   const depend = (file: string, names: string[]): void => {
     for (const n of names) {
@@ -324,7 +337,8 @@ function readDeclared(dir: string, rel: string): Declared | null {
       d.isPackage = true;
       take(file, tomlString(py, 'tool.poetry', 'name') ?? '', tomlString(py, 'tool.poetry', 'description') ?? '');
       d.requiresPython ||= tomlString(py, 'tool.poetry.dependencies', 'python') ?? '';
-      depend(file, tomlKeys(py, 'tool.poetry.dependencies').filter(k => k !== 'python').map(requirementName));
+      const poetryDeps = [...tomlKeys(py, 'tool.poetry.dependencies'), ...tomlSubtables(py, 'tool.poetry.dependencies')];
+      depend(file, poetryDeps.filter(k => k !== 'python').map(requirementName));
       d.scripts.push(...tomlKeys(py, 'tool.poetry.scripts'));
       d.classifiers.push(...tomlStrings(py, 'tool.poetry', 'classifiers'));
     }
@@ -406,8 +420,19 @@ function buildBackendOf(py: TomlTables | null): string {
  *  Dockerfile whose CMD or ENTRYPOINT starts a server (uvicorn, gunicorn…).
  *  Other folders' files don't count: `tools/main.py` is not the project's. */
 function appEntry(dir: string, name: string): string | null {
+  return rootEntry(dir) ?? packageEntry(dir, name);
+}
+
+/** An app entry at the root, or a Dockerfile that starts a server. */
+function rootEntry(dir: string): string | null {
   const direct = APP_ENTRIES.find(f => repoExists(dir, f));
   if (direct) {return direct;}
+  const docker = readRepoFile(dir, 'Dockerfile') ?? '';
+  return docker.split('\n').some(l => /^\s*(CMD|ENTRYPOINT)\b/.test(l) && SERVER_COMMANDS.test(l)) ? 'Dockerfile CMD' : null;
+}
+
+/** An app entry in the package's own folder (`pkg/`, `src/pkg/`, `app/`). */
+function packageEntry(dir: string, name: string): string | null {
   const pkg = requirementName(name).replace(/-/g, '_');
   const folders = [pkg && pkg, pkg && `src/${pkg}`, 'app', 'src', 'src/app'].filter(Boolean);
   for (const sub of readRepoDir(dir, 'src') ?? []) {
@@ -416,10 +441,6 @@ function appEntry(dir: string, name: string): string | null {
   for (const folder of folders) {
     const f = PACKAGE_ENTRIES.find(e => repoExists(dir, `${folder}/${e}`));
     if (f) {return `${folder}/${f}`;}
-  }
-  const docker = readRepoFile(dir, 'Dockerfile') ?? '';
-  if (/^\s*(CMD|ENTRYPOINT)\b.*$/m.test(docker) && docker.split('\n').some(l => /^\s*(CMD|ENTRYPOINT)\b/.test(l) && SERVER_COMMANDS.test(l))) {
-    return 'Dockerfile CMD';
   }
   return null;
 }
@@ -471,13 +492,15 @@ export function detectPythonProject(dir: string): PythonProject | null {
   let appType: PythonAppType | null = null;
   let framework = '';
   let found = '';
-  if (own && OWN_FRAMEWORK_NAMES.has(own) && entry === null) {
+  // A framework's own repo: its own modules (fastapi/__main__.py, flask's
+  // app.py) are the framework, not an app; only a root entry overrides
+  if (own && OWN_FRAMEWORK_NAMES.has(own) && rootEntry(dir) === null) {
     appType = 'library';
     found = `${manifest} name ${d.name} (the package itself)`;
-  } else if (ds && entry === null && d.scripts.length === 0) {
+  } else if (ds && d.scripts.length === 0 && (entry === null || !d.isPackage)) {
     // A data-science repo lists many packages (a frozen file lists every
-    // one Jupyter pulls in, tornado and click among them): with no app
-    // entry and no scripts, the data-science packages say what it is.
+    // one Jupyter pulls in, tornado and click among them): in a
+    // requirements-only repo, or with no app entry, they say what it is.
     appType = 'data-science';
     found = `${fileOf(ds)} depends on ${ds}`;
   } else if (mcp && (d.scripts.length > 0 || runs)) {
@@ -495,7 +518,9 @@ export function detectPythonProject(dir: string): PythonProject | null {
     appType = 'cli';
     framework = cliFw?.[1] ?? '';
     found = `${manifest} scripts: ${d.scripts.slice(0, 3).join(', ')}`;
-  } else if (cliFw && runs) {
+  } else if (cliFw && entry !== null) {
+    // A CLI framework with an entry; in a frozen requirements file it may be
+    // any tool's dependency, so a requirements-only repo needs the entry too
     appType = 'cli';
     framework = cliFw[1];
     found = `${fileOf(cliFw[0])} depends on ${cliFw[0]} (Python CLI)`;
@@ -517,6 +542,7 @@ export function detectPythonProject(dir: string): PythonProject | null {
     fromMember: member !== null,
     name: d.name,
     description: d.description,
+    descriptionFile: d.descriptionFile,
     requiresPython: d.requiresPython || root.requiresPython,
     packageManager: packageManagerOf(dir, py),
     buildBackend: buildBackendOf(py),
@@ -524,6 +550,7 @@ export function detectPythonProject(dir: string): PythonProject | null {
     classifiers: d.classifiers,
     workspaceMembers: members,
     declares: root.isPackage || root.dependencies.size > 0 || members.length > 0,
+    isPackage: d.isPackage || members.length > 0,
   };
 }
 
@@ -558,7 +585,12 @@ export function otherStackAtRoot(dir: string): boolean {
 export function primaryPython(dir: string): PythonProject | null {
   if (otherStackAtRoot(dir)) {return null;}
   const p = detectPythonProject(dir);
-  return p?.declares ? p : null;
+  if (!p?.declares) {return null;}
+  // Beside any package.json, Python leads only when it declares a package
+  // (pyproject, setup.*) or a workspace: a docs requirements.txt beside a
+  // plain JS site leaves the site as it is
+  if (repoExists(dir, 'package.json') && !p.isPackage) {return null;}
+  return p;
 }
 
 /** The runtime as declared: `Python >=3.10`, or `Python` with no range. */
@@ -588,13 +620,14 @@ function workflowJobs(text: string): string[] {
 /** A job uploads to PyPI itself: a publish step that is not a dry run, and
  *  no TestPyPI or other index named as the target. */
 function jobPublishesToPypi(job: string): boolean {
-  const steps = job.split('\n').filter(l => PYPI_PUBLISH.some(s => l.includes(s)) && !/--dry-run\b/.test(l));
+  const steps = job.split('\n').filter(l => PYPI_PUBLISH.some(s => l.includes(s)) && !/--dry-run\b|\becho\b/.test(l));
   if (steps.length === 0) {return false;}
   if (/test\.pypi\.org|testpypi/i.test(job)) {return false;}
   // The index a step names: a URL (`repository-url:`, `--repository-url`,
   // `--publish-url`) or a configured name (`--repository corp`)
   const urls = [...job.matchAll(/(?:repository[-_]url|--repository-url|--publish-url)(?:\s*[:=]\s*|\s+)["']?([^\s"']+)/gi)].map(m => m[1]);
-  const named = [...job.matchAll(/--repository(?:\s+|=)["']?([\w.-]+)/gi)].map(m => m[1]);
+  // Named indexes on the publish command itself (`twine upload -r corp`, `uv publish --index corp`)
+  const named = steps.flatMap(l => [...l.matchAll(/(?:--repository|\s-r|--index)(?:\s+|=)["']?([\w.-]+)/g)].map(m => m[1]));
   return urls.every(u => /^https?:\/\/upload\.pypi\.org\b/.test(u)) && named.every(n => n.toLowerCase() === 'pypi');
 }
 

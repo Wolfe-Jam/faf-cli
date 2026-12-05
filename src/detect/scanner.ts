@@ -659,7 +659,9 @@ export function detectProjectTypeWithRationale(dir: string): ProjectTypeDetectio
   // (step 21), as before; a CLI, backend or MCP server that ships a skill
   // keeps its own type.
   const skillsBeside = python?.appType === 'library' && detectSkillsSignal(dir) !== null;
-  if (python?.appType && !skillsBeside) {
+  // A Python root with sibling app folders in other languages is a polyglot
+  // repo (step 19b), as before
+  if (python?.appType && !skillsBeside && !detectPolyglotSignal(dir, pkg)) {
     found.push(python.found);
     return { type: python.appType, found };
   }

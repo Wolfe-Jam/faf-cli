@@ -53,11 +53,19 @@ function keyParts(raw: string): string[] {
   return parts;
 }
 
+/** A basic string's escapes as characters: `\\n`, `\\t`, `\\"`, `\\\\`, `\\uXXXX`, `\\UXXXXXXXX`. */
+function unescapeBasic(s: string): string {
+  return s.replace(/\\(u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|["\\nt])/g, (_, c: string) => {
+    if (c[0] === 'u' || c[0] === 'U') {return String.fromCodePoint(parseInt(c.slice(1), 16));}
+    return c === 'n' ? '\n' : c === 't' ? '\t' : c;
+  });
+}
+
 /** A basic or literal string's text, or null when `v` is not one string. */
 function stringValue(v: string): string | null {
   const t = v.trim();
   const basic = t.match(/^"((?:[^"\\]|\\.)*)"$/);
-  if (basic) {return basic[1].replace(/\\(["\\nt])/g, (_, c: string) => (c === 'n' ? '\n' : c === 't' ? '\t' : c));}
+  if (basic) {return unescapeBasic(basic[1]);}
   const literal = t.match(/^'([^']*)'$/);
   return literal ? literal[1] : null;
 }
@@ -168,17 +176,19 @@ export function readToml(content: string): TomlTables {
     if (eq <= 0) {continue;}
     const rawKey = line.slice(0, eq);
     let value = line.slice(eq + 1).trim();
-    // Multi-line basic or literal string
-    const triple = value.startsWith('"""') ? '"""' : value.startsWith("'''") ? "'''" : null;
+    // Multi-line basic or literal string, read from the raw line: a `#` or a
+    // lone quote inside it is text, not a comment
+    const rawValue = lines[i].slice(lines[i].indexOf('=') + 1).trimStart();
+    const triple = rawValue.startsWith('"""') ? '"""' : rawValue.startsWith("'''") ? "'''" : null;
     if (triple) {
-      let text = value.slice(3);
+      let text = rawValue.slice(3);
       while (!text.includes(triple) && i + 1 < lines.length) {text += `\n${lines[++i]}`;}
       if (current !== null) {
         const parts = keyParts(rawKey);
         const key = parts.pop() ?? '';
         let body = text.slice(0, text.indexOf(triple)).replace(/^\n/, '');
         // A basic string's line-ending backslash joins the next line, without its leading space
-        if (triple === '"""') {body = body.replace(/\\[ \t]*\n\s*/g, '');}
+        if (triple === '"""') {body = unescapeBasic(body.replace(/\\[ \t]*\n\s*/g, ''));}
         table(tables, [current, ...parts].filter(Boolean).join('.')).set(key, body);
       }
       continue;
@@ -205,6 +215,12 @@ export function tomlStrings(tables: TomlTables, name: string, key: string): stri
 /** The keys of a table, or [] when the table is absent. */
 export function tomlKeys(tables: TomlTables, name: string): string[] {
   return [...(tables.get(name)?.keys() ?? [])];
+}
+
+/** The names of the tables directly under `name` (`[tool.poetry.dependencies.django]` → `django`). */
+export function tomlSubtables(tables: TomlTables, name: string): string[] {
+  const prefix = `${name}.`;
+  return [...new Set([...tables.keys()].filter(t => t.startsWith(prefix)).map(t => t.slice(prefix.length).split('.')[0]))];
 }
 
 /** The table exists, or a table under it does (`tool.poetry.dependencies`

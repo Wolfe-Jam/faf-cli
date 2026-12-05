@@ -340,3 +340,39 @@ describe('BRAKE: round two — mixed repos, hosting, goal', () => {
   });
 });
 
+/** Third review of #313. */
+describe('BRAKE: round three — JS sites, polyglot roots, private indexes', () => {
+  test('a zero-dependency JS site with a docs requirements.txt stays JavaScript and keeps its goal', () => {
+    const dir = repo({
+      'package.json': JSON.stringify({ name: 'harbour-map', version: '1.2.0', description: 'Interactive harbour map in vanilla JS', scripts: { start: 'npx serve .' }, license: 'MIT' }),
+      'requirements.txt': 'mkdocs==1.6\n',
+      'index.html': '<!doctype html>\n',
+      'src/main.js': '',
+    });
+    expect(detectLanguage(dir)).toBe('JavaScript');
+    expect((detectStack(dir).project as Record<string, string>).goal).toBe('Interactive harbour map in vanilla JS');
+    expect(suggestIntent(dir)['project.goal']?.source).toBe('package.json description');
+  });
+
+  test('a Python root with sibling app folders in other languages stays polyglot', () => {
+    const dir = repo({
+      'pyproject.toml': '[project]\nname = "reefops"\ndependencies = ["mcp"]\n\n[project.scripts]\nreefops = "reefops:main"\n',
+      'backend/Cargo.toml': '[package]\nname = "reef-backend"\n',
+      'backend/src/main.rs': 'fn main() {}\n',
+      'frontend/package.json': JSON.stringify({ name: 'reef-ui', dependencies: { react: '^19' } }),
+      'frontend/tsconfig.json': '{}',
+    });
+    const t = detectProjectTypeWithRationale(dir);
+    expect(t.found.some(f => f.startsWith('polyglot:'))).toBe(true);
+  });
+
+  test('a private index named on the publish command is not PyPI hosting', () => {
+    const hosting = (run: string): string =>
+      detectStackWithFacts(repo({ ...TIDEWATER, '.github/workflows/release.yml': `jobs:\n  publish:\n    steps:\n      - run: ${run}\n` })).facts.hosting;
+    expect(hosting('twine upload -r corp-internal dist/*')).toBe('');
+    expect(hosting('uv publish --index corp')).toBe('');
+    expect(hosting('echo "remember to twine upload"')).toBe('');
+    expect(hosting('uv publish')).toBe('PyPI');
+  });
+});
+

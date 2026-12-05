@@ -14,13 +14,15 @@
         "fromMember": false,
         "name": "tidewater",
         "description": "Tide tables for harbour pilots",
+        "descriptionFile": "pyproject.toml",
         "requiresPython": ">=3.10",
         "packageManager": "",
         "buildBackend": "hatchling",
         "framework": "",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -36,13 +38,15 @@
         "fromMember": false,
         "name": "kelpctl",
         "description": "Manage kelp farms from the terminal",
+        "descriptionFile": "pyproject.toml",
         "requiresPython": "",
         "packageManager": "uv",
         "buildBackend": "uv_build",
         "framework": "Click",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -58,13 +62,15 @@
         "fromMember": false,
         "name": "harbour-api",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "",
         "buildBackend": "",
         "framework": "FastAPI",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -81,13 +87,15 @@
         "fromMember": false,
         "name": "quaylog",
         "description": "Berth bookings for a small port",
+        "descriptionFile": "pyproject.toml",
         "requiresPython": "^3.12",
         "packageManager": "poetry",
         "buildBackend": "poetry-core",
         "framework": "Django",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -102,13 +110,15 @@
         "fromMember": false,
         "name": "",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "pip",
         "buildBackend": "",
         "framework": "Flask",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": false
       }
     },
     {
@@ -123,13 +133,15 @@
         "fromMember": false,
         "name": "",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "pip",
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": false
       }
     },
     {
@@ -145,13 +157,15 @@
         "fromMember": false,
         "name": "",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "pip",
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": false
       }
     },
     {
@@ -166,13 +180,15 @@
         "fromMember": false,
         "name": "tide-mcp",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "",
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -187,13 +203,15 @@
         "fromMember": false,
         "name": "flask",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "",
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -208,13 +226,15 @@
         "fromMember": false,
         "name": "reefstats",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "",
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -229,6 +249,7 @@
         "fromMember": false,
         "name": "buoyline",
         "description": "Read buoy telemetry",
+        "descriptionFile": "setup.cfg",
         "requiresPython": ">=3.9",
         "packageManager": "",
         "buildBackend": "",
@@ -238,7 +259,8 @@
           "Intended Audience :: Science/Research"
         ],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -253,13 +275,15 @@
         "fromMember": false,
         "name": "driftwood",
         "description": "Driftwood catalogue",
+        "descriptionFile": "setup.py",
         "requiresPython": "",
         "packageManager": "",
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -274,13 +298,15 @@
         "fromMember": false,
         "name": "",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "3.11",
         "packageManager": "pipenv",
         "buildBackend": "",
         "framework": "Flask",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": false
       }
     },
     {
@@ -295,13 +321,15 @@
         "fromMember": false,
         "name": "",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "",
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": false
+        "declares": false,
+        "isPackage": false
       }
     },
     {
@@ -319,6 +347,7 @@
         "fromMember": true,
         "name": "estuary",
         "description": "Estuary flow models",
+        "descriptionFile": "packages/estuary/pyproject.toml",
         "requiresPython": "",
         "packageManager": "uv",
         "buildBackend": "",
@@ -328,7 +357,8 @@
           "packages/estuary",
           "packages/estuary-cli"
         ],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -344,6 +374,7 @@
         "fromMember": false,
         "name": "lagoon",
         "description": "Lagoon sensors",
+        "descriptionFile": "pyproject.toml",
         "requiresPython": "",
         "packageManager": "uv",
         "buildBackend": "",
@@ -352,7 +383,8 @@
         "workspaceMembers": [
           "lagoon-core"
         ],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -368,13 +400,15 @@
         "fromMember": false,
         "name": "coralhash",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": ">=3.9",
         "packageManager": "",
         "buildBackend": "maturin",
         "framework": "",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -389,13 +423,15 @@
         "fromMember": false,
         "name": "gullnote",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "",
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -410,6 +446,7 @@
         "fromMember": false,
         "name": "wharf-admin",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "",
         "buildBackend": "",
@@ -419,7 +456,8 @@
           "Intended Audience :: Developers"
         ],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -434,13 +472,15 @@
         "fromMember": false,
         "name": "harbour-fastapi-auth",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "",
         "buildBackend": "",
         "framework": "FastAPI",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -455,13 +495,15 @@
         "fromMember": false,
         "name": "harbor-tool",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "",
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -477,13 +519,15 @@
         "fromMember": false,
         "name": "pier-api",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "",
         "buildBackend": "",
         "framework": "FastAPI",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -498,13 +542,15 @@
         "fromMember": false,
         "name": "",
         "description": "Quay tools",
+        "descriptionFile": "setup.py",
         "requiresPython": "",
         "packageManager": "",
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -519,13 +565,15 @@
         "fromMember": false,
         "name": "gull",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "",
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -540,13 +588,15 @@
         "fromMember": false,
         "name": "tern",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "",
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -561,13 +611,15 @@
         "fromMember": false,
         "name": "tidewatch-client",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "",
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -582,13 +634,15 @@
         "fromMember": false,
         "name": "agentkit",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "",
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -604,13 +658,15 @@
         "fromMember": false,
         "name": "notebook",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "",
         "buildBackend": "",
         "framework": "Flask",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -626,13 +682,15 @@
         "fromMember": false,
         "name": "",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "pip",
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": false
       }
     },
     {
@@ -649,6 +707,7 @@
         "fromMember": true,
         "name": "surf",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "uv",
         "buildBackend": "",
@@ -657,7 +716,8 @@
         "workspaceMembers": [
           "packages/surf"
         ],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -673,13 +733,15 @@
         "fromMember": false,
         "name": "",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "^3.11",
         "packageManager": "poetry",
         "buildBackend": "",
         "framework": "FastAPI",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -695,13 +757,15 @@
         "fromMember": false,
         "name": "",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "pip",
         "buildBackend": "",
         "framework": "Django",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": false
       }
     },
     {
@@ -716,13 +780,15 @@
         "fromMember": false,
         "name": "swell",
         "description": "Swell forecasts",
+        "descriptionFile": "pyproject.toml",
         "requiresPython": "",
         "packageManager": "",
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -737,13 +803,15 @@
         "fromMember": false,
         "name": "",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "pip",
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": false
       }
     },
     {
@@ -758,13 +826,15 @@
         "fromMember": false,
         "name": "",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "pip",
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": false
       }
     },
     {
@@ -779,13 +849,15 @@
         "fromMember": false,
         "name": "",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "pip",
         "buildBackend": "",
         "framework": "Flask",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": false
       }
     },
     {
@@ -801,13 +873,15 @@
         "fromMember": false,
         "name": "myapi",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "",
         "buildBackend": "",
         "framework": "FastAPI",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -823,13 +897,15 @@
         "fromMember": false,
         "name": "dockapi",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "",
         "buildBackend": "",
         "framework": "FastAPI",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -845,13 +921,15 @@
         "fromMember": false,
         "name": "weather-mcp",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "",
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -867,13 +945,15 @@
         "fromMember": false,
         "name": "plover",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "",
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -888,13 +968,15 @@
         "fromMember": false,
         "name": "right",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "",
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -909,13 +991,15 @@
         "fromMember": false,
         "name": "tern",
         "description": "Tern kit for birds.",
+        "descriptionFile": "pyproject.toml",
         "requiresPython": "",
         "packageManager": "",
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -930,13 +1014,15 @@
         "fromMember": false,
         "name": "sandpiper",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "uv",
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": true
       }
     },
     {
@@ -952,13 +1038,252 @@
         "fromMember": false,
         "name": "",
         "description": "",
+        "descriptionFile": "",
         "requiresPython": "",
         "packageManager": "pip",
         "buildBackend": "",
         "framework": "Flask",
         "classifiers": [],
         "workspaceMembers": [],
-        "declares": true
+        "declares": true,
+        "isPackage": false
+      }
+    },
+    {
+      "name": "frozen-ml-requirements-with-main-py",
+      "files": {
+        "requirements.txt": "numpy==1.26.0\ntorch==2.3.0\ntornado==6.4\nclick==8.1.7\njupyter==1.0.0\nipykernel==6.29\n",
+        "main.py": "print(1)\n"
+      },
+      "expected": {
+        "appType": "data-science",
+        "found": "requirements.txt depends on numpy",
+        "manifest": "requirements.txt",
+        "fromMember": false,
+        "name": "",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "pip",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": false
+      }
+    },
+    {
+      "name": "framework-own-repo-with-own-modules",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"fastapi\"\ndependencies = [\"starlette\"]\n\n[project.scripts]\nfastapi = \"fastapi.cli:main\"\n",
+        "fastapi/__main__.py": "",
+        "fastapi/app.py": ""
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml name fastapi (the package itself)",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "fastapi",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "package-main-module-is-not-a-server",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"tidefmt\"\ndependencies = [\"starlette\"]\n",
+        "src/tidefmt/__main__.py": ""
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml declares package tidefmt for Starlette, no app entry",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "tidefmt",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "Starlette",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "frozen-requirements-click-no-entry",
+      "files": {
+        "requirements.txt": "requests\nbeautifulsoup4\nnltk\nclick\njoblib\n"
+      },
+      "expected": {
+        "appType": null,
+        "found": "",
+        "manifest": "requirements.txt",
+        "fromMember": false,
+        "name": "",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "pip",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": false
+      }
+    },
+    {
+      "name": "pip-compile-via-own-setup-py-is-direct",
+      "files": {
+        "requirements.txt": "flask==3.0\n    # via tidesrv (setup.py)\n",
+        "app.py": "app = None\n"
+      },
+      "expected": {
+        "appType": "backend",
+        "found": "requirements.txt depends on flask + app.py (Python backend)",
+        "manifest": "requirements.txt",
+        "fromMember": false,
+        "name": "",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "pip",
+        "buildBackend": "",
+        "framework": "Flask",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": false
+      }
+    },
+    {
+      "name": "setup-py-docstring-mentions-setup",
+      "files": {
+        "setup.py": "\"\"\"\nThe setup() call below reads the README.\n\"\"\"\nfrom setuptools import setup\nsetup(name=\"saltmarsh\", entry_points={\"console_scripts\": [\"saltmarsh=saltmarsh.cli:main\"]})\n"
+      },
+      "expected": {
+        "appType": "cli",
+        "found": "setup.py scripts: saltmarsh",
+        "manifest": "setup.py",
+        "fromMember": false,
+        "name": "saltmarsh",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "toml-unicode-escape",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"cafe\"\ndescription = \"Caf\\u00e9 tools\"\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml declares package cafe, no scripts",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "cafe",
+        "description": "Café tools",
+        "descriptionFile": "pyproject.toml",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "toml-literal-multiline-with-hash",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"tides\"\ndescription = '''It's #1 for tides'''\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml declares package tides, no scripts",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "tides",
+        "description": "It's #1 for tides",
+        "descriptionFile": "pyproject.toml",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "poetry-table-form-dependency",
+      "files": {
+        "pyproject.toml": "[tool.poetry]\nname = \"quay\"\n\n[tool.poetry.dependencies.django]\nversion = \"^5.0\"\n",
+        "manage.py": ""
+      },
+      "expected": {
+        "appType": "backend",
+        "found": "pyproject.toml depends on django + manage.py (Python backend)",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "quay",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "poetry",
+        "buildBackend": "",
+        "framework": "Django",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "description-from-setup-cfg-name-from-pyproject",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"kittiwake\"\ndynamic = [\"description\"]\n",
+        "setup.cfg": "[metadata]\ndescription = Kittiwake nest counts\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml declares package kittiwake, no scripts",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "kittiwake",
+        "description": "Kittiwake nest counts",
+        "descriptionFile": "setup.cfg",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
       }
     }
   ]

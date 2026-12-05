@@ -128,7 +128,7 @@ export function suggestIntent(
   // Python: the declared description, as package.json's (decision 4), and the
   // trove classifiers a maintainer wrote (decision 8: suggestions only).
   if (python) {
-    const src = `${python.manifest} description`;
+    const src = `${python.descriptionFile || python.manifest} description`;
     offer('project.goal', python.description, src);
     offer('human_context.what', python.description, src);
     const audience = classifierValues(python, 'Intended Audience');

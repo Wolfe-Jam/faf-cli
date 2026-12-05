@@ -39,7 +39,7 @@ function materialize(files: Record<string, string>): void {
 
 describe('PIT: PARITY: Python detection — shared fixtures (TS engine = the Truth)', () => {
   test('fixture set is non-trivial', () => {
-    expect(fixtures.length).toBeGreaterThanOrEqual(40);
+    expect(fixtures.length).toBeGreaterThanOrEqual(50);
   });
 
   for (const fx of fixtures) {
