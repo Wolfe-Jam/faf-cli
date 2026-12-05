@@ -602,17 +602,17 @@ FAF phase (same questions, context first)
 ANTHROPIC_API_KEY=... faf ai analyze
 ```
 
-### Pro status: `faf pro`
+### tri-sync status: `faf pro`
 
-Shows the licence status; `faf pro activate` opens faf.one/pro.
+Shows whether tri-sync is on (`FAF_PRO=1`). tri-sync is free; `faf pro activate` shows how to turn it on and opens faf.one/pro.
 
 ```bash
 $ faf pro
-pro — FAF Pro status
+pro — tri-sync status
 
-  Status: Free
+  tri-sync: off
 
-  Upgrade: faf pro activate
+  Turn it on: faf pro activate
 ```
 
 ### Walkthrough: `faf demo`

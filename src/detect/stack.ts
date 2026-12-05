@@ -1,6 +1,7 @@
 import type { FafData, SlotDef } from '../core/types.js';
 import { basename } from 'path';
 import { mainCrate } from './cargo.js';
+import { primaryPython } from './python.js';
 import { SLOTS, appTypeUsesSlot } from '../core/slots.js';
 import { FAF_VERSION } from '../core/version.js';
 import {
@@ -60,6 +61,7 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
   const cicd = detectCicd(dir);
   const hosting = detectHosting(dir);
   const buildTool = detectBuildTool(dir);
+  const python = primaryPython(dir);
 
   // Find specific frameworks by category
   // A project with the kit is a SvelteKit project, whatever plain Svelte scores.
@@ -102,7 +104,9 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
         break;
       case 'backend':
         // SvelteKit IS the backend (server routes, form actions, hooks)
-        facts[field] = isSvelte ? (hasSvelteKit ? 'SvelteKit' : (backendFw?.name ?? '')) : (backendFw?.name ?? '');
+        facts[field] = isSvelte
+          ? (hasSvelteKit ? 'SvelteKit' : (backendFw?.name ?? ''))
+          : (backendFw?.name ?? (python?.appType === 'backend' ? python.framework : ''));
         break;
       case 'api_type':
         // SvelteKit uses form actions + server routes
@@ -157,10 +161,13 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
 
   // Build project section
   const project: Record<string, string> = {
-    name: pkg?.name ?? mainCrate(dir)?.name ?? (basename(dir) || 'project'),
+    // The manifest's declared name; the folder name only when none declares one
+    // (a Python repo's package.json is tooling only: its package names it)
+    name: (python?.name || undefined) ?? pkg?.name ?? mainCrate(dir)?.name ?? (basename(dir) || 'project'),
     // A polyglot repo's root package.json describes the tooling shell, not the
     // product — leave goal for the README interrogator / the human to fill.
-    goal: isPolyglot ? '' : (pkg?.description ?? ''),
+    // (a Python repo's package.json is tooling: the package describes it)
+    goal: isPolyglot ? '' : python ? python.description : (pkg?.description ?? ''),
     main_language: language,
     type: projectType,
   };
@@ -177,6 +184,11 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
   // Feed detectTechStack the ROOT language (a single token), never the polyglot
   // summary string — that belongs only in project.main_language.
   const techStack = detectTechStack(dir, pkg, frameworks, isPolyglot ? detectLanguage(dir) : language);
+  // A Python backend or CLI lists the framework it is built on, as a
+  // package.json repo lists its framework dependency
+  if (python?.framework && (python.appType === 'backend' || python.appType === 'cli') && !techStack.includes(python.framework)) {
+    techStack.push(python.framework);
+  }
   if (isPolyglot) {
     // Add each sibling component's language + top framework (deduped, order-stable).
     for (const s of detectSubdirStacks(dir)) {
@@ -196,7 +208,7 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
       who: '',
       // A polyglot root's package.json describes the tooling shell, not the
       // product — leave `what` for the README interrogator / the human.
-      what: isPolyglot ? '' : (pkg?.description ?? ''),
+      what: isPolyglot ? '' : python ? python.description : (pkg?.description ?? ''),
       why: '',
       where: '',
       when: '',

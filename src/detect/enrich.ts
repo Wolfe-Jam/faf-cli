@@ -37,8 +37,8 @@ function detectConventions(dir: string, pkg: Pkg): string[] {
   }
   const py = has('pyproject.toml') ? read('pyproject.toml') : '';
   if (/\[tool\.black\]/.test(py)) {tools.push('black');}
-  if (/\[tool\.ruff\]/.test(py)) {tools.push('ruff');}
-  if (/\[tool\.mypy\]/.test(py)) {tools.push('mypy');}
+  if (/\[tool\.ruff\]/.test(py) || has('ruff.toml') || has('.ruff.toml')) {tools.push('ruff');}
+  if (/\[tool\.mypy\]/.test(py) || has('mypy.ini')) {tools.push('mypy');}
   if (has('rustfmt.toml') || has('.rustfmt.toml')) {tools.push('rustfmt');}
   if (tools.length) {conv.push(`Style enforced by ${tools.join(' · ')} — obey the configs`);}
 

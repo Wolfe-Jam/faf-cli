@@ -1,0 +1,1290 @@
+{
+  "version": 1,
+  "_doc": "SHARED parity fixtures for Python detection (content-aware pyproject / setup / requirements / Pipfile). faf-cli (tests/detect/python-parity.test.ts) is the Truth. Made-up names only.",
+  "fixtures": [
+    {
+      "name": "pep621-library-hatchling",
+      "files": {
+        "pyproject.toml": "[build-system]\nrequires = [\"hatchling\"]\nbuild-backend = \"hatchling.build\"\n\n[project]\nname = \"tidewater\"\ndescription = \"Tide tables for harbour pilots\"\nrequires-python = \">=3.10\"\ndependencies = [\n  \"httpx>=0.27\",\n  \"attrs\",\n]\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml declares package tidewater, no scripts",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "tidewater",
+        "description": "Tide tables for harbour pilots",
+        "descriptionFile": "pyproject.toml",
+        "requiresPython": ">=3.10",
+        "packageManager": "",
+        "buildBackend": "hatchling",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "pep621-cli-scripts-uv",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"kelpctl\"\ndescription = \"Manage kelp farms from the terminal\"\ndependencies = [\"click>=8\"]\n\n[project.scripts]\nkelpctl = \"kelpctl.cli:main\"\n\n[build-system]\nrequires = [\"uv_build\"]\nbuild-backend = \"uv_build\"\n",
+        "uv.lock": "version = 1\n"
+      },
+      "expected": {
+        "appType": "cli",
+        "found": "pyproject.toml scripts: kelpctl",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "kelpctl",
+        "description": "Manage kelp farms from the terminal",
+        "descriptionFile": "pyproject.toml",
+        "requiresPython": "",
+        "packageManager": "uv",
+        "buildBackend": "uv_build",
+        "framework": "Click",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "fastapi-backend-extras-and-markers",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"harbour-api\"\ndependencies = [\n  \"FastAPI[standard]>=0.110 ; python_version > \\\"3.9\\\"\",\n  \"SQLAlchemy>=2\",\n]\n",
+        "app/main.py": "from fastapi import FastAPI\napp = FastAPI()\n"
+      },
+      "expected": {
+        "appType": "backend",
+        "found": "pyproject.toml depends on fastapi + app/main.py (Python backend)",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "harbour-api",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "FastAPI",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "poetry-django",
+      "files": {
+        "pyproject.toml": "[tool.poetry]\nname = \"quaylog\"\ndescription = \"Berth bookings for a small port\"\n\n[tool.poetry.dependencies]\npython = \"^3.12\"\nDjango = \"^5.0\"\n\n[build-system]\nrequires = [\"poetry-core\"]\nbuild-backend = \"poetry.core.masonry.api\"\n",
+        "poetry.lock": "# lock\n",
+        "manage.py": "#!/usr/bin/env python\n"
+      },
+      "expected": {
+        "appType": "backend",
+        "found": "pyproject.toml depends on django + manage.py (Python backend)",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "quaylog",
+        "description": "Berth bookings for a small port",
+        "descriptionFile": "pyproject.toml",
+        "requiresPython": "^3.12",
+        "packageManager": "poetry",
+        "buildBackend": "poetry-core",
+        "framework": "Django",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "requirements-flask-app",
+      "files": {
+        "requirements.txt": "# app\nFlask==3.0.2\ngunicorn\n-r extra.txt\n"
+      },
+      "expected": {
+        "appType": "backend",
+        "found": "requirements.txt depends on flask (Python backend)",
+        "manifest": "requirements.txt",
+        "fromMember": false,
+        "name": "",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "pip",
+        "buildBackend": "",
+        "framework": "Flask",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": false
+      }
+    },
+    {
+      "name": "requirements-only-no-signal",
+      "files": {
+        "requirements.txt": "requests\npyyaml\n"
+      },
+      "expected": {
+        "appType": null,
+        "found": "",
+        "manifest": "requirements.txt",
+        "fromMember": false,
+        "name": "",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "pip",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": false
+      }
+    },
+    {
+      "name": "requirements-dev-file-ignored",
+      "files": {
+        "requirements.txt": "requests\n",
+        "requirements/dev.txt": "fastapi\n"
+      },
+      "expected": {
+        "appType": null,
+        "found": "",
+        "manifest": "requirements.txt",
+        "fromMember": false,
+        "name": "",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "pip",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": false
+      }
+    },
+    {
+      "name": "mcp-server",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"tide-mcp\"\ndependencies = [\"mcp[cli]>=1.2\"]\n\n[project.scripts]\ntide-mcp = \"tide_mcp:main\"\n"
+      },
+      "expected": {
+        "appType": "mcp",
+        "found": "pyproject.toml depends on mcp (Python MCP server)",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "tide-mcp",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "framework-own-repo-is-library",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"flask\"\ndependencies = [\"werkzeug\", \"click\"]\n\n[project.scripts]\nflask = \"flask.cli:main\"\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml name flask (the package itself)",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "flask",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "data-science",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"reefstats\"\ndependencies = [\"pandas>=2\", \"matplotlib\"]\n"
+      },
+      "expected": {
+        "appType": "data-science",
+        "found": "pyproject.toml depends on pandas",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "reefstats",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "setup-cfg-console-scripts",
+      "files": {
+        "setup.cfg": "[metadata]\nname = buoyline\ndescription = Read buoy telemetry\nclassifiers =\n    Development Status :: 4 - Beta\n    Intended Audience :: Science/Research\n\n[options]\npython_requires = >=3.9\ninstall_requires =\n    requests\n\n[options.entry_points]\nconsole_scripts =\n    buoyline = buoyline.__main__:main\n"
+      },
+      "expected": {
+        "appType": "cli",
+        "found": "setup.cfg scripts: buoyline",
+        "manifest": "setup.cfg",
+        "fromMember": false,
+        "name": "buoyline",
+        "description": "Read buoy telemetry",
+        "descriptionFile": "setup.cfg",
+        "requiresPython": ">=3.9",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [
+          "Development Status :: 4 - Beta",
+          "Intended Audience :: Science/Research"
+        ],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "setup-py-literal-only",
+      "files": {
+        "setup.py": "from setuptools import setup\nsetup(\n    name=\"driftwood\",\n    description=\"Driftwood catalogue\",\n    install_requires=[\"attrs\"],\n)\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "setup.py declares package driftwood, no scripts",
+        "manifest": "setup.py",
+        "fromMember": false,
+        "name": "driftwood",
+        "description": "Driftwood catalogue",
+        "descriptionFile": "setup.py",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "pipfile-pipenv",
+      "files": {
+        "Pipfile": "[packages]\nflask = \"*\"\n\n[requires]\npython_version = \"3.11\"\n"
+      },
+      "expected": {
+        "appType": "backend",
+        "found": "Pipfile depends on flask (Python backend)",
+        "manifest": "Pipfile",
+        "fromMember": false,
+        "name": "",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "3.11",
+        "packageManager": "pipenv",
+        "buildBackend": "",
+        "framework": "Flask",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": false
+      }
+    },
+    {
+      "name": "tool-config-only-pyproject",
+      "files": {
+        "pyproject.toml": "[tool.ruff]\nline-length = 100\n"
+      },
+      "expected": {
+        "appType": null,
+        "found": "",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": false,
+        "isPackage": false
+      }
+    },
+    {
+      "name": "uv-workspace-virtual-root",
+      "files": {
+        "pyproject.toml": "[tool.uv.workspace]\nmembers = [\"packages/*\"]\n",
+        "uv.lock": "version = 1\n",
+        "packages/estuary/pyproject.toml": "[project]\nname = \"estuary\"\ndescription = \"Estuary flow models\"\n",
+        "packages/estuary-cli/pyproject.toml": "[project]\nname = \"estuary-cli\"\n\n[project.scripts]\nestuary = \"estuary_cli:main\"\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "packages/estuary/pyproject.toml declares package estuary, no scripts",
+        "manifest": "packages/estuary/pyproject.toml",
+        "fromMember": true,
+        "name": "estuary",
+        "description": "Estuary flow models",
+        "descriptionFile": "packages/estuary/pyproject.toml",
+        "requiresPython": "",
+        "packageManager": "uv",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [
+          "packages/estuary",
+          "packages/estuary-cli"
+        ],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "uv-workspace-root-package-wins",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"lagoon\"\ndescription = \"Lagoon sensors\"\n\n[tool.uv.workspace]\nmembers = [\"lagoon-core\"]\n",
+        "lagoon-core/pyproject.toml": "[project]\nname = \"lagoon-core\"\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml declares package lagoon, no scripts",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "lagoon",
+        "description": "Lagoon sensors",
+        "descriptionFile": "pyproject.toml",
+        "requiresPython": "",
+        "packageManager": "uv",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [
+          "lagoon-core"
+        ],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "maturin-build-backend",
+      "files": {
+        "pyproject.toml": "[build-system]\nrequires = [\"maturin>=1.5\"]\nbuild-backend = \"maturin\"\n\n[project]\nname = \"coralhash\"\nrequires-python = \">=3.9\"\n",
+        "Cargo.toml": "[package]\nname = \"coralhash\"\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml declares package coralhash, no scripts",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "coralhash",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": ">=3.9",
+        "packageManager": "",
+        "buildBackend": "maturin",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "cli-framework-dep-without-entry-is-library",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"gullnote\"\ndependencies = [\"typer\"]\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml declares package gullnote, no scripts",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "gullnote",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "classifier-framework-plugin-is-library",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"wharf-admin\"\nclassifiers = [\n  \"Framework :: Django :: 5.0\",\n  \"Intended Audience :: Developers\",\n]\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml declares package wharf-admin for Django, no app entry",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "wharf-admin",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "Django",
+        "classifiers": [
+          "Framework :: Django :: 5.0",
+          "Intended Audience :: Developers"
+        ],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "fastapi-package-without-app-entry-is-library",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"harbour-fastapi-auth\"\ndependencies = [\"fastapi\"]\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml declares package harbour-fastapi-auth for FastAPI, no app entry",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "harbour-fastapi-auth",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "FastAPI",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "setup-py-console-scripts-dict",
+      "files": {
+        "setup.py": "from setuptools import setup\nsetup(name=\"harbor-tool\", entry_points={\"console_scripts\": [\"harbor=harbor.cli:main\"]})\n"
+      },
+      "expected": {
+        "appType": "cli",
+        "found": "setup.py scripts: harbor",
+        "manifest": "setup.py",
+        "fromMember": false,
+        "name": "harbor-tool",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "setup-py-extras-in-install-requires",
+      "files": {
+        "setup.py": "from setuptools import setup\nsetup(\n    name='pier-api',\n    install_requires=['uvicorn[standard]>=0.20', 'fastapi'],\n)\n",
+        "main.py": "app = None\n"
+      },
+      "expected": {
+        "appType": "backend",
+        "found": "setup.py depends on fastapi + main.py (Python backend)",
+        "manifest": "setup.py",
+        "fromMember": false,
+        "name": "pier-api",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "FastAPI",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "setup-py-nested-extension-name",
+      "files": {
+        "setup.py": "from setuptools import setup, Extension\nNAME = 'quay'\nsetup(\n    name=NAME,\n    description='Quay tools',\n    ext_modules=[Extension(name='quay._speedups', sources=['s.c'])],\n)\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "setup.py declares package (unnamed), no scripts",
+        "manifest": "setup.py",
+        "fromMember": false,
+        "name": "",
+        "description": "Quay tools",
+        "descriptionFile": "setup.py",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "pyproject-scripts-inline-table",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"gull\"\nscripts = { gull = \"gull.cli:main\" }\n"
+      },
+      "expected": {
+        "appType": "cli",
+        "found": "pyproject.toml scripts: gull",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "gull",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "pyproject-scripts-dotted-key",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"tern\"\nscripts.tern = \"tern.cli:main\"\n"
+      },
+      "expected": {
+        "appType": "cli",
+        "found": "pyproject.toml scripts: tern",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "tern",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "aiohttp-client-library",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"tidewatch-client\"\ndependencies = [\"aiohttp>=3.9\"]\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml declares package tidewatch-client, no scripts",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "tidewatch-client",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "mcp-client-library",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"agentkit\"\ndependencies = [\"mcp>=1.2\"]\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml declares package agentkit, no scripts",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "agentkit",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "own-name-with-app-entry-is-an-app",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"notebook\"\ndependencies = [\"flask\"]\n",
+        "app.py": "from flask import Flask\n"
+      },
+      "expected": {
+        "appType": "backend",
+        "found": "pyproject.toml depends on flask + app.py (Python backend)",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "notebook",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "Flask",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "found-names-the-requirements-file",
+      "files": {
+        "pyproject.toml": "[tool.ruff]\nline-length = 100\n",
+        "requirements.txt": "numpy\n"
+      },
+      "expected": {
+        "appType": "data-science",
+        "found": "requirements.txt depends on numpy",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "pip",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": false
+      }
+    },
+    {
+      "name": "uv-workspace-exclude-glob",
+      "files": {
+        "pyproject.toml": "[tool.uv.workspace]\nmembers = [\"packages/*\"]\nexclude = [\"packages/ex*\"]\n",
+        "packages/experiments/pyproject.toml": "[project]\nname = \"experiments\"\n",
+        "packages/surf/pyproject.toml": "[project]\nname = \"surf\"\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "packages/surf/pyproject.toml declares package surf, no scripts",
+        "manifest": "packages/surf/pyproject.toml",
+        "fromMember": true,
+        "name": "surf",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "uv",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [
+          "packages/surf"
+        ],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "poetry-dependencies-without-poetry-header",
+      "files": {
+        "pyproject.toml": "[tool.poetry.dependencies]\npython = \"^3.11\"\nfastapi = \"*\"\n",
+        "main.py": "app = None\n"
+      },
+      "expected": {
+        "appType": "backend",
+        "found": "pyproject.toml depends on fastapi + main.py (Python backend)",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "^3.11",
+        "packageManager": "poetry",
+        "buildBackend": "",
+        "framework": "FastAPI",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "requirements-production-file-kept",
+      "files": {
+        "requirements/production-specific.txt": "django\n",
+        "manage.py": "#!/usr/bin/env python\n"
+      },
+      "expected": {
+        "appType": "backend",
+        "found": "requirements/production-specific.txt depends on django + manage.py (Python backend)",
+        "manifest": "requirements/production-specific.txt",
+        "fromMember": false,
+        "name": "",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "pip",
+        "buildBackend": "",
+        "framework": "Django",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": false
+      }
+    },
+    {
+      "name": "multi-line-description-collapsed",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"swell\"\ndescription = \"\"\"Swell\nforecasts\"\"\"\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml declares package swell, no scripts",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "swell",
+        "description": "Swell forecasts",
+        "descriptionFile": "pyproject.toml",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "frozen-requirements-jupyter-is-data-science",
+      "files": {
+        "requirements.txt": "click==8.1.7\njupyter==1.0.0\nnotebook==7.0.0\nnumpy==1.26.0\npandas==2.1.0\ntornado==6.4\n"
+      },
+      "expected": {
+        "appType": "data-science",
+        "found": "requirements.txt depends on numpy",
+        "manifest": "requirements.txt",
+        "fromMember": false,
+        "name": "",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "pip",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": false
+      }
+    },
+    {
+      "name": "pip-compile-via-inline-is-transitive",
+      "files": {
+        "requirements.txt": "click==8.1.7  # via black\npandas==2.2  # via -r requirements.in\n"
+      },
+      "expected": {
+        "appType": "data-science",
+        "found": "requirements.txt depends on pandas",
+        "manifest": "requirements.txt",
+        "fromMember": false,
+        "name": "",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "pip",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": false
+      }
+    },
+    {
+      "name": "pip-compile-via-block-is-transitive",
+      "files": {
+        "requirements.txt": "flask==3.0.0\n    # via -r requirements.in\nclick==8.1.7\n    # via\n    #   flask\n    #   black\n"
+      },
+      "expected": {
+        "appType": "backend",
+        "found": "requirements.txt depends on flask (Python backend)",
+        "manifest": "requirements.txt",
+        "fromMember": false,
+        "name": "",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "pip",
+        "buildBackend": "",
+        "framework": "Flask",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": false
+      }
+    },
+    {
+      "name": "src-layout-fastapi-app",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"myapi\"\ndependencies = [\"fastapi\", \"uvicorn[standard]\"]\n",
+        "src/myapi/main.py": "app = None\n"
+      },
+      "expected": {
+        "appType": "backend",
+        "found": "pyproject.toml depends on fastapi + src/myapi/main.py (Python backend)",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "myapi",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "FastAPI",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "dockerfile-cmd-uvicorn-is-app-entry",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"dockapi\"\ndependencies = [\"fastapi\"]\n",
+        "Dockerfile": "FROM python:3.12\nCMD [\"uvicorn\", \"dockapi.web:app\"]\n"
+      },
+      "expected": {
+        "appType": "backend",
+        "found": "pyproject.toml depends on fastapi + Dockerfile CMD (Python backend)",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "dockapi",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "FastAPI",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "mcp-server-src-layout",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"weather-mcp\"\ndependencies = [\"mcp[cli]>=1.2\"]\n",
+        "src/weather/server.py": "print(1)\n"
+      },
+      "expected": {
+        "appType": "mcp",
+        "found": "pyproject.toml depends on mcp (Python MCP server)",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "weather-mcp",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "other-folder-main-is-not-an-entry",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"plover\"\ndependencies = [\"click\"]\n",
+        "tools/main.py": "print(1)\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml declares package plover, no scripts",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "plover",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "setup-py-comment-mentions-setup",
+      "files": {
+        "setup.py": "# call setup(name=\"wrong\") below\nfrom setuptools import setup\nsetup(name=\"right\")\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "setup.py declares package right, no scripts",
+        "manifest": "setup.py",
+        "fromMember": false,
+        "name": "right",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "toml-line-continuation",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"tern\"\ndescription = \"\"\"\\\n  Tern kit \\\n  for birds.\"\"\"\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml declares package tern, no scripts",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "tern",
+        "description": "Tern kit for birds.",
+        "descriptionFile": "pyproject.toml",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "uv-index-array-table-is-uv",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"sandpiper\"\n\n[[tool.uv.index]]\nname = \"corp\"\nurl = \"https://example.invalid/simple\"\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml declares package sandpiper, no scripts",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "sandpiper",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "uv",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "root-requirements-prod-file",
+      "files": {
+        "requirements-prod.txt": "flask\n",
+        "wsgi.py": "app = None\n"
+      },
+      "expected": {
+        "appType": "backend",
+        "found": "requirements-prod.txt depends on flask + wsgi.py (Python backend)",
+        "manifest": "requirements-prod.txt",
+        "fromMember": false,
+        "name": "",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "pip",
+        "buildBackend": "",
+        "framework": "Flask",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": false
+      }
+    },
+    {
+      "name": "frozen-ml-requirements-with-main-py",
+      "files": {
+        "requirements.txt": "numpy==1.26.0\ntorch==2.3.0\ntornado==6.4\nclick==8.1.7\njupyter==1.0.0\nipykernel==6.29\n",
+        "main.py": "print(1)\n"
+      },
+      "expected": {
+        "appType": "data-science",
+        "found": "requirements.txt depends on numpy",
+        "manifest": "requirements.txt",
+        "fromMember": false,
+        "name": "",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "pip",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": false
+      }
+    },
+    {
+      "name": "framework-own-repo-with-own-modules",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"fastapi\"\ndependencies = [\"starlette\"]\n\n[project.scripts]\nfastapi = \"fastapi.cli:main\"\n",
+        "fastapi/__main__.py": "",
+        "fastapi/app.py": ""
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml name fastapi (the package itself)",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "fastapi",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "package-main-module-is-not-a-server",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"tidefmt\"\ndependencies = [\"starlette\"]\n",
+        "src/tidefmt/__main__.py": ""
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml declares package tidefmt for Starlette, no app entry",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "tidefmt",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "Starlette",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "frozen-requirements-click-no-entry",
+      "files": {
+        "requirements.txt": "requests\nbeautifulsoup4\nnltk\nclick\njoblib\n"
+      },
+      "expected": {
+        "appType": null,
+        "found": "",
+        "manifest": "requirements.txt",
+        "fromMember": false,
+        "name": "",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "pip",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": false
+      }
+    },
+    {
+      "name": "pip-compile-via-own-setup-py-is-direct",
+      "files": {
+        "requirements.txt": "flask==3.0\n    # via tidesrv (setup.py)\n",
+        "app.py": "app = None\n"
+      },
+      "expected": {
+        "appType": "backend",
+        "found": "requirements.txt depends on flask + app.py (Python backend)",
+        "manifest": "requirements.txt",
+        "fromMember": false,
+        "name": "",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "pip",
+        "buildBackend": "",
+        "framework": "Flask",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": false
+      }
+    },
+    {
+      "name": "setup-py-docstring-mentions-setup",
+      "files": {
+        "setup.py": "\"\"\"\nThe setup() call below reads the README.\n\"\"\"\nfrom setuptools import setup\nsetup(name=\"saltmarsh\", entry_points={\"console_scripts\": [\"saltmarsh=saltmarsh.cli:main\"]})\n"
+      },
+      "expected": {
+        "appType": "cli",
+        "found": "setup.py scripts: saltmarsh",
+        "manifest": "setup.py",
+        "fromMember": false,
+        "name": "saltmarsh",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "toml-unicode-escape",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"cafe\"\ndescription = \"Caf\\u00e9 tools\"\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml declares package cafe, no scripts",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "cafe",
+        "description": "Café tools",
+        "descriptionFile": "pyproject.toml",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "toml-literal-multiline-with-hash",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"tides\"\ndescription = '''It's #1 for tides'''\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml declares package tides, no scripts",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "tides",
+        "description": "It's #1 for tides",
+        "descriptionFile": "pyproject.toml",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "poetry-table-form-dependency",
+      "files": {
+        "pyproject.toml": "[tool.poetry]\nname = \"quay\"\n\n[tool.poetry.dependencies.django]\nversion = \"^5.0\"\n",
+        "manage.py": ""
+      },
+      "expected": {
+        "appType": "backend",
+        "found": "pyproject.toml depends on django + manage.py (Python backend)",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "quay",
+        "description": "",
+        "descriptionFile": "",
+        "requiresPython": "",
+        "packageManager": "poetry",
+        "buildBackend": "",
+        "framework": "Django",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    },
+    {
+      "name": "description-from-setup-cfg-name-from-pyproject",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"kittiwake\"\ndynamic = [\"description\"]\n",
+        "setup.cfg": "[metadata]\ndescription = Kittiwake nest counts\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml declares package kittiwake, no scripts",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "kittiwake",
+        "description": "Kittiwake nest counts",
+        "descriptionFile": "setup.cfg",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true,
+        "isPackage": true
+      }
+    }
+  ]
+}

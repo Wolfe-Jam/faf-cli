@@ -1,7 +1,7 @@
 import { isPro } from '../core/pro.js';
 import { bold, dim, fafCyan, orange } from '../ui/colors.js';
 
-/** Pro features & licensing */
+/** tri-sync status and how to turn it on (FAF_PRO=1). Every faf-cli command is free. */
 export function proCommand(subcommand?: string): void {
   if (subcommand === 'features') {
     showFeatures();
@@ -14,16 +14,16 @@ export function proCommand(subcommand?: string): void {
 
 function showStatus(): void {
   const status = isPro();
-  console.log(`${fafCyan('pro')} ${dim('— FAF Pro status')}\n`);
-  console.log(`  Status: ${status ? orange(bold('PRO')) : bold('Free')}`);
+  console.log(`${fafCyan('pro')} ${dim('— tri-sync status')}\n`);
+  console.log(`  tri-sync: ${status ? orange(bold('on')) : bold('off')}`);
   console.log('');
   if (!status) {
-    console.log(dim('  Upgrade: faf pro activate'));
+    console.log(dim('  Turn it on: faf pro activate'));
   }
 }
 
 function showFeatures(): void {
-  console.log(`${fafCyan('pro')} ${dim('— Pro features')}\n`);
+  console.log(`${fafCyan('pro')} ${dim('— features')}\n`);
   const features = [
     ['tri-sync', ".faf → CLAUDE.md + Claude Code's MEMORY.md (faf's block only)"],
     ['enterprise slots', '33-slot scoring (slots 22-33)'],
@@ -37,7 +37,7 @@ function showFeatures(): void {
 
 function activatePro(): void {
   console.log(`${fafCyan('pro')} ${dim('— activate')}\n`);
-  console.log('  Set FAF_PRO=1 in your environment to enable Pro features.');
+  console.log('  Set FAF_PRO=1 in your environment to turn on tri-sync (free).');
   console.log('');
   console.log(dim('  export FAF_PRO=1'));
   console.log('');

@@ -11,7 +11,7 @@ The notes below are being consolidated into docs.faf.one over time.
 - [SYNC.md](./SYNC.md) — `.faf` → `CLAUDE.md`, one way
 - [SLOT-IGNORE.md](./SLOT-IGNORE.md) · [quick ref](./SLOT-IGNORE-QUICK-REF.md) — `slotignored` slots: your app-type decides
 - [TESTING.md](./TESTING.md) — the test suite
-- [PRO.md](./PRO.md) — Pro features
+- [PRO.md](./PRO.md) — tri-sync, free forever
 - [ECOSYSTEM.md](./ECOSYSTEM.md) · [SKILLS.md](./SKILLS.md) — the wider FAF family
 
 ## For a specific agent

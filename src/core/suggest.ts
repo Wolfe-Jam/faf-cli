@@ -25,6 +25,7 @@
 import { readRepoFile, repoExists } from './safe-write.js';
 import { interrogateReadmeSourced } from '../interrogate/readme.js';
 import { interrogateCargo } from '../interrogate/cargo.js';
+import { classifierValues, primaryPython } from '../detect/python.js';
 import { relentlessContextDetailed } from '../detect/relentless.js';
 import { detectStack } from '../detect/stack.js';
 import { isPlaceholder, isTypedWords } from './slots.js';
@@ -116,11 +117,27 @@ export function suggestIntent(
 
   offer('project.goal', sources.githubDescription, 'GitHub description');
 
-  const desc = packageDescription(dir, toolingRoot);
+  // A Python repo's package.json is tooling: its description is not the project's
+  const python = primaryPython(dir);
+  const desc = packageDescription(dir, toolingRoot || python !== null);
   offer('project.goal', desc, 'package.json description');
   offer('human_context.what', desc, 'package.json description');
 
   offer('project.goal', interrogateCargo(dir).project?.goal, 'Cargo.toml description');
+
+  // Python: the declared description, as package.json's (decision 4), and the
+  // trove classifiers a maintainer wrote (decision 8: suggestions only).
+  if (python) {
+    const src = `${python.descriptionFile || python.manifest} description`;
+    offer('project.goal', python.description, src);
+    offer('human_context.what', python.description, src);
+    const audience = classifierValues(python, 'Intended Audience');
+    offer('human_context.who', audience.join(', '), `${python.manifest} Intended Audience`);
+    const status = classifierValues(python, 'Development Status');
+    offer('human_context.when', status[0], `${python.manifest} Development Status`);
+    const topic = classifierValues(python, 'Topic');
+    offer('human_context.what', topic[0], `${python.manifest} Topic`);
+  }
 
   const relentless = relentlessContextDetailed(dir, { toolingRoot }) as Record<string, { value: string; source: string } | undefined>;
   for (const w of ['who', 'what', 'why', 'where', 'when', 'how'] as const) {

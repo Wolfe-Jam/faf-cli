@@ -35,7 +35,7 @@ tri-sync writes faf's block into the MEMORY.md Claude Code loads for the project
 | **tri-sync** | `.faf` → CLAUDE.md + **MEMORY.md** | **Free forever** |
 
 No trial, no license, no catch. `.faf` relies on tri-sync now, so it has to be free.
-Pro features (the Rust `.fafb` compiler suite) live in a separate package — **[faf.one/pro](https://faf.one/pro)**
+The Rust `.fafb` compiler suite (FAFb) is a separate package — **[faf.one/pro](https://faf.one/pro)**
 
 ---
 

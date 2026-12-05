@@ -1,0 +1,269 @@
+{
+  "version": 1,
+  "_doc": "SINGLE SOURCE of Python detection KNOWLEDGE (Truth is faf-cli). Logic stays in python.ts. Content-aware: a pyproject.toml / requirements.txt is not one bucket — MCP · backend · CLI · data-science · library. Names are PEP 503-normalised (lowercase, - for _ and .). App evidence decides: a framework dependency makes a backend only with an app entry (2026-12-05). aiohttp is left out of serverFrameworks: it is mostly used as an HTTP client. 2026-12-04 initial (stack parity, step 1).",
+  "mcpPackages": [
+    "mcp",
+    "fastmcp"
+  ],
+  "serverFrameworks": [
+    [
+      "django",
+      "Django"
+    ],
+    [
+      "fastapi",
+      "FastAPI"
+    ],
+    [
+      "flask",
+      "Flask"
+    ],
+    [
+      "starlette",
+      "Starlette"
+    ],
+    [
+      "litestar",
+      "Litestar"
+    ],
+    [
+      "sanic",
+      "Sanic"
+    ],
+    [
+      "tornado",
+      "Tornado"
+    ],
+    [
+      "quart",
+      "Quart"
+    ],
+    [
+      "falcon",
+      "Falcon"
+    ],
+    [
+      "pyramid",
+      "Pyramid"
+    ],
+    [
+      "bottle",
+      "Bottle"
+    ],
+    [
+      "robyn",
+      "Robyn"
+    ],
+    [
+      "blacksheep",
+      "BlackSheep"
+    ]
+  ],
+  "cliFrameworks": [
+    [
+      "click",
+      "Click"
+    ],
+    [
+      "typer",
+      "Typer"
+    ],
+    [
+      "cyclopts",
+      "Cyclopts"
+    ],
+    [
+      "fire",
+      "Python Fire"
+    ],
+    [
+      "docopt",
+      "docopt"
+    ]
+  ],
+  "dataSciencePackages": [
+    "numpy",
+    "pandas",
+    "jupyter",
+    "jupyterlab",
+    "notebook",
+    "scikit-learn",
+    "sklearn",
+    "torch",
+    "pytorch",
+    "tensorflow",
+    "matplotlib",
+    "scipy",
+    "polars"
+  ],
+  "classifierFrameworks": [
+    [
+      "Framework :: Django",
+      "Django"
+    ],
+    [
+      "Framework :: FastAPI",
+      "FastAPI"
+    ],
+    [
+      "Framework :: Flask",
+      "Flask"
+    ],
+    [
+      "Framework :: Pyramid",
+      "Pyramid"
+    ],
+    [
+      "Framework :: aiohttp",
+      "aiohttp"
+    ],
+    [
+      "Framework :: Tornado",
+      "Tornado"
+    ]
+  ],
+  "buildBackends": [
+    [
+      "hatchling",
+      "hatchling"
+    ],
+    [
+      "setuptools",
+      "setuptools"
+    ],
+    [
+      "poetry.core",
+      "poetry-core"
+    ],
+    [
+      "poetry",
+      "poetry-core"
+    ],
+    [
+      "flit_core",
+      "flit"
+    ],
+    [
+      "pdm.backend",
+      "pdm-backend"
+    ],
+    [
+      "pdm",
+      "pdm-backend"
+    ],
+    [
+      "maturin",
+      "maturin"
+    ],
+    [
+      "scikit_build_core",
+      "scikit-build-core"
+    ],
+    [
+      "mesonpy",
+      "meson-python"
+    ],
+    [
+      "uv_build",
+      "uv_build"
+    ],
+    [
+      "whey",
+      "whey"
+    ],
+    [
+      "sipbuild",
+      "sip"
+    ]
+  ],
+  "pypiPublish": [
+    "pypa/gh-action-pypi-publish",
+    "twine upload",
+    "uv publish",
+    "poetry publish",
+    "flit publish",
+    "hatch publish",
+    "pdm publish",
+    "maturin publish",
+    "maturin upload"
+  ],
+  "appEntries": [
+    "manage.py",
+    "wsgi.py",
+    "asgi.py",
+    "Procfile",
+    "app.py",
+    "main.py",
+    "server.py"
+  ],
+  "otherStackManifests": [
+    "Cargo.toml",
+    "go.mod",
+    "Gemfile",
+    "gems.rb",
+    "Package.swift",
+    "build.zig",
+    "pubspec.yaml",
+    "composer.json",
+    "mix.exs",
+    "deno.json",
+    "deno.jsonc",
+    "tsconfig.json"
+  ],
+  "devRequirementWords": [
+    "dev",
+    "develop",
+    "development",
+    "test",
+    "tests",
+    "testing",
+    "doc",
+    "docs",
+    "lint",
+    "linting",
+    "ci",
+    "typing",
+    "types",
+    "mypy",
+    "style",
+    "format"
+  ],
+  "packageEntries": [
+    "main.py",
+    "app.py",
+    "server.py",
+    "wsgi.py",
+    "asgi.py"
+  ],
+  "serverCommands": [
+    "uvicorn",
+    "gunicorn",
+    "hypercorn",
+    "daphne",
+    "granian",
+    "waitress-serve",
+    "fastapi run",
+    "flask run",
+    "manage\\.py runserver"
+  ],
+  "toolingPackageJsonKeys": [
+    "name",
+    "version",
+    "description",
+    "private",
+    "scripts",
+    "license",
+    "author",
+    "contributors",
+    "maintainers",
+    "repository",
+    "homepage",
+    "bugs",
+    "keywords",
+    "$schema",
+    "funding"
+  ],
+  "dataSciencePulledFrameworks": [
+    "tornado"
+  ]
+}

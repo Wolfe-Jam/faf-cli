@@ -70,7 +70,7 @@ function workspaceMembers(content: string): string[] {
 
 /** A member pattern → the folders it names. A `*` is expanded in the last
  *  segment only; `..` and absolute paths are not followed. */
-function expandMember(dir: string, pattern: string): string[] {
+export function expandMember(dir: string, pattern: string): string[] {
   const p = posix.normalize(pattern.replace(/\\/g, '/')).replace(/\/$/, '');
   if (p.startsWith('/') || p === '..' || p.startsWith('../')) {return [];}
   if (!p.includes('*')) {return [p];}
@@ -86,7 +86,7 @@ function expandMember(dir: string, pattern: string): string[] {
 }
 
 /** The longest common prefix of the names, cut back to a whole word. */
-function commonPrefix(names: string[]): string {
+export function commonPrefix(names: string[]): string {
   let prefix = names[0] ?? '';
   for (const n of names.slice(1)) {
     while (prefix && !n.startsWith(prefix)) {prefix = prefix.slice(0, -1);}

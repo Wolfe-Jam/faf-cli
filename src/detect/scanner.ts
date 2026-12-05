@@ -10,6 +10,7 @@ import { detectCsharpProject, listRootCsprojs } from './csharp.js';
 import { detectJvmProject, isJvmRoot } from './jvm.js';
 import { detectRubyProject } from './ruby.js';
 import { detectSwiftProject } from './swift.js';
+import { primaryPython, publishesToPypi, pythonRuntime } from './python.js';
 
 interface PackageJson {
   name?: string;
@@ -452,6 +453,8 @@ export function detectLanguage(dir: string): string {
   if (repoExists(dir, 'Package.swift')) {return 'Swift';}
   if (repoExists(dir, 'build.zig')) {return 'Zig';}
   if (repoExists(dir, 'pubspec.yaml')) {return 'Dart';}
+  // setup.cfg, Pipfile or requirements.txt: Python when it is the repo's own stack
+  if (primaryPython(dir)) {return 'Python';}
 
   // A package.json with none of the manifests above: JavaScript
   if (pkg) {return 'JavaScript';}
@@ -647,6 +650,22 @@ export function detectProjectTypeWithRationale(dir: string): ProjectTypeDetectio
     return { type: swift.appType, found };
   }
 
+  // ─── 7a6. python — content-aware pyproject / setup / requirements.
+  //        A manifest alone ≠ type: MCP · framework · scripts · DS · package.
+  //        Only when Python is the repo's own stack (primaryPython): another
+  //        stack's manifest or a JS project at the root keeps its ladder. ──
+  const python = primaryPython(dir);
+  // A plain library package beside SKILL.md folders stays a skills repo
+  // (step 21), as before; a CLI, backend or MCP server that ships a skill
+  // keeps its own type.
+  const skillsBeside = python?.appType === 'library' && detectSkillsSignal(dir) !== null;
+  // A Python root with sibling app folders in other languages is a polyglot
+  // repo (step 19b), as before
+  if (python?.appType && !skillsBeside && !detectPolyglotSignal(dir, pkg)) {
+    found.push(python.found);
+    return { type: python.appType, found };
+  }
+
   // ─── 7b. mobile — JS mobile platform deps / native dirs ─────────────────
   const mobileSignal = detectMobileSignal(dir, pkg);
   if (mobileSignal) {
@@ -835,6 +854,9 @@ export function detectProjectType(dir: string): string {
 export function detectRuntime(dir: string): string {
   if (repoExists(dir, 'bunfig.toml')) {return 'Bun';}
   if (repoExists(dir, 'deno.json') || repoExists(dir, 'deno.jsonc')) {return 'Deno';}
+  // A Python repo whose package.json is tooling only runs on Python
+  const python = primaryPython(dir);
+  if (python) {return pythonRuntime(python);}
   if (readPackageJson(dir)) {return 'Node.js';}
   if (repoExists(dir, 'Cargo.toml')) {return 'Rust';}
   if (repoExists(dir, 'go.mod')) {return 'Go';}
@@ -862,7 +884,8 @@ function manifestPackageManager(dir: string): string {
   if (listRootCsprojs(dir).length > 0) {return 'NuGet';}
   if (repoExists(dir, 'pom.xml')) {return 'maven';}
   const gradle = ['build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts'];
-  return gradle.some(f => repoExists(dir, f)) ? 'gradle' : '';
+  if (gradle.some(f => repoExists(dir, f))) {return 'gradle';}
+  return primaryPython(dir)?.packageManager ?? '';
 }
 
 /** The JS package manager a committed lockfile names, or `''`. */
@@ -894,6 +917,8 @@ export function detectHosting(dir: string): string | null {
   if (repoExists(dir, 'wrangler.toml')) {return 'Cloudflare';}
   if (repoExists(dir, 'fly.toml')) {return 'Fly.io';}
   if (repoExists(dir, 'render.yaml')) {return 'Render';}
+  // A published package's hosting is its registry (decision 1, 2026-12-04)
+  if (primaryPython(dir) && publishesToPypi(dir)) {return 'PyPI';}
   return null;
 }
 
@@ -948,7 +973,8 @@ export function detectBuildTool(dir: string): string | null {
   if (pkg?.devDependencies?.webpack || pkg?.dependencies?.webpack) {return 'webpack';}
   if (pkg?.devDependencies?.esbuild || pkg?.dependencies?.esbuild) {return 'esbuild';}
   if (repoExists(dir, 'tsconfig.json') && pkg?.devDependencies?.typescript) {return 'TypeScript (tsc)';}
-  return null;
+  // The build tool makes the artefact (decision 2): the PEP 517 backend
+  return primaryPython(dir)?.buildBackend || null;
 }
 
 /* ─── FAFb v2 chunk helpers (canonical YAML keys read by compile_fafb) ──────
@@ -965,6 +991,7 @@ export function detectKeyFiles(dir: string): string[] {
   const candidates = [
     // Manifests
     'package.json', 'Cargo.toml', 'pyproject.toml', 'go.mod',
+    'setup.py', 'setup.cfg', 'requirements.txt', 'Pipfile',
     'build.zig', 'build.zig.zon',
     // Entry points (TS/JS)
     'src/index.ts', 'src/index.js', 'src/main.ts', 'src/cli.ts',
