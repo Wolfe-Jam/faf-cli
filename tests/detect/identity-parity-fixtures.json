@@ -63,7 +63,8 @@
       "name": "dart-workspace-published-root",
       "files": {
         "pubspec.yaml": "name: tidy\ndescription: The tidy family.\nworkspace:\n  - packages/tidy_core\n",
-        "packages/tidy_core/pubspec.yaml": "name: tidy_core\n"
+        "packages/tidy_core/pubspec.yaml": "name: tidy_core\n",
+        "lib/tidy.dart": ""
       },
       "expected": {
         "name": "tidy",
@@ -151,7 +152,7 @@
     {
       "name": "gradle-kts",
       "files": {
-        "settings.gradle.kts": "rootProject.name = \"harbour-tides\"\ninclude(\"app\")\n",
+        "settings.gradle.kts": "rootProject.name = \"harbour-tides\"\n",
         "build.gradle.kts": "plugins { java }\ndescription = \"Tide tables as a service\"\n"
       },
       "expected": {
@@ -242,6 +243,229 @@
         "README.md": "# Hello\n"
       },
       "expected": null
+    },
+    {
+      "name": "dart-workspace-no-lib",
+      "files": {
+        "pubspec.yaml": "name: _\nworkspace:\n  - packages/flame\n  - packages/flame_audio\n",
+        "packages/flame/pubspec.yaml": "name: flame\ndescription: A 2D game engine.\n",
+        "packages/flame_audio/pubspec.yaml": "name: flame_audio\n"
+      },
+      "expected": {
+        "name": "flame",
+        "description": "A 2D game engine.",
+        "source": "packages/flame/pubspec.yaml (workspace member flame)",
+        "descriptionSource": "packages/flame/pubspec.yaml"
+      }
+    },
+    {
+      "name": "dart-app-workspace-root",
+      "files": {
+        "pubspec.yaml": "name: harbour_app\ndescription: The harbour master app.\npublish_to: none\nworkspace:\n  - packages/harbour_ui\n",
+        "lib/main.dart": "",
+        "packages/harbour_ui/pubspec.yaml": "name: harbour_ui\ndescription: Shared widgets.\n"
+      },
+      "expected": {
+        "name": "harbour_app",
+        "description": "The harbour master app.",
+        "source": "pubspec.yaml"
+      }
+    },
+    {
+      "name": "dart-wrapper-no-match",
+      "files": {
+        "pubspec.yaml": "name: dio_workspace\npublish_to: none\nworkspace:\n  - plugins/cookie\n  - plugins/http2\n",
+        "plugins/cookie/pubspec.yaml": "name: cookie_jar_adapter\n",
+        "plugins/http2/pubspec.yaml": "name: http2_adapter\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "go-gopkg-in",
+      "files": {
+        "go.mod": "module gopkg.in/natefinch/lumberjack.v2\n"
+      },
+      "expected": {
+        "name": "lumberjack",
+        "description": null,
+        "source": "go.mod"
+      }
+    },
+    {
+      "name": "go-block-module",
+      "files": {
+        "go.mod": "// the module\nmodule (\n\tgithub.com/acme/kelpbed\n)\n\ngo 1.22\n"
+      },
+      "expected": {
+        "name": "kelpbed",
+        "description": null,
+        "source": "go.mod"
+      }
+    },
+    {
+      "name": "csharp-comments-conditions-entities",
+      "files": {
+        "Gullwing.csproj": "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net8.0</TargetFramework>\n    <!-- <PackageId>Old.Gullwing</PackageId> -->\n    <AssemblyName>Gull&amp;Wing</AssemblyName>\n    <!-- <Description>Old words</Description> -->\n    <Description Condition=\"'$(TargetFramework)' == 'net48'\">Legacy wings</Description>\n    <Description>Wings for gulls</Description>\n  </PropertyGroup>\n</Project>\n"
+      },
+      "expected": {
+        "name": "Gull&Wing",
+        "description": "Wings for gulls",
+        "source": "Gullwing.csproj"
+      }
+    },
+    {
+      "name": "csharp-library-beside-tests",
+      "files": {
+        "Gullwing.csproj": "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>\n",
+        "Gullwing.Tests.csproj": "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net8.0</TargetFramework><IsTestProject>true</IsTestProject></PropertyGroup><ItemGroup><PackageReference Include=\"xunit\" Version=\"2.9.0\" /></ItemGroup></Project>\n"
+      },
+      "expected": {
+        "name": "Gullwing",
+        "description": null,
+        "source": "Gullwing.csproj"
+      }
+    },
+    {
+      "name": "csharp-description-mentions-dollar",
+      "files": {
+        "Tide.csproj": "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net8.0</TargetFramework><Description>Tides for $(Harbour)</Description></PropertyGroup></Project>\n"
+      },
+      "expected": {
+        "name": "Tide",
+        "description": null,
+        "source": "Tide.csproj"
+      }
+    },
+    {
+      "name": "maven-parent-wrapper",
+      "files": {
+        "pom.xml": "<project>\n  <artifactId>ledger-parent</artifactId>\n  <packaging>pom</packaging>\n  <description>Parent for ledger artifacts</description>\n  <modules>\n    <module>ledger</module>\n    <module>ledger-testlib</module>\n  </modules>\n</project>\n",
+        "ledger/pom.xml": "<project><artifactId>ledger</artifactId><description>Ledgers for small shops</description></project>\n",
+        "ledger-testlib/pom.xml": "<project><artifactId>ledger-testlib</artifactId></project>\n"
+      },
+      "expected": {
+        "name": "ledger",
+        "description": "Ledgers for small shops",
+        "source": "ledger/pom.xml (workspace member ledger)",
+        "descriptionSource": "ledger/pom.xml"
+      }
+    },
+    {
+      "name": "maven-cdata",
+      "files": {
+        "pom.xml": "<project>\n  <artifactId>ferry</artifactId>\n  <description><![CDATA[Ferries <fast> & on time]]></description>\n</project>\n"
+      },
+      "expected": {
+        "name": "ferry",
+        "description": "Ferries <fast> & on time",
+        "source": "pom.xml"
+      }
+    },
+    {
+      "name": "gradle-build-root-wrapper",
+      "files": {
+        "settings.gradle": "rootProject.name = 'harbour-root'\ninclude ':harbour', ':harbour-cli'\n",
+        "harbour/build.gradle": "description = \"Harbour's tide tables\"\n",
+        "harbour-cli/build.gradle": ""
+      },
+      "expected": {
+        "name": "harbour",
+        "description": "Harbour's tide tables",
+        "source": "harbour/build.gradle (workspace member harbour)",
+        "descriptionSource": "harbour/build.gradle"
+      }
+    },
+    {
+      "name": "gradle-android-app-member",
+      "files": {
+        "settings.gradle.kts": "rootProject.name = \"My Application\"\ninclude(\":app\")\n",
+        "app/build.gradle.kts": ""
+      },
+      "expected": null
+    },
+    {
+      "name": "gradle-groovy-description-no-equals",
+      "files": {
+        "settings.gradle": "rootProject.name = 'harbour'\n",
+        "build.gradle": "description 'Tides, as a library'\n"
+      },
+      "expected": {
+        "name": "harbour",
+        "description": "Tides, as a library",
+        "source": "settings.gradle",
+        "descriptionSource": "build.gradle"
+      }
+    },
+    {
+      "name": "gemspec-constructor-name-continuation",
+      "files": {
+        "sandbar.gemspec": "author = Struct.new(:name).new\nauthor.name = \"Mara Finch\"\nGem::Specification.new 'sandbar', \"1.0\" do |s|\n  s.description = \"Sandbar maps the shifting sand \" \\\n                  \"bars of the estuary\"\nend\n"
+      },
+      "expected": {
+        "name": "sandbar",
+        "description": "Sandbar maps the shifting sand bars of the estuary",
+        "source": "sandbar.gemspec"
+      }
+    },
+    {
+      "name": "gemspec-nested-percent",
+      "files": {
+        "tide.gemspec": "Gem::Specification.new do |s|\n  s.name = 'tide'\n  s.summary = %q{Maps the {shifting} sand bars}\nend\n"
+      },
+      "expected": {
+        "name": "tide",
+        "description": "Maps the {shifting} sand bars",
+        "source": "tide.gemspec"
+      }
+    },
+    {
+      "name": "cargo-toml-strings",
+      "files": {
+        "Cargo.toml": "[package]\nname = \"quill\"\nversion = \"0.1.0\"\ndescription = \"\"\"\nThe #1 way to post \"quick\" notes\"\"\"\n"
+      },
+      "expected": {
+        "name": "quill",
+        "description": "The #1 way to post \"quick\" notes",
+        "source": "Cargo.toml",
+        "descriptionSource": "Cargo.toml"
+      }
+    },
+    {
+      "name": "cargo-dotted-inherit",
+      "files": {
+        "Cargo.toml": "[workspace]\nmembers = [\"inkwell\"]\n\n[workspace.package]\ndescription = \"Shared ink\"\n",
+        "inkwell/Cargo.toml": "[package]\nname = \"inkwell\"\ndescription.workspace = true\n"
+      },
+      "expected": {
+        "name": "inkwell",
+        "description": "Shared ink",
+        "source": "inkwell/Cargo.toml (workspace member inkwell)",
+        "descriptionSource": "Cargo.toml"
+      }
+    },
+    {
+      "name": "cargo-root-inherits-own-workspace",
+      "files": {
+        "Cargo.toml": "[package]\nname = \"anchor\"\ndescription = { workspace = true }\n\n[workspace]\nmembers = [\"anchor-core\"]\n\n[workspace.package]\ndescription = \"Anchors for boats\"\n"
+      },
+      "expected": {
+        "name": "anchor",
+        "description": "Anchors for boats",
+        "source": "Cargo.toml",
+        "descriptionSource": "Cargo.toml"
+      }
+    },
+    {
+      "name": "dart-description-mentions-dollar",
+      "files": {
+        "pubspec.yaml": "name: tide_config\ndescription: Expands $(HOME) and ${VAR} in tide config files.\nlib: x\n",
+        "lib/a.dart": ""
+      },
+      "expected": {
+        "name": "tide_config",
+        "description": "Expands $(HOME) and ${VAR} in tide config files.",
+        "source": "pubspec.yaml"
+      }
     }
   ]
 }

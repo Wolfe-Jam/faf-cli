@@ -88,3 +88,41 @@ describe('BRAKE: faf git keeps a declared name over the repo URL', () => {
     expect(authorFafFromRepo(bare, { repoUrl: 'https://github.com/acme/kelpbed-server' }).project?.name).toBe('kelpbed-server');
   });
 });
+
+describe('BRAKE: a wrapper root is named by its member, also under faf git (review of #314)', () => {
+  const MAVEN = {
+    'pom.xml': '<project>\n  <artifactId>ledger-parent</artifactId>\n  <packaging>pom</packaging>\n  <description>Parent for ledger artifacts</description>\n  <modules>\n    <module>ledger</module>\n    <module>ledger-bom</module>\n    <module>ledger-tests</module>\n    <module>android</module>\n  </modules>\n</project>\n',
+    'ledger/pom.xml': '<project><artifactId>ledger</artifactId><description>Ledgers for small shops</description></project>\n',
+    'ledger-bom/pom.xml': '<project><artifactId>ledger-bom</artifactId></project>\n',
+    'ledger-tests/pom.xml': '<project><artifactId>ledger-tests</artifactId></project>\n',
+    'android/pom.xml': '<project><artifactId>ledger-android-parent</artifactId></project>\n',
+  };
+  const PUB = {
+    'pubspec.yaml': 'name: workspace\npublish_to: none\nworkspace:\n  - packages/tidy\n  - packages/flutter_tidy\n  - examples/demo\n',
+    'packages/tidy/pubspec.yaml': 'name: tidy\ndescription: Tidy state for Dart.\n',
+    'packages/flutter_tidy/pubspec.yaml': 'name: flutter_tidy\n',
+    'examples/demo/pubspec.yaml': 'name: demo\n',
+  };
+
+  test('a Maven parent: its member named like the folder or the members\' prefix, never `*-parent`; its description is not offered', () => {
+    const dir = repo(MAVEN, 'ledger');
+    expect(nameOf(dir)).toBe('ledger');
+    expect(suggestIntent(dir)['project.goal']).toEqual({ value: 'Ledgers for small shops', source: 'ledger/pom.xml description' });
+    expect(nameOf(repo(MAVEN, 'checkout'))).toBe('ledger');
+    // No member named like the folder and no common prefix: the folder
+    const mixed = { ...MAVEN, 'pom.xml': MAVEN['pom.xml'].replace('<module>ledger-bom</module>', '<module>ferry</module>'), 'ferry/pom.xml': '<project><artifactId>ferry</artifactId></project>\n' };
+    expect(nameOf(repo(mixed, 'checkout'))).toBe('checkout');
+  });
+
+  test('faf git: the member named like the repo URL, or the URL name', async () => {
+    const { authorFafFromRepo } = await import('../../src/detect/git-repo.js');
+    expect(authorFafFromRepo(repo(MAVEN, 'repo'), { repoUrl: 'https://github.com/acme/ledger' }).project?.name).toBe('ledger');
+    expect(authorFafFromRepo(repo(PUB, 'repo'), { repoUrl: 'https://github.com/acme/tidy' }).project?.name).toBe('tidy');
+    expect(authorFafFromRepo(repo(PUB, 'repo'), { repoUrl: 'https://github.com/acme/tidy-monorepo' }).project?.name).toBe('tidy-monorepo');
+  });
+
+  test('a pub workspace shell in any folder is not named `workspace`', () => {
+    expect(nameOf(repo(PUB, 'tidy'))).toBe('tidy');
+    expect(nameOf(repo(PUB, 'checkout'))).toBe('checkout');
+  });
+});

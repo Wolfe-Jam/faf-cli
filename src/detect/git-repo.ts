@@ -42,12 +42,14 @@ export interface AuthorFafFromRepoOptions {
  */
 export function authorFafFromRepo(dir: string, opts: AuthorFafFromRepoOptions = {}): FafData {
   const data = assembleFreshFaf(dir) as FafData;
-  // Name the project after the REPO, not the folder it was fetched into — but
-  // only when the name IS that folder fallback; a name any manifest declares
-  // (package.json, Python, Cargo.toml, go.mod, pom.xml, …) is kept.
-  const declaredName = readPackageJson(dir)?.name || primaryPython(dir)?.name || manifestIdentity(dir)?.name;
-  if (opts.repoUrl && data.project && !declaredName && data.project.name === basename(dir)) {
-    data.project.name = repoNameFromUrl(opts.repoUrl);
+  // Name the project after the REPO, not the folder it was fetched into, when
+  // the name IS that folder fallback. A name package.json or Python declares
+  // is kept. A wrapper root (a Maven parent, a pub workspace) gets its member
+  // named like the repo; with none, the repo's own name.
+  if (opts.repoUrl && data.project && data.project.name === basename(dir)
+    && !readPackageJson(dir)?.name && !primaryPython(dir)?.name) {
+    const repoName = repoNameFromUrl(opts.repoUrl);
+    data.project.name = manifestIdentity(dir, { repoName })?.name ?? repoName;
   }
   return data;
 }
