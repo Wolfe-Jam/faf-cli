@@ -52,12 +52,7 @@
         "packages/tidy_tide/pubspec.yaml": "name: tidy_tide\ndescription: Tide tables for small harbours.\n",
         "packages/tidy_tide_flutter/pubspec.yaml": "name: tidy_tide_flutter\n"
       },
-      "expected": {
-        "name": "tidy_tide",
-        "description": "Tide tables for small harbours.",
-        "source": "packages/tidy_tide/pubspec.yaml (workspace member tidy_tide)",
-        "descriptionSource": "packages/tidy_tide/pubspec.yaml"
-      }
+      "expected": null
     },
     {
       "name": "dart-workspace-published-root",
@@ -251,12 +246,7 @@
         "packages/flame/pubspec.yaml": "name: flame\ndescription: A 2D game engine.\n",
         "packages/flame_audio/pubspec.yaml": "name: flame_audio\n"
       },
-      "expected": {
-        "name": "flame",
-        "description": "A 2D game engine.",
-        "source": "packages/flame/pubspec.yaml (workspace member flame)",
-        "descriptionSource": "packages/flame/pubspec.yaml"
-      }
+      "expected": null
     },
     {
       "name": "dart-app-workspace-root",
@@ -465,6 +455,140 @@
         "name": "tide_config",
         "description": "Expands $(HOME) and ${VAR} in tide config files.",
         "source": "pubspec.yaml"
+      }
+    },
+    {
+      "name": "dart-melos-root",
+      "files": {
+        "pubspec.yaml": "name: dio_workspace\nenvironment:\n  sdk: ^3.0.0\n",
+        "melos.yaml": "name: dio\npackages:\n  - dio\n  - plugins/*\n",
+        "dio/pubspec.yaml": "name: dio\ndescription: A powerful HTTP client.\n",
+        "plugins/cookie_manager/pubspec.yaml": "name: dio_cookie_manager\n"
+      },
+      "expected": {
+        "name": "dio",
+        "description": "A powerful HTTP client.",
+        "source": "dio/pubspec.yaml (workspace member dio)",
+        "descriptionSource": "dio/pubspec.yaml"
+      }
+    },
+    {
+      "name": "gradle-root-name-is-the-project",
+      "files": {
+        "settings.gradle.kts": "rootProject.name = \"kmp-nativecoroutines\"\ninclude(\":kmp-nativecoroutines-core\")\ninclude(\":kmp-nativecoroutines-compiler\")\n",
+        "Package.swift": "let package = Package(name: \"KMPNativeCoroutines\")\n"
+      },
+      "expected": {
+        "name": "kmp-nativecoroutines",
+        "description": null,
+        "source": "settings.gradle.kts"
+      }
+    },
+    {
+      "name": "gradle-generic-modules",
+      "files": {
+        "settings.gradle": "rootProject.name = 'driftwood'\ninclude ':lib', ':lib-ktx'\n",
+        "build.gradle": "description = 'Driftwood parses shipping manifests'\n"
+      },
+      "expected": {
+        "name": "driftwood",
+        "description": "Driftwood parses shipping manifests",
+        "source": "settings.gradle",
+        "descriptionSource": "build.gradle"
+      }
+    },
+    {
+      "name": "maven-parent-no-member-stops",
+      "files": {
+        "pom.xml": "<project><artifactId>ferrywatch-parent</artifactId><packaging>pom</packaging><modules><module>ferry-core</module></modules></project>\n",
+        "ferry-core/pom.xml": "<project><artifactId>ferry-core</artifactId></project>\n",
+        "ferrywatch-jars.gemspec": "Gem::Specification.new do |s|\n  s.name = 'ferrywatch-jars'\n  s.summary = 'Jar files for ferrywatch'\nend\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "maven-spring-initializr-defaults",
+      "files": {
+        "pom.xml": "<project><parent><artifactId>spring-boot-starter-parent</artifactId></parent><artifactId>demo</artifactId><description>Demo project for Spring Boot</description></project>\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "go-module-app-default",
+      "files": {
+        "go.mod": "module app\n\ngo 1.22\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "dart-flutter-create-description",
+      "files": {
+        "pubspec.yaml": "name: harbour_app\ndescription: \"A new Flutter project.\"\npublish_to: 'none'\n",
+        "lib/main.dart": ""
+      },
+      "expected": {
+        "name": "harbour_app",
+        "description": null,
+        "source": "pubspec.yaml"
+      }
+    },
+    {
+      "name": "dart-bin-app-workspace-root",
+      "files": {
+        "pubspec.yaml": "name: harbour_server\ndescription: The harbour server.\nworkspace:\n  - packages/harbour_models\n",
+        "bin/server.dart": "",
+        "packages/harbour_models/pubspec.yaml": "name: harbour_models\n"
+      },
+      "expected": {
+        "name": "harbour_server",
+        "description": "The harbour server.",
+        "source": "pubspec.yaml"
+      }
+    },
+    {
+      "name": "dart-empty-workspace",
+      "files": {
+        "pubspec.yaml": "name: tide\ndescription: Tides.\nworkspace: []\n"
+      },
+      "expected": {
+        "name": "tide",
+        "description": "Tides.",
+        "source": "pubspec.yaml"
+      }
+    },
+    {
+      "name": "gemspec-double-quoted-newline",
+      "files": {
+        "bars.gemspec": "Gem::Specification.new do |s|\n  s.name = \"bars\"\n  s.summary = \"Maps sand bars.\\nKeeps small boats afloat.\"\nend\n"
+      },
+      "expected": {
+        "name": "bars",
+        "description": "Maps sand bars. Keeps small boats afloat.",
+        "source": "bars.gemspec"
+      }
+    },
+    {
+      "name": "csharp-conditional-propertygroup",
+      "files": {
+        "Gullwing.csproj": "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup Condition=\"'$(Configuration)' == 'Debug'\">\n    <PackageId>Acme.Gullwing.Debug</PackageId>\n  </PropertyGroup>\n  <PropertyGroup>\n    <TargetFramework>net8.0</TargetFramework>\n    <PackageId>Acme.Gullwing</PackageId>\n  </PropertyGroup>\n</Project>\n"
+      },
+      "expected": {
+        "name": "Acme.Gullwing",
+        "description": null,
+        "source": "Gullwing.csproj"
+      }
+    },
+    {
+      "name": "gradle-repo-suffix-wrapper",
+      "files": {
+        "settings.gradle": "rootProject.name = 'leakwatch-repo'\ninclude ':leakwatch', ':leakwatch-cli'\n",
+        "leakwatch/build.gradle": ""
+      },
+      "expected": {
+        "name": "leakwatch",
+        "description": null,
+        "source": "leakwatch/build.gradle (workspace member leakwatch)",
+        "descriptionSource": "leakwatch/build.gradle"
       }
     }
   ]

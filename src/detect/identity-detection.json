@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "_doc": "SINGLE SOURCE of manifest-identity KNOWLEDGE (Truth is faf-cli). Logic stays in identity.ts. wrapperNames / wrapperSuffixes: a wrapper root's own name that only marks the wrapper (guava-parent, dio_workspace, spring-boot-build); the member named by the rest names the project. generatorDefaults: names and descriptions a project generator writes (Spring Initializr, Android Studio, flutter create, dart create), not the project's own words; read as not declared, like Bundler's TODO summary. His calls, 2026-12-05 (stack parity, step 2).",
+  "wrapperNames": ["workspace", "_", "root"],
+  "wrapperSuffixes": ["parent", "root", "build", "workspace", "aggregator", "all", "repo"],
+  "generatorDefaults": {
+    "names": ["demo", "My Application", "app"],
+    "descriptions": [
+      "Demo project for Spring Boot",
+      "A new Flutter project.",
+      "A new Flutter package.",
+      "A new Flutter plugin project.",
+      "A new Flutter module project.",
+      "A new Flutter FFI plugin project.",
+      "A sample command-line application.",
+      "A sample command-line application with basic argument parsing.",
+      "A web server built using the shelf package.",
+      "A starting point for Dart libraries or applications.",
+      "A simple Dart package."
+    ]
+  }
+}

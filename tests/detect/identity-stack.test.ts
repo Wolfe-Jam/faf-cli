@@ -104,14 +104,15 @@ describe('BRAKE: a wrapper root is named by its member, also under faf git (revi
     'examples/demo/pubspec.yaml': 'name: demo\n',
   };
 
-  test('a Maven parent: its member named like the folder or the members\' prefix, never `*-parent`; its description is not offered', () => {
-    const dir = repo(MAVEN, 'ledger');
+  test('a Maven parent: the member its name names (`ledger-parent` → ledger), never `*-parent`; its description is not offered', () => {
+    const dir = repo(MAVEN, 'checkout');
     expect(nameOf(dir)).toBe('ledger');
     expect(suggestIntent(dir)['project.goal']).toEqual({ value: 'Ledgers for small shops', source: 'ledger/pom.xml description' });
-    expect(nameOf(repo(MAVEN, 'checkout'))).toBe('ledger');
-    // No member named like the folder and no common prefix: the folder
-    const mixed = { ...MAVEN, 'pom.xml': MAVEN['pom.xml'].replace('<module>ledger-bom</module>', '<module>ferry</module>'), 'ferry/pom.xml': '<project><artifactId>ferry</artifactId></project>\n' };
-    expect(nameOf(repo(mixed, 'checkout'))).toBe('checkout');
+    // No member named like the folder or by the root's name: the folder
+    const other = { ...MAVEN, 'pom.xml': MAVEN['pom.xml'].replace('ledger-parent', 'acme-parent') };
+    expect(nameOf(repo(other, 'checkout'))).toBe('checkout');
+    // A member is matched with case, `-` and `_` aside
+    expect(nameOf(repo(other, 'Ledger_Tests'))).toBe('ledger-tests');
   });
 
   test('faf git: the member named like the repo URL, or the URL name', async () => {
@@ -124,5 +125,22 @@ describe('BRAKE: a wrapper root is named by its member, also under faf git (revi
   test('a pub workspace shell in any folder is not named `workspace`', () => {
     expect(nameOf(repo(PUB, 'tidy'))).toBe('tidy');
     expect(nameOf(repo(PUB, 'checkout'))).toBe('checkout');
+  });
+});
+
+describe('BRAKE: a wrapper that names nothing stops the search (focused check of #314)', () => {
+  test('a Gradle root without its own name, beside a Package.swift: the folder, not the Swift name', () => {
+    const dir = repo({
+      'settings.gradle.kts': 'include(":shared")\ninclude(":androidApp")\n',
+      'Package.swift': 'let package = Package(name: "Shared")\n',
+    }, 'tidekit');
+    expect(nameOf(dir)).toBe('tidekit');
+  });
+
+  test('faf git: a generator default (`demo`) gives way to the repo URL name', async () => {
+    const { authorFafFromRepo } = await import('../../src/detect/git-repo.js');
+    const dir = repo({ 'pom.xml': '<project><artifactId>demo</artifactId><description>Demo project for Spring Boot</description></project>\n' }, 'repo');
+    expect(authorFafFromRepo(dir, { repoUrl: 'https://github.com/acme/ferrywatch' }).project?.name).toBe('ferrywatch');
+    expect(suggestIntent(dir)['project.goal']).toBeUndefined();
   });
 });
