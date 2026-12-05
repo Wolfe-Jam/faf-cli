@@ -19,7 +19,8 @@
         "buildBackend": "hatchling",
         "framework": "",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -40,7 +41,8 @@
         "buildBackend": "uv_build",
         "framework": "Click",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -61,7 +63,8 @@
         "buildBackend": "",
         "framework": "FastAPI",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -83,7 +86,8 @@
         "buildBackend": "poetry-core",
         "framework": "Django",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -103,7 +107,8 @@
         "buildBackend": "",
         "framework": "Flask",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -123,7 +128,8 @@
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -144,7 +150,8 @@
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -164,7 +171,8 @@
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -184,7 +192,8 @@
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -204,7 +213,8 @@
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -227,7 +237,8 @@
           "Development Status :: 4 - Beta",
           "Intended Audience :: Science/Research"
         ],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -247,7 +258,8 @@
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -267,7 +279,8 @@
         "buildBackend": "",
         "framework": "Flask",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -287,7 +300,8 @@
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": false
       }
     },
     {
@@ -313,7 +327,8 @@
         "workspaceMembers": [
           "packages/estuary",
           "packages/estuary-cli"
-        ]
+        ],
+        "declares": true
       }
     },
     {
@@ -336,7 +351,8 @@
         "classifiers": [],
         "workspaceMembers": [
           "lagoon-core"
-        ]
+        ],
+        "declares": true
       }
     },
     {
@@ -357,7 +373,8 @@
         "buildBackend": "maturin",
         "framework": "",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -377,7 +394,8 @@
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -400,7 +418,8 @@
           "Framework :: Django :: 5.0",
           "Intended Audience :: Developers"
         ],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -420,7 +439,8 @@
         "buildBackend": "",
         "framework": "FastAPI",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -440,7 +460,8 @@
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -461,7 +482,8 @@
         "buildBackend": "",
         "framework": "FastAPI",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -481,7 +503,8 @@
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -501,7 +524,8 @@
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -521,7 +545,8 @@
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -541,7 +566,8 @@
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -561,7 +587,8 @@
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -582,7 +609,8 @@
         "buildBackend": "",
         "framework": "Flask",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -603,7 +631,8 @@
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -627,7 +656,8 @@
         "classifiers": [],
         "workspaceMembers": [
           "packages/surf"
-        ]
+        ],
+        "declares": true
       }
     },
     {
@@ -648,7 +678,8 @@
         "buildBackend": "",
         "framework": "FastAPI",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -669,7 +700,8 @@
         "buildBackend": "",
         "framework": "Django",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
       }
     },
     {
@@ -689,7 +721,244 @@
         "buildBackend": "",
         "framework": "",
         "classifiers": [],
-        "workspaceMembers": []
+        "workspaceMembers": [],
+        "declares": true
+      }
+    },
+    {
+      "name": "frozen-requirements-jupyter-is-data-science",
+      "files": {
+        "requirements.txt": "click==8.1.7\njupyter==1.0.0\nnotebook==7.0.0\nnumpy==1.26.0\npandas==2.1.0\ntornado==6.4\n"
+      },
+      "expected": {
+        "appType": "data-science",
+        "found": "requirements.txt depends on numpy",
+        "manifest": "requirements.txt",
+        "fromMember": false,
+        "name": "",
+        "description": "",
+        "requiresPython": "",
+        "packageManager": "pip",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true
+      }
+    },
+    {
+      "name": "pip-compile-via-inline-is-transitive",
+      "files": {
+        "requirements.txt": "click==8.1.7  # via black\npandas==2.2  # via -r requirements.in\n"
+      },
+      "expected": {
+        "appType": "data-science",
+        "found": "requirements.txt depends on pandas",
+        "manifest": "requirements.txt",
+        "fromMember": false,
+        "name": "",
+        "description": "",
+        "requiresPython": "",
+        "packageManager": "pip",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true
+      }
+    },
+    {
+      "name": "pip-compile-via-block-is-transitive",
+      "files": {
+        "requirements.txt": "flask==3.0.0\n    # via -r requirements.in\nclick==8.1.7\n    # via\n    #   flask\n    #   black\n"
+      },
+      "expected": {
+        "appType": "backend",
+        "found": "requirements.txt depends on flask (Python backend)",
+        "manifest": "requirements.txt",
+        "fromMember": false,
+        "name": "",
+        "description": "",
+        "requiresPython": "",
+        "packageManager": "pip",
+        "buildBackend": "",
+        "framework": "Flask",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true
+      }
+    },
+    {
+      "name": "src-layout-fastapi-app",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"myapi\"\ndependencies = [\"fastapi\", \"uvicorn[standard]\"]\n",
+        "src/myapi/main.py": "app = None\n"
+      },
+      "expected": {
+        "appType": "backend",
+        "found": "pyproject.toml depends on fastapi + src/myapi/main.py (Python backend)",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "myapi",
+        "description": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "FastAPI",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true
+      }
+    },
+    {
+      "name": "dockerfile-cmd-uvicorn-is-app-entry",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"dockapi\"\ndependencies = [\"fastapi\"]\n",
+        "Dockerfile": "FROM python:3.12\nCMD [\"uvicorn\", \"dockapi.web:app\"]\n"
+      },
+      "expected": {
+        "appType": "backend",
+        "found": "pyproject.toml depends on fastapi + Dockerfile CMD (Python backend)",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "dockapi",
+        "description": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "FastAPI",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true
+      }
+    },
+    {
+      "name": "mcp-server-src-layout",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"weather-mcp\"\ndependencies = [\"mcp[cli]>=1.2\"]\n",
+        "src/weather/server.py": "print(1)\n"
+      },
+      "expected": {
+        "appType": "mcp",
+        "found": "pyproject.toml depends on mcp (Python MCP server)",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "weather-mcp",
+        "description": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true
+      }
+    },
+    {
+      "name": "other-folder-main-is-not-an-entry",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"plover\"\ndependencies = [\"click\"]\n",
+        "tools/main.py": "print(1)\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml declares package plover, no scripts",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "plover",
+        "description": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true
+      }
+    },
+    {
+      "name": "setup-py-comment-mentions-setup",
+      "files": {
+        "setup.py": "# call setup(name=\"wrong\") below\nfrom setuptools import setup\nsetup(name=\"right\")\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "setup.py declares package right, no scripts",
+        "manifest": "setup.py",
+        "fromMember": false,
+        "name": "right",
+        "description": "",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true
+      }
+    },
+    {
+      "name": "toml-line-continuation",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"tern\"\ndescription = \"\"\"\\\n  Tern kit \\\n  for birds.\"\"\"\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml declares package tern, no scripts",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "tern",
+        "description": "Tern kit for birds.",
+        "requiresPython": "",
+        "packageManager": "",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true
+      }
+    },
+    {
+      "name": "uv-index-array-table-is-uv",
+      "files": {
+        "pyproject.toml": "[project]\nname = \"sandpiper\"\n\n[[tool.uv.index]]\nname = \"corp\"\nurl = \"https://example.invalid/simple\"\n"
+      },
+      "expected": {
+        "appType": "library",
+        "found": "pyproject.toml declares package sandpiper, no scripts",
+        "manifest": "pyproject.toml",
+        "fromMember": false,
+        "name": "sandpiper",
+        "description": "",
+        "requiresPython": "",
+        "packageManager": "uv",
+        "buildBackend": "",
+        "framework": "",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true
+      }
+    },
+    {
+      "name": "root-requirements-prod-file",
+      "files": {
+        "requirements-prod.txt": "flask\n",
+        "wsgi.py": "app = None\n"
+      },
+      "expected": {
+        "appType": "backend",
+        "found": "requirements-prod.txt depends on flask + wsgi.py (Python backend)",
+        "manifest": "requirements-prod.txt",
+        "fromMember": false,
+        "name": "",
+        "description": "",
+        "requiresPython": "",
+        "packageManager": "pip",
+        "buildBackend": "",
+        "framework": "Flask",
+        "classifiers": [],
+        "workspaceMembers": [],
+        "declares": true
       }
     }
   ]

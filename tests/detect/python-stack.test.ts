@@ -269,3 +269,74 @@ describe('BRAKE: a helper Python file never retypes, renames or re-describes ano
     expect(detectStackWithFacts(repo(testPypi)).facts.hosting).toBe('');
   });
 });
+
+/** Second review of #313. */
+describe('BRAKE: round two — mixed repos, hosting, goal', () => {
+  test('a package.json with type or files is a JS project: a requirements.txt beside it changes nothing', () => {
+    const dir = repo({
+      'package.json': JSON.stringify({ name: 'tiny-esm', version: '1.0.0', type: 'module', files: ['index.js'], scripts: { test: 'node --test' } }),
+      'requirements.txt': 'sphinx\n',
+    });
+    expect(detectLanguage(dir)).toBe('JavaScript');
+    const { facts } = detectStackWithFacts(dir);
+    expect(facts.runtime).toBe('Node.js');
+    expect(facts.package_manager).toBe('');
+  });
+
+  test('a plain library package beside SKILL.md folders stays a skills repo', () => {
+    const dir = repo({ 'skills/tide/SKILL.md': '---\nname: tide\ndescription: Tide tables\n---\n', 'pyproject.toml': '[project]\nname = "skill-helpers"\n' });
+    expect(detectProjectTypeWithRationale(dir).type).toBe('skills');
+  });
+
+  test('the PyPA guide workflow (PyPI job + TestPyPI job) is PyPI hosting; a dry run or a private index is not', () => {
+    const guide = [
+      'on: push',
+      'jobs:',
+      '  publish-to-pypi:',
+      '    runs-on: ubuntu-latest',
+      '    environment:',
+      '      name: pypi',
+      '    steps:',
+      '      - uses: pypa/gh-action-pypi-publish@release/v1',
+      '  publish-to-testpypi:',
+      '    name: Publish to TestPyPI',
+      '    environment:',
+      '      name: testpypi',
+      '      url: https://test.pypi.org/p/tidewater',
+      '    steps:',
+      '      - uses: pypa/gh-action-pypi-publish@release/v1',
+      '        with:',
+      '          repository-url: https://test.pypi.org/legacy/',
+      '',
+    ].join('\n');
+    const hosting = (workflow: string): string =>
+      detectStackWithFacts(repo({ ...TIDEWATER, '.github/workflows/release.yml': workflow })).facts.hosting;
+    expect(hosting(guide)).toBe('PyPI');
+    expect(hosting('jobs:\n  check:\n    steps:\n      - run: uv publish --dry-run\n')).toBe('');
+    expect(hosting('jobs:\n  corp:\n    steps:\n      - run: twine upload --repository-url https://nexus.corp.invalid/pypi dist/*\n')).toBe('');
+  });
+
+  test('a tooling package.json names nothing and describes nothing in a Python repo', () => {
+    const dir = repo({
+      'pyproject.toml': '[project]\nname = "curlew"\ndescription = "Tide prediction library for estuaries"\n',
+      'package.json': JSON.stringify({ name: 'curlew-docs-tooling', description: 'Prettier and markdownlint scripts for the docs', scripts: { lint: 'markdownlint .' } }),
+    });
+    const project = detectStack(dir).project as Record<string, string>;
+    expect(project.name).toBe('curlew');
+    expect(project.goal).toBe('Tide prediction library for estuaries');
+    expect(suggestIntent(dir)['project.goal']?.source).toBe('pyproject.toml description');
+  });
+
+  test('deno.json beside a requirements.txt keeps the Deno repo; a tool-only pyproject declares nothing', () => {
+    const deno = repo({ 'deno.json': '{}', 'requirements.txt': 'flask\n', 'wsgi.py': '' });
+    expect(detectProjectTypeWithRationale(deno).type).not.toBe('backend');
+    const cmake = repo({ 'CMakeLists.txt': 'project(reef)\n', 'pyproject.toml': '[tool.ruff]\nline-length = 100\n' });
+    expect(detectStackWithFacts(cmake).facts.runtime).toBe('');
+  });
+
+  test('a Python backend lists its framework in tech_stack, as a package.json repo does', () => {
+    const dir = repo({ 'requirements.txt': 'Flask==3.0\n', 'wsgi.py': 'app = None\n' });
+    expect(detectStack(dir).tech_stack).toEqual(['Python', 'Flask']);
+  });
+});
+

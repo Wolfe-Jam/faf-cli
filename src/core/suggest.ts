@@ -117,7 +117,9 @@ export function suggestIntent(
 
   offer('project.goal', sources.githubDescription, 'GitHub description');
 
-  const desc = packageDescription(dir, toolingRoot);
+  // A Python repo's package.json is tooling: its description is not the project's
+  const python = primaryPython(dir);
+  const desc = packageDescription(dir, toolingRoot || python !== null);
   offer('project.goal', desc, 'package.json description');
   offer('human_context.what', desc, 'package.json description');
 
@@ -125,7 +127,6 @@ export function suggestIntent(
 
   // Python: the declared description, as package.json's (decision 4), and the
   // trove classifiers a maintainer wrote (decision 8: suggestions only).
-  const python = primaryPython(dir);
   if (python) {
     const src = `${python.manifest} description`;
     offer('project.goal', python.description, src);

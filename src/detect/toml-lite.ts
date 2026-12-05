@@ -150,7 +150,14 @@ export function readToml(content: string): TomlTables {
   for (let i = 0; i < lines.length; i++) {
     const line = stripComment(lines[i]).trim();
     if (!line) {continue;}
-    if (line.startsWith('[[')) {current = null; continue;}
+    if (line.startsWith('[[')) {
+      // Array-of-tables entries are not merged; the name is kept as a marker
+      // so tomlHas sees that the table is declared (`[[tool.uv.index]]`)
+      const name = line.match(/^\[\[([^\]]+)\]\]$/)?.[1];
+      if (name) {table(tables, `[[${keyParts(name).join('.')}]]`);}
+      current = null;
+      continue;
+    }
     const header = line.match(/^\[([^\]]+)\]$/);
     if (header) {
       current = keyParts(header[1]).join('.');
@@ -169,7 +176,10 @@ export function readToml(content: string): TomlTables {
       if (current !== null) {
         const parts = keyParts(rawKey);
         const key = parts.pop() ?? '';
-        table(tables, [current, ...parts].filter(Boolean).join('.')).set(key, text.slice(0, text.indexOf(triple)).replace(/^\n/, ''));
+        let body = text.slice(0, text.indexOf(triple)).replace(/^\n/, '');
+        // A basic string's line-ending backslash joins the next line, without its leading space
+        if (triple === '"""') {body = body.replace(/\\[ \t]*\n\s*/g, '');}
+        table(tables, [current, ...parts].filter(Boolean).join('.')).set(key, body);
       }
       continue;
     }
@@ -200,5 +210,6 @@ export function tomlKeys(tables: TomlTables, name: string): string[] {
 /** The table exists, or a table under it does (`tool.poetry.dependencies`
  *  without a `[tool.poetry]` header still declares Poetry). */
 export function tomlHas(tables: TomlTables, name: string): boolean {
-  return tables.has(name) || [...tables.keys()].some(t => t.startsWith(`${name}.`));
+  return tables.has(name) || [...tables.keys()].some(t =>
+    t.startsWith(`${name}.`) || t === `[[${name}]]` || t.startsWith(`[[${name}.`));
 }

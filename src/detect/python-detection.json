@@ -194,7 +194,8 @@
     "Procfile",
     "app.py",
     "main.py",
-    "server.py"
+    "server.py",
+    "__main__.py"
   ],
   "otherStackManifests": [
     "Cargo.toml",
@@ -205,7 +206,10 @@
     "build.zig",
     "pubspec.yaml",
     "composer.json",
-    "mix.exs"
+    "mix.exs",
+    "deno.json",
+    "deno.jsonc",
+    "tsconfig.json"
   ],
   "devRequirementWords": [
     "dev",
@@ -224,5 +228,41 @@
     "mypy",
     "style",
     "format"
+  ],
+  "packageEntries": [
+    "main.py",
+    "app.py",
+    "server.py",
+    "wsgi.py",
+    "asgi.py",
+    "__main__.py"
+  ],
+  "serverCommands": [
+    "uvicorn",
+    "gunicorn",
+    "hypercorn",
+    "daphne",
+    "granian",
+    "waitress-serve",
+    "fastapi run",
+    "flask run",
+    "manage\\.py runserver"
+  ],
+  "toolingPackageJsonKeys": [
+    "name",
+    "version",
+    "description",
+    "private",
+    "scripts",
+    "license",
+    "author",
+    "contributors",
+    "maintainers",
+    "repository",
+    "homepage",
+    "bugs",
+    "keywords",
+    "$schema",
+    "funding"
   ]
 }

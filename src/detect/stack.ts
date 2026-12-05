@@ -166,7 +166,8 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
     name: (python?.name || undefined) ?? pkg?.name ?? mainCrate(dir)?.name ?? (basename(dir) || 'project'),
     // A polyglot repo's root package.json describes the tooling shell, not the
     // product — leave goal for the README interrogator / the human to fill.
-    goal: isPolyglot ? '' : (pkg?.description ?? ''),
+    // (a Python repo's package.json is tooling: the package describes it)
+    goal: isPolyglot ? '' : python ? python.description : (pkg?.description ?? ''),
     main_language: language,
     type: projectType,
   };
@@ -183,6 +184,11 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
   // Feed detectTechStack the ROOT language (a single token), never the polyglot
   // summary string — that belongs only in project.main_language.
   const techStack = detectTechStack(dir, pkg, frameworks, isPolyglot ? detectLanguage(dir) : language);
+  // A Python backend or CLI lists the framework it is built on, as a
+  // package.json repo lists its framework dependency
+  if (python?.framework && (python.appType === 'backend' || python.appType === 'cli') && !techStack.includes(python.framework)) {
+    techStack.push(python.framework);
+  }
   if (isPolyglot) {
     // Add each sibling component's language + top framework (deduped, order-stable).
     for (const s of detectSubdirStacks(dir)) {
@@ -202,7 +208,7 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
       who: '',
       // A polyglot root's package.json describes the tooling shell, not the
       // product — leave `what` for the README interrogator / the human.
-      what: isPolyglot ? '' : (pkg?.description ?? ''),
+      what: isPolyglot ? '' : python ? python.description : (pkg?.description ?? ''),
       why: '',
       where: '',
       when: '',

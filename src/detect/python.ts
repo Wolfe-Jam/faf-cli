@@ -55,6 +55,9 @@ export interface PythonProject {
   classifiers: string[];
   /** uv workspace members (folders), as found. */
   workspaceMembers: string[];
+  /** The manifests declare something: a package, a dependency or workspace
+   *  members. A pyproject.toml holding only tool settings declares nothing. */
+  declares: boolean;
 }
 
 const MCP_PACKAGES = spec.mcpPackages as string[];
@@ -67,6 +70,9 @@ const PYPI_PUBLISH = spec.pypiPublish as string[];
 const APP_ENTRIES = spec.appEntries as string[];
 const OTHER_STACK_MANIFESTS = spec.otherStackManifests as string[];
 const DEV_REQUIREMENT_WORDS = new Set(spec.devRequirementWords as string[]);
+const PACKAGE_ENTRIES = spec.packageEntries as string[];
+const SERVER_COMMANDS = new RegExp(`\\b(${(spec.serverCommands as string[]).join('|')})\\b`);
+const TOOLING_PACKAGE_KEYS = new Set(spec.toolingPackageJsonKeys as string[]);
 
 /** A requirement's distribution name, PEP 503-normalised
  *  (`FastAPI[standard]>=0.110 ; python_version>"3.9"` → `fastapi`). */
@@ -145,8 +151,9 @@ function bracketed(text: string, open: number): string {
 
 /** The keyword arguments of the `setup(…)` call, keyword → raw value text.
  *  Only its own arguments: a `name=` inside a nested `Extension(…)` is not one. */
-function setupArgs(body: string): Map<string, string> {
+function setupArgs(text: string): Map<string, string> {
   const args = new Map<string, string>();
+  const body = withoutPyComments(text);
   const call = body.match(/\bsetup\s*\(/);
   if (!call || call.index === undefined) {return args;}
   const inner = bracketed(body, call.index + call[0].length - 1);
@@ -172,6 +179,25 @@ function setupArgs(body: string): Map<string, string> {
     if (kv) {args.set(kv[1], kv[2].trim());}
   }
   return args;
+}
+
+/** Python source without its `#` comments (a `#` inside a string stays). */
+function withoutPyComments(text: string): string {
+  return text.split('\n').map(line => {
+    let quote: string | null = null;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (quote) {
+        if (c === '\\') {i++; continue;}
+        if (c === quote) {quote = null;}
+      } else if (c === '"' || c === "'") {
+        quote = c;
+      } else if (c === '#') {
+        return line.slice(0, i);
+      }
+    }
+    return line;
+  }).join('\n');
 }
 
 /** A literal string value, or ''. */
@@ -211,20 +237,45 @@ function requirementFiles(dir: string, rel: string): string[] {
   const files: string[] = [];
   const at = (f: string): string => (rel ? `${rel}/${f}` : f);
   if (repoExists(dir, at('requirements.txt'))) {files.push(at('requirements.txt'));}
+  for (const e of readRepoDir(dir, rel || '.') ?? []) {
+    if (/^requirements[-_].+\.txt$/i.test(e.name) && !isDevRequirements(e.name)) {files.push(at(e.name));}
+  }
   for (const e of readRepoDir(dir, at('requirements')) ?? []) {
     if (e.name.endsWith('.txt') && !isDevRequirements(e.name)) {files.push(at(`requirements/${e.name}`));}
   }
   return files;
 }
 
-/** The requirement names in a requirements file (options, includes and URLs skipped). */
+/** The requirement names a requirements file declares (options, includes
+ *  and URLs skipped). A pip-compile file marks each pin with `# via`: a pin
+ *  that is there only because another package needs it (`# via black`) is
+ *  not one the project declares; `# via -r requirements.in` is. */
 function requirementsIn(dir: string, file: string): string[] {
-  return (readRepoFile(dir, file) ?? '')
-    .split('\n')
-    .map(l => l.replace(/\s#.*$|^#.*$/, '').trim())
-    .filter(l => l && !l.startsWith('-') && !/^[a-z+]+:\/\//i.test(l))
-    .map(requirementName)
-    .filter(Boolean);
+  const names: string[] = [];
+  let last = -1;
+  let via: string[] | null = null;
+  const settle = (): void => {
+    if (via && last >= 0 && via.length > 0 && !via.some(v => v.startsWith('-r'))) {names[last] = '';}
+    via = null;
+  };
+  for (const raw of (readRepoFile(dir, file) ?? '').split('\n')) {
+    const line = raw.trim();
+    const comment = line.match(/^#\s*(.*)$/);
+    if (comment) {
+      const viaHead = comment[1].match(/^via\b\s*(.*)$/);
+      if (viaHead) {via = viaHead[1] ? [viaHead[1].trim()] : [];}
+      else if (via && comment[1]) {via.push(comment[1].trim());}
+      continue;
+    }
+    settle();
+    if (!line || line.startsWith('-') || /^[a-z+]+:\/\//i.test(line)) {continue;}
+    const inline = line.match(/\s#\s*via\s+(.+)$/);
+    names.push(requirementName(line));
+    last = names.length - 1;
+    if (inline) {via = [inline[1].trim()]; settle();}
+  }
+  settle();
+  return names.filter(Boolean);
 }
 
 /* ─── one folder's declarations ───────────────────────────────────────── */
@@ -349,17 +400,26 @@ function buildBackendOf(py: TomlTables | null): string {
   return BUILD_BACKENDS.find(([mod]) => backend === mod || backend.startsWith(`${mod}.`))?.[1] ?? backend.split('.')[0];
 }
 
-/** An app entry point at the root or one folder down (manage.py, wsgi.py,
- *  asgi.py, a Procfile, app.py, main.py…): the repo runs something. Test,
- *  docs and example folders don't count. */
-function appEntry(dir: string): string | null {
+/** An app entry point: the repo runs something. At the root (manage.py,
+ *  wsgi.py, asgi.py, a Procfile, app.py, main.py, server.py, __main__.py);
+ *  in the package's own folder (`pkg/`, `src/pkg/`, `app/`, `src/`); or a
+ *  Dockerfile whose CMD or ENTRYPOINT starts a server (uvicorn, gunicorn…).
+ *  Other folders' files don't count: `tools/main.py` is not the project's. */
+function appEntry(dir: string, name: string): string | null {
   const direct = APP_ENTRIES.find(f => repoExists(dir, f));
   if (direct) {return direct;}
-  for (const e of readRepoDir(dir) ?? []) {
-    if (!e.isDirectory() || e.name.startsWith('.') || /^(tests?|docs?|examples?|samples?)$/i.test(e.name)) {continue;}
-    for (const f of ['wsgi.py', 'asgi.py', 'main.py', 'app.py']) {
-      if (repoExists(dir, `${e.name}/${f}`)) {return `${e.name}/${f}`;}
-    }
+  const pkg = requirementName(name).replace(/-/g, '_');
+  const folders = [pkg && pkg, pkg && `src/${pkg}`, 'app', 'src', 'src/app'].filter(Boolean);
+  for (const sub of readRepoDir(dir, 'src') ?? []) {
+    if (sub.isDirectory() && !sub.name.startsWith('.') && !folders.includes(`src/${sub.name}`)) {folders.push(`src/${sub.name}`);}
+  }
+  for (const folder of folders) {
+    const f = PACKAGE_ENTRIES.find(e => repoExists(dir, `${folder}/${e}`));
+    if (f) {return `${folder}/${f}`;}
+  }
+  const docker = readRepoFile(dir, 'Dockerfile') ?? '';
+  if (/^\s*(CMD|ENTRYPOINT)\b.*$/m.test(docker) && docker.split('\n').some(l => /^\s*(CMD|ENTRYPOINT)\b/.test(l) && SERVER_COMMANDS.test(l))) {
+    return 'Dockerfile CMD';
   }
   return null;
 }
@@ -401,7 +461,7 @@ export function detectPythonProject(dir: string): PythonProject | null {
   const cliFw = CLI_FRAMEWORKS.find(([p]) => deps.has(p));
   const mcp = MCP_PACKAGES.find(p => deps.has(p));
   const ds = DS_PACKAGES.find(p => deps.has(p));
-  const entry = appEntry(dir);
+  const entry = appEntry(dir, d.name);
   const runs = entry !== null || !d.isPackage;
   const manifest = d.manifest
     || ['pyproject.toml', 'setup.cfg', 'setup.py', 'Pipfile'].find(f => repoExists(dir, f))
@@ -414,6 +474,12 @@ export function detectPythonProject(dir: string): PythonProject | null {
   if (own && OWN_FRAMEWORK_NAMES.has(own) && entry === null) {
     appType = 'library';
     found = `${manifest} name ${d.name} (the package itself)`;
+  } else if (ds && entry === null && d.scripts.length === 0) {
+    // A data-science repo lists many packages (a frozen file lists every
+    // one Jupyter pulls in, tornado and click among them): with no app
+    // entry and no scripts, the data-science packages say what it is.
+    appType = 'data-science';
+    found = `${fileOf(ds)} depends on ${ds}`;
   } else if (mcp && (d.scripts.length > 0 || runs)) {
     appType = 'mcp';
     found = `${fileOf(mcp)} depends on ${mcp} (Python MCP server)`;
@@ -457,22 +523,21 @@ export function detectPythonProject(dir: string): PythonProject | null {
     framework,
     classifiers: d.classifiers,
     workspaceMembers: members,
+    declares: root.isPackage || root.dependencies.size > 0 || members.length > 0,
   };
 }
 
-/** A root package.json that is a JS project of any kind: a bin, main,
- *  module or exports entry, any dependencies, or workspaces. A package.json
- *  holding only a name and scripts is tooling. */
-function isJsProject(dir: string): boolean {
+/** A root package.json that is a JS project. It is tooling only when it
+ *  holds nothing beyond a name, version, description, scripts and the
+ *  repo's metadata (python-detection.json toolingPackageJsonKeys); any
+ *  other field (`type`, `files`, `engines`, `main`, dependencies…) makes it
+ *  a JS project. */
+export function isJsProject(dir: string): boolean {
   const raw = readRepoFile(dir, 'package.json');
   if (raw === null) {return false;}
   try {
     const p = JSON.parse(raw) as Record<string, unknown>;
-    const has = (k: string): boolean => {
-      const v = p[k];
-      return v !== undefined && v !== null && v !== '' && !(typeof v === 'object' && Object.keys(v as object).length === 0);
-    };
-    return ['bin', 'main', 'module', 'exports', 'dependencies', 'devDependencies', 'peerDependencies', 'workspaces'].some(has);
+    return Object.keys(p).some(k => !TOOLING_PACKAGE_KEYS.has(k));
   } catch {
     return true;
   }
@@ -492,7 +557,8 @@ export function otherStackAtRoot(dir: string): boolean {
  *  Python-derived slot fill reads this, never detectPythonProject directly. */
 export function primaryPython(dir: string): PythonProject | null {
   if (otherStackAtRoot(dir)) {return null;}
-  return detectPythonProject(dir);
+  const p = detectPythonProject(dir);
+  return p?.declares ? p : null;
 }
 
 /** The runtime as declared: `Python >=3.10`, or `Python` with no range. */
@@ -500,20 +566,48 @@ export function pythonRuntime(p: PythonProject): string {
   return p.requiresPython ? `Python ${p.requiresPython.replace(/\s+/g, '')}` : 'Python';
 }
 
+/** A workflow's jobs, each as its own text (comment lines dropped). A file
+ *  without a `jobs:` map (GitLab CI) is one block. */
+function workflowJobs(text: string): string[] {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n').filter(l => !/^\s*#/.test(l)).map(l => l.replace(/\s#.*$/, ''));
+  const start = lines.findIndex(l => /^jobs:\s*$/.test(l));
+  if (start < 0) {return [lines.join('\n')];}
+  const jobs: string[][] = [];
+  let indent = -1;
+  for (const line of lines.slice(start + 1)) {
+    if (/^\S/.test(line)) {break;}
+    const lead = line.match(/^(\s*)\S/)?.[1].length ?? -1;
+    if (lead < 0) {continue;}
+    if (indent < 0) {indent = lead;}
+    if (lead === indent) {jobs.push([]);}
+    jobs[jobs.length - 1]?.push(line);
+  }
+  return jobs.map(j => j.join('\n'));
+}
+
+/** A job uploads to PyPI itself: a publish step that is not a dry run, and
+ *  no TestPyPI or other index named as the target. */
+function jobPublishesToPypi(job: string): boolean {
+  const steps = job.split('\n').filter(l => PYPI_PUBLISH.some(s => l.includes(s)) && !/--dry-run\b/.test(l));
+  if (steps.length === 0) {return false;}
+  if (/test\.pypi\.org|testpypi/i.test(job)) {return false;}
+  // The index a step names: a URL (`repository-url:`, `--repository-url`,
+  // `--publish-url`) or a configured name (`--repository corp`)
+  const urls = [...job.matchAll(/(?:repository[-_]url|--repository-url|--publish-url)(?:\s*[:=]\s*|\s+)["']?([^\s"']+)/gi)].map(m => m[1]);
+  const named = [...job.matchAll(/--repository(?:\s+|=)["']?([\w.-]+)/gi)].map(m => m[1]);
+  return urls.every(u => /^https?:\/\/upload\.pypi\.org\b/.test(u)) && named.every(n => n.toLowerCase() === 'pypi');
+}
+
 /** A workflow publishes to PyPI (decision 1: a published package's hosting
- *  is its registry). Comments don't count, nor TestPyPI-only uploads. */
+ *  is its registry), judged job by job: TestPyPI jobs, dry runs and private
+ *  indexes don't count. */
 export function publishesToPypi(dir: string): boolean {
   const texts: string[] = [];
   for (const e of readRepoDir(dir, '.github/workflows') ?? []) {
     if (/\.ya?ml$/.test(e.name)) {texts.push(readRepoFile(dir, join('.github/workflows', e.name)) ?? '');}
   }
   texts.push(readRepoFile(dir, '.gitlab-ci.yml') ?? '');
-  return texts.some(text => {
-    const lines = text.split('\n').filter(l => !/^\s*#/.test(l)).map(l => l.replace(/\s#.*$/, ''));
-    const publishes = lines.filter(l => PYPI_PUBLISH.some(s => l.includes(s))).length;
-    const testOnly = lines.filter(l => /test\.pypi\.org|testpypi/i.test(l)).length;
-    return publishes > testOnly;
-  });
+  return texts.some(text => workflowJobs(text).some(jobPublishesToPypi));
 }
 
 /** The values of the classifiers under `prefix`, `Intended Audience` →

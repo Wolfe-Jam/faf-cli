@@ -655,9 +655,11 @@ export function detectProjectTypeWithRationale(dir: string): ProjectTypeDetectio
   //        Only when Python is the repo's own stack (primaryPython): another
   //        stack's manifest or a JS project at the root keeps its ladder. ──
   const python = primaryPython(dir);
-  // A workspace member types the repo only when nothing else sits at the
-  // root: a package.json beside a uv workspace is a polyglot repo (below).
-  if (python?.appType && !(python.fromMember && pkg !== null)) {
+  // A plain library package beside SKILL.md folders stays a skills repo
+  // (step 21), as before; a CLI, backend or MCP server that ships a skill
+  // keeps its own type.
+  const skillsBeside = python?.appType === 'library' && detectSkillsSignal(dir) !== null;
+  if (python?.appType && !skillsBeside) {
     found.push(python.found);
     return { type: python.appType, found };
   }
