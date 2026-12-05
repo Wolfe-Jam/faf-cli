@@ -11,6 +11,8 @@
  */
 
 import { basename } from 'path';
+import { manifestIdentity } from './identity.js';
+import { primaryPython } from './python.js';
 import type { FafData } from '../core/types.js';
 import { assembleFreshFaf } from './assemble.js';
 import { readPackageJson } from './scanner.js';
@@ -40,11 +42,14 @@ export interface AuthorFafFromRepoOptions {
  */
 export function authorFafFromRepo(dir: string, opts: AuthorFafFromRepoOptions = {}): FafData {
   const data = assembleFreshFaf(dir) as FafData;
-  // Name the project after the REPO, not the folder it was fetched into — but
-  // only when the name IS that folder fallback (detectStack's
-  // `pkg.name ?? basename(dir)`); a real package.json name is kept.
-  if (opts.repoUrl && data.project && !readPackageJson(dir)?.name && data.project.name === basename(dir)) {
-    data.project.name = repoNameFromUrl(opts.repoUrl);
+  // Name the project after the REPO, not the folder it was fetched into, when
+  // the name IS that folder fallback. A name package.json or Python declares
+  // is kept. A wrapper root (a Maven parent, a pub workspace) gets its member
+  // named like the repo; with none, the repo's own name.
+  if (opts.repoUrl && data.project && data.project.name === basename(dir)
+    && !readPackageJson(dir)?.name && !primaryPython(dir)?.name) {
+    const repoName = repoNameFromUrl(opts.repoUrl);
+    data.project.name = manifestIdentity(dir, { repoName })?.name ?? repoName;
   }
   return data;
 }

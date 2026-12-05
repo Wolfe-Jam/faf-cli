@@ -1,6 +1,6 @@
 import type { FafData, SlotDef } from '../core/types.js';
 import { basename } from 'path';
-import { mainCrate } from './cargo.js';
+import { manifestIdentity } from './identity.js';
 import { primaryPython } from './python.js';
 import { SLOTS, appTypeUsesSlot } from '../core/slots.js';
 import { FAF_VERSION } from '../core/version.js';
@@ -161,9 +161,10 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
 
   // Build project section
   const project: Record<string, string> = {
-    // The manifest's declared name; the folder name only when none declares one
+    // The manifest's declared name, for every stack (identity.ts); the folder
+    // name only when none declares one
     // (a Python repo's package.json is tooling only: its package names it)
-    name: (python?.name || undefined) ?? pkg?.name ?? mainCrate(dir)?.name ?? (basename(dir) || 'project'),
+    name: (python?.name || undefined) ?? pkg?.name ?? manifestIdentity(dir)?.name ?? (basename(dir) || 'project'),
     // A polyglot repo's root package.json describes the tooling shell, not the
     // product — leave goal for the README interrogator / the human to fill.
     // (a Python repo's package.json is tooling: the package describes it)
