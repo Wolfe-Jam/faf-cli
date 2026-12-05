@@ -77,6 +77,7 @@ const DEV_REQUIREMENT_WORDS = new Set(spec.devRequirementWords as string[]);
 const PACKAGE_ENTRIES = spec.packageEntries as string[];
 const SERVER_COMMANDS = new RegExp(`\\b(${(spec.serverCommands as string[]).join('|')})\\b`);
 const TOOLING_PACKAGE_KEYS = new Set(spec.toolingPackageJsonKeys as string[]);
+const DS_PULLED_FRAMEWORKS = new Set(spec.dataSciencePulledFrameworks as string[]);
 
 /** A requirement's distribution name, PEP 503-normalised
  *  (`FastAPI[standard]>=0.110 ; python_version>"3.9"` → `fastapi`). */
@@ -190,7 +191,7 @@ function setupArgs(text: string): Map<string, string> {
  *  string stays; a triple-quoted string is emptied, so `setup(` written in
  *  a docstring is not the call). */
 function withoutPyComments(text: string): string {
-  return text.replace(/("""|''')[\s\S]*?\1/g, "''").split('\n').map(line => {
+  return text.replace(/^(\s*)("""|''')[\s\S]*?\2/gm, "$1''").split('\n').map(line => {
     let quote: string | null = null;
     for (let i = 0; i < line.length; i++) {
       const c = line[i];
@@ -209,7 +210,10 @@ function withoutPyComments(text: string): string {
 
 /** A literal string value, or ''. */
 function literal(value: string | undefined): string {
-  const m = (value ?? '').match(/^(?:"([^"\n]*)"|'([^'\n]*)')$/);
+  const v = value ?? '';
+  const triple = v.match(/^(?:"""([\s\S]*?)"""|'''([\s\S]*?)''')$/);
+  if (triple) {return (triple[1] ?? triple[2]).trim();}
+  const m = v.match(/^(?:"([^"\n]*)"|'([^'\n]*)')$/);
   return m ? (m[1] ?? m[2]) : '';
 }
 
@@ -477,11 +481,13 @@ export function detectPythonProject(dir: string): PythonProject | null {
   const own = requirementName(d.name);
   const fileOf = (dep: string): string => deps.get(dep) ?? d.manifest;
 
-  const server = SERVER_FRAMEWORKS.find(([p]) => deps.has(p));
+  const ds = DS_PACKAGES.find(p => deps.has(p));
+  // Beside data-science packages, a server that Jupyter itself pulls in
+  // (tornado, in a frozen file) is not the project's framework
+  const server = SERVER_FRAMEWORKS.find(([p]) => deps.has(p) && !(ds && DS_PULLED_FRAMEWORKS.has(p)));
   const classified = CLASSIFIER_FRAMEWORKS.find(([c]) => d.classifiers.some(x => x === c || x.startsWith(`${c} ::`)));
   const cliFw = CLI_FRAMEWORKS.find(([p]) => deps.has(p));
   const mcp = MCP_PACKAGES.find(p => deps.has(p));
-  const ds = DS_PACKAGES.find(p => deps.has(p));
   const entry = appEntry(dir, d.name);
   const runs = entry !== null || !d.isPackage;
   const manifest = d.manifest
@@ -497,10 +503,10 @@ export function detectPythonProject(dir: string): PythonProject | null {
   if (own && OWN_FRAMEWORK_NAMES.has(own) && rootEntry(dir) === null) {
     appType = 'library';
     found = `${manifest} name ${d.name} (the package itself)`;
-  } else if (ds && d.scripts.length === 0 && (entry === null || !d.isPackage)) {
+  } else if (ds && d.scripts.length === 0 && (entry === null || !server)) {
     // A data-science repo lists many packages (a frozen file lists every
-    // one Jupyter pulls in, tornado and click among them): in a
-    // requirements-only repo, or with no app entry, they say what it is.
+    // one Jupyter pulls in, tornado and click among them): with no app
+    // entry, or no web framework of its own, they say what it is.
     appType = 'data-science';
     found = `${fileOf(ds)} depends on ${ds}`;
   } else if (mcp && (d.scripts.length > 0 || runs)) {
@@ -620,7 +626,11 @@ function workflowJobs(text: string): string[] {
 /** A job uploads to PyPI itself: a publish step that is not a dry run, and
  *  no TestPyPI or other index named as the target. */
 function jobPublishesToPypi(job: string): boolean {
-  const steps = job.split('\n').filter(l => PYPI_PUBLISH.some(s => l.includes(s)) && !/--dry-run\b|\becho\b/.test(l));
+  // One shell command per segment: continuation lines joined, then split at
+  // `&&`, `||`, `;` and `|`, so `pip install -r … && twine upload` reads
+  // the upload alone, and an echo only hides what it prints
+  const commands = job.replace(/\\\n\s*/g, ' ').split('\n').flatMap(l => l.split(/&&|\|\||;|\|/));
+  const steps = commands.filter(c => PYPI_PUBLISH.some(s => c.includes(s)) && !/--dry-run\b/.test(c) && !/^\s*(-\s*)?(run:\s*)?["']?\s*(echo|printf)\b/.test(c));
   if (steps.length === 0) {return false;}
   if (/test\.pypi\.org|testpypi/i.test(job)) {return false;}
   // The index a step names: a URL (`repository-url:`, `--repository-url`,

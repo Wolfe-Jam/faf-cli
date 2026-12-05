@@ -376,3 +376,31 @@ describe('BRAKE: round three — JS sites, polyglot roots, private indexes', () 
   });
 });
 
+/** Focused check of 68e07b2e. */
+describe('BRAKE: round three follow-up — web apps with data packages, bad escapes, publish lines', () => {
+  test('a requirements-only Django app that also lists pandas stays a backend', () => {
+    const dir = repo({ 'requirements.txt': 'django\npandas\n', 'manage.py': '' });
+    expect(detectProjectTypeWithRationale(dir).type).toBe('backend');
+  });
+
+  test('an escape outside Unicode is kept as written, never a crash', () => {
+    const dir = repo({ 'pyproject.toml': '[project]\nname = "marsh"\ndescription = "Bad \\U00110000 escape"\n' });
+    expect(() => detectStack(dir)).not.toThrow();
+    expect((detectStack(dir).project as Record<string, string>).goal).toBe('Bad \\U00110000 escape');
+  });
+
+  test('publish commands are read one shell command at a time', () => {
+    const hosting = (run: string): string =>
+      detectStackWithFacts(repo({ ...TIDEWATER, '.github/workflows/release.yml': `jobs:\n  publish:\n    steps:\n      - run: ${run}\n` })).facts.hosting;
+    expect(hosting('pip install -r requirements-release.txt && twine upload dist/*')).toBe('PyPI');
+    expect(hosting('echo "Publishing" && twine upload dist/*')).toBe('PyPI');
+    expect(hosting('twine upload \\\n          --repository corp-internal dist/*')).toBe('');
+    expect(hosting('twine upload -r pypi dist/*')).toBe('PyPI');
+  });
+
+  test('setup(description="""…""") is read as the description', () => {
+    const dir = repo({ 'setup.py': 'from setuptools import setup\nsetup(name="marsh", description="""Marsh maps""")\n' });
+    expect((detectStack(dir).project as Record<string, string>).goal).toBe('Marsh maps');
+  });
+});
+

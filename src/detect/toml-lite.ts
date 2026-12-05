@@ -56,7 +56,11 @@ function keyParts(raw: string): string[] {
 /** A basic string's escapes as characters: `\\n`, `\\t`, `\\"`, `\\\\`, `\\uXXXX`, `\\UXXXXXXXX`. */
 function unescapeBasic(s: string): string {
   return s.replace(/\\(u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|["\\nt])/g, (_, c: string) => {
-    if (c[0] === 'u' || c[0] === 'U') {return String.fromCodePoint(parseInt(c.slice(1), 16));}
+    if (c[0] === 'u' || c[0] === 'U') {
+      // An escape outside Unicode (invalid TOML) is kept as written, never a crash
+      const code = parseInt(c.slice(1), 16);
+      return code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) ? String.fromCodePoint(code) : `\\${c}`;
+    }
     return c === 'n' ? '\n' : c === 't' ? '\t' : c;
   });
 }

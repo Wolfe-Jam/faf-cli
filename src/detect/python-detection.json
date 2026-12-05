@@ -262,5 +262,8 @@
     "keywords",
     "$schema",
     "funding"
+  ],
+  "dataSciencePulledFrameworks": [
+    "tornado"
   ]
 }
