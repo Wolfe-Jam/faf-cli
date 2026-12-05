@@ -478,11 +478,7 @@
         "settings.gradle.kts": "rootProject.name = \"kmp-nativecoroutines\"\ninclude(\":kmp-nativecoroutines-core\")\ninclude(\":kmp-nativecoroutines-compiler\")\n",
         "Package.swift": "let package = Package(name: \"KMPNativeCoroutines\")\n"
       },
-      "expected": {
-        "name": "kmp-nativecoroutines",
-        "description": null,
-        "source": "settings.gradle.kts"
-      }
+      "expected": null
     },
     {
       "name": "gradle-generic-modules",
@@ -490,12 +486,7 @@
         "settings.gradle": "rootProject.name = 'driftwood'\ninclude ':lib', ':lib-ktx'\n",
         "build.gradle": "description = 'Driftwood parses shipping manifests'\n"
       },
-      "expected": {
-        "name": "driftwood",
-        "description": "Driftwood parses shipping manifests",
-        "source": "settings.gradle",
-        "descriptionSource": "build.gradle"
-      }
+      "expected": null
     },
     {
       "name": "maven-parent-no-member-stops",
@@ -589,6 +580,125 @@
         "description": null,
         "source": "leakwatch/build.gradle (workspace member leakwatch)",
         "descriptionSource": "leakwatch/build.gradle"
+      }
+    },
+    {
+      "name": "maven-bare-parent-member-like-stem",
+      "files": {
+        "pom.xml": "<project><artifactId>openapi-generator-project</artifactId><packaging>pom</packaging><description>openapi-generator-project</description><modules><module>modules/openapi-generator</module><module>modules/openapi-generator-cli</module></modules></project>\n",
+        "modules/openapi-generator/pom.xml": "<project><artifactId>openapi-generator</artifactId><description>Generates clients</description></project>\n",
+        "modules/openapi-generator-cli/pom.xml": "<project><artifactId>openapi-generator-cli</artifactId></project>\n"
+      },
+      "expected": {
+        "name": "openapi-generator",
+        "description": "Generates clients",
+        "source": "modules/openapi-generator/pom.xml (workspace member openapi-generator)",
+        "descriptionSource": "modules/openapi-generator/pom.xml"
+      }
+    },
+    {
+      "name": "maven-wrapper-unmarked-name-never-names",
+      "files": {
+        "pom.xml": "<project><artifactId>apm</artifactId><packaging>pom</packaging><description>APM main</description><modules><module>oap-server</module></modules></project>\n",
+        "oap-server/pom.xml": "<project><artifactId>oap-server</artifactId></project>\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "maven-main-suffix-no-member",
+      "files": {
+        "pom.xml": "<project><artifactId>hadoop-main</artifactId><packaging>pom</packaging><description>Apache Hadoop Main</description><modules><module>hadoop-common</module></modules></project>\n",
+        "hadoop-common/pom.xml": "<project><artifactId>hadoop-common</artifactId></project>\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "dart-underscore-with-bin",
+      "files": {
+        "pubspec.yaml": "name: _\nworkspace:\n  - packages/skiff\n",
+        "bin/release.dart": "",
+        "packages/skiff/pubspec.yaml": "name: skiff\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "dart-marked-workspace-with-bin",
+      "files": {
+        "pubspec.yaml": "name: skiff_workspace\nworkspace:\n  - packages/skiff\n  - packages/skiff_cli\n",
+        "bin/tool.dart": "",
+        "packages/skiff/pubspec.yaml": "name: skiff\ndescription: Small boats.\n",
+        "packages/skiff_cli/pubspec.yaml": "name: skiff_cli\n"
+      },
+      "expected": {
+        "name": "skiff",
+        "description": "Small boats.",
+        "source": "packages/skiff/pubspec.yaml (workspace member skiff)",
+        "descriptionSource": "packages/skiff/pubspec.yaml"
+      }
+    },
+    {
+      "name": "dart-marked-root-no-members",
+      "files": {
+        "pubspec.yaml": "name: amplify_harbour_repo\nenvironment:\n  sdk: ^3.0.0\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "dart-melos-deep-glob",
+      "files": {
+        "pubspec.yaml": "name: skiff_workspace\n",
+        "melos.yaml": "packages:\n  - packages/*/*\n",
+        "packages/core/skiff/pubspec.yaml": "name: skiff\ndescription: Small boats.\n",
+        "packages/ui/skiff_ui/pubspec.yaml": "name: skiff_ui\n"
+      },
+      "expected": {
+        "name": "skiff",
+        "description": "Small boats.",
+        "source": "packages/core/skiff/pubspec.yaml (workspace member skiff)",
+        "descriptionSource": "packages/core/skiff/pubspec.yaml"
+      }
+    },
+    {
+      "name": "cargo-app-name-kept",
+      "files": {
+        "Cargo.toml": "[package]\nname = \"app\"\nversion = \"0.1.0\"\n"
+      },
+      "expected": {
+        "name": "app",
+        "description": null,
+        "source": "Cargo.toml",
+        "descriptionSource": "Cargo.toml"
+      }
+    },
+    {
+      "name": "gradle-kmp-wizard-default",
+      "files": {
+        "settings.gradle.kts": "rootProject.name = \"KotlinProject\"\n",
+        "build.gradle.kts": ""
+      },
+      "expected": null
+    },
+    {
+      "name": "csharp-selfclosing-conditional-group",
+      "files": {
+        "Gull.csproj": "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup Condition=\"'$(Configuration)' == 'Release'\" />\n  <PropertyGroup>\n    <TargetFramework>net8.0</TargetFramework>\n    <PackageId>Gullwing</PackageId>\n    <Description>Wing loads for gliders</Description>\n  </PropertyGroup>\n</Project>\n"
+      },
+      "expected": {
+        "name": "Gullwing",
+        "description": "Wing loads for gliders",
+        "source": "Gull.csproj"
+      }
+    },
+    {
+      "name": "dart-flutter-old-default",
+      "files": {
+        "pubspec.yaml": "name: harbour_app\ndescription: A new Flutter application.\n",
+        "lib/main.dart": ""
+      },
+      "expected": {
+        "name": "harbour_app",
+        "description": null,
+        "source": "pubspec.yaml"
       }
     }
   ]

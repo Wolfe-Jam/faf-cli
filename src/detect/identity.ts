@@ -1,7 +1,7 @@
 import { basename, join } from 'path';
 import { parse as parseYaml } from 'yaml';
 import { readRepoDir, readRepoFile, repoExists } from '../core/safe-write.js';
-import { crateSource, expandMember, mainCrate } from './cargo.js';
+import { crateSource, mainCrate } from './cargo.js';
 import { detectCsharpProject, listRootCsprojs, parseCsproj } from './csharp.js';
 import { stripSwiftComments } from './swift.js';
 import { readToml, tomlHas, tomlString } from './toml-lite.js';
@@ -52,14 +52,15 @@ function oneLine(text: string | null | undefined): string | null {
 }
 
 /** A declared name: one line, not built from a variable. */
-function declaredName(text: string | null | undefined): string | null {
+function declaredName(text: string | null | undefined, stack?: keyof typeof spec.generatorDefaults.names): string | null {
   const t = oneLine(text);
-  return t && !/\$\{|\$\(|#\{/.test(t) && !DEFAULT_NAMES.has(t.toLowerCase()) ? t : null;
+  if (!t || /\$\{|\$\(|#\{/.test(t)) {return null;}
+  return stack && spec.generatorDefaults.names[stack].some(n => n.toLowerCase() === t.toLowerCase()) ? null : t;
 }
 
-/** Names and descriptions a project generator writes (`demo`, "A new
- *  Flutter project."): not the project's own words. */
-const DEFAULT_NAMES = new Set(spec.generatorDefaults.names.map(n => n.toLowerCase()));
+/** Descriptions a project generator writes ("A new Flutter project."): not
+ *  the project's own words. Names are per stack (declaredName's `stack`):
+ *  a pom's `demo` is Spring Initializr's, a crate named `app` is not a default. */
 const DEFAULT_TEXTS = new Set(spec.generatorDefaults.descriptions.map(n => n.toLowerCase()));
 
 /** A declared description: one line; `variable` is the format's own
@@ -89,13 +90,13 @@ export function wrapperStem(name: string | null): string | null {
  *  (no other stack's manifest speaks for it) and the folder names it. */
 const STOP: ManifestIdentity = { name: null, description: null, source: '', stop: true };
 
-/** A wrapper root's identity (decision 3, his rule of 2026-12-05):
+/** A wrapper root's identity (decision 3; his rule, 2026-12-05). A wrapper
+ *  root never names the project itself: its own name is often only the
+ *  wrapper's (`hadoop-main`, `apm`, `parent`). In order:
  *  1. the member named like the folder or the repo;
- *  2. else the root's own name and description, when its name is the
- *     project's (Exposed, kotlinx.coroutines, netty-parent's is not);
- *  3. else the member the root's name names without its wrapper ending
- *     (`guava-parent` → guava);
- *  4. else nothing: the folder (or `faf git`'s repo URL) names it. */
+ *  2. the member the root's name names without its wrapper ending
+ *     (`guava-parent` → guava, `openapi-generator-project` → openapi-generator);
+ *  3. nothing: the folder (or `faf git`'s repo URL) names it, as before. */
 function wrapperIdentity(dir: string, root: ManifestIdentity, members: ManifestIdentity[], opts: IdentityOptions): ManifestIdentity {
   const asMember = (m: ManifestIdentity): ManifestIdentity => ({
     name: m.name,
@@ -107,7 +108,6 @@ function wrapperIdentity(dir: string, root: ManifestIdentity, members: ManifestI
   const like = members.find(m => m.name && wanted.includes(norm(m.name)));
   if (like) {return asMember(like);}
   const stem = wrapperStem(root.name);
-  if (stem === null) {return root;}
   const named = stem ? members.find(m => m.name && norm(m.name) === norm(stem)) : undefined;
   return named ? asMember(named) : STOP;
 }
@@ -154,18 +154,45 @@ function dartIdentity(dir: string, opts: IdentityOptions): ManifestIdentity | nu
     source,
   });
   const root = read(doc, 'pubspec.yaml');
-  if (repoExists(dir, 'lib') || repoExists(dir, 'bin')) {return root;}
+  // A name that only marks a wrapper (`_`, `dio_workspace`) is one even with
+  // code of its own; otherwise a root with `lib/` or `bin/` is a package
+  const marked = root.name !== null && wrapperStem(root.name) !== null;
+  if (!marked && (repoExists(dir, 'lib') || repoExists(dir, 'bin'))) {return root;}
   const melos = yamlMapping(readRepoFile(dir, 'melos.yaml'));
   const patterns = [doc.workspace, melos?.packages].flatMap(v => (Array.isArray(v) ? v : []))
     .filter((p): p is string => typeof p === 'string');
   const members: ManifestIdentity[] = [];
   for (const pattern of patterns) {
-    for (const rel of expandMember(dir, pattern)) {
+    for (const rel of expandGlob(dir, pattern)) {
       const member = yamlMapping(readRepoFile(dir, join(rel, 'pubspec.yaml')));
       if (member !== null && !members.some(m => m.source === `${rel}/pubspec.yaml`)) {members.push(read(member, `${rel}/pubspec.yaml`));}
     }
   }
-  return members.length > 0 ? wrapperIdentity(dir, root, members, opts) : root;
+  return members.length > 0 || marked ? wrapperIdentity(dir, root, members, opts) : root;
+}
+
+/** A member pattern → the folders it names, a `*` in any segment
+ *  (`packages/*\/*`); `**` reads as one level. `..` and absolute paths are
+ *  not followed. */
+function expandGlob(dir: string, pattern: string): string[] {
+  const parts = pattern.replace(/\\/g, '/').split('/').filter(p => p && p !== '.');
+  if (pattern.startsWith('/') || parts.includes('..')) {return [];}
+  let paths = [''];
+  for (const part of parts) {
+    const next: string[] = [];
+    for (const base of paths) {
+      if (!part.includes('*')) {
+        next.push(base ? `${base}/${part}` : part);
+        continue;
+      }
+      const re = new RegExp(`^${part.replace(/\*+/g, '*').split('*').map(x => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
+      for (const e of readRepoDir(dir, base || '.') ?? []) {
+        if (e.isDirectory() && !e.name.startsWith('.') && re.test(e.name)) {next.push(base ? `${base}/${e.name}` : e.name);}
+      }
+    }
+    paths = next.sort();
+  }
+  return paths;
 }
 
 /** go.mod: the module path's last element (`github.com/spf13/cobra` →
@@ -175,7 +202,7 @@ export function goModuleName(modulePath: string): string | null {
   const parts = modulePath.replace(/^"|"$/g, '').split('/').filter(Boolean);
   let last = parts.pop();
   if (last && /^v\d+$/.test(last) && parts.length > 0) {last = parts.pop();}
-  return declaredName(last?.replace(/\.v\d+$/, ''));
+  return declaredName(last?.replace(/\.v\d+$/, ''), 'go');
 }
 
 function goIdentity(dir: string): ManifestIdentity | null {
@@ -224,7 +251,7 @@ function csharpIdentity(dir: string): ManifestIdentity | null {
   // A conditional PropertyGroup holds for some builds only
   const files = listRootCsprojs(dir).map(f => ({
     f,
-    c: xmlClean(readRepoFile(dir, f) ?? '').replace(/<PropertyGroup\b[^>]*\bCondition\s*=[^>]*>[\s\S]*?<\/PropertyGroup>/g, ''),
+    c: xmlClean(readRepoFile(dir, f) ?? '').replace(/<PropertyGroup\b(?=[^>]*\bCondition\s*=)[^>]*[^/]>[\s\S]*?<\/PropertyGroup>/g, ''),
   }));
   const nonTest = files.filter(x => !isTestCsproj(x.f, x.c));
   const pick = nonTest.find(x => basename(x.f, '.csproj') === project.projectName) ?? nonTest[0]
@@ -267,7 +294,7 @@ export function xmlRootChildren(content: string): Map<string, string> {
 function pomIdentity(content: string, source: string): ManifestIdentity {
   const children = xmlRootChildren(content);
   return {
-    name: declaredName(xmlText(children.get('artifactId'))),
+    name: declaredName(xmlText(children.get('artifactId')), 'maven'),
     description: declaredText(xmlText(children.get('description')), /\$\{/),
     source,
   };
@@ -329,7 +356,7 @@ function gradleIdentity(dir: string, opts: IdentityOptions): ManifestIdentity | 
   const buildFile = buildOf('');
   if (!settingsFile && !buildFile) {return null;}
   const settings = settingsFile ? readRepoFile(dir, settingsFile) ?? '' : '';
-  const name = declaredName(settings.match(/^\s*rootProject\.name\s*=\s*(["'])([^"'\n]+)\1/m)?.[2]);
+  const name = declaredName(settings.match(/^\s*rootProject\.name\s*=\s*(["'])([^"'\n]+)\1/m)?.[2], 'gradle');
   const description = declaredText(buildFile ? gradleDescription(readRepoFile(dir, buildFile) ?? '') : null);
   const root: ManifestIdentity = {
     name,

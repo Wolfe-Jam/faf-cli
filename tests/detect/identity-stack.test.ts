@@ -144,3 +144,26 @@ describe('BRAKE: a wrapper that names nothing stops the search (focused check of
     expect(suggestIntent(dir)['project.goal']).toBeUndefined();
   });
 });
+
+describe('BRAKE: a wrapper root never names the project itself (second focused check of #314)', () => {
+  const ZK = {
+    'pom.xml': '<project><artifactId>parent</artifactId><packaging>pom</packaging><modules><module>zookeeper-server</module><module>zookeeper-jute</module></modules></project>\n',
+    'zookeeper-server/pom.xml': '<project><artifactId>zookeeper</artifactId><description>ZooKeeper server</description></project>\n',
+    'zookeeper-jute/pom.xml': '<project><artifactId>zookeeper-jute</artifactId></project>\n',
+  };
+
+  test('faf git: the member named like the repo URL, never `parent`', async () => {
+    const { authorFafFromRepo } = await import('../../src/detect/git-repo.js');
+    expect(authorFafFromRepo(repo(ZK, 'clone9'), { repoUrl: 'https://github.com/apache/zookeeper' }).project?.name).toBe('zookeeper');
+  });
+
+  test('in a folder named like the repo, and in any other folder', () => {
+    expect(nameOf(repo(ZK, 'zookeeper'))).toBe('zookeeper');
+    expect(nameOf(repo(ZK, 'checkout'))).toBe('checkout');
+  });
+
+  test('a Gradle root named for the project, in an unrelated folder: the folder, as on main', () => {
+    const dir = repo({ 'settings.gradle.kts': 'rootProject.name = "exposed"\ninclude(":exposed-core")\ninclude(":exposed-dao")\n' }, 'checkout');
+    expect(nameOf(dir)).toBe('checkout');
+  });
+});
