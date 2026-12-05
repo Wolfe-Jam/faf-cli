@@ -25,7 +25,7 @@
 import { readRepoFile, repoExists } from './safe-write.js';
 import { interrogateReadmeSourced } from '../interrogate/readme.js';
 import { interrogateCargo } from '../interrogate/cargo.js';
-import { classifierValues, detectPythonProject } from '../detect/python.js';
+import { classifierValues, primaryPython } from '../detect/python.js';
 import { relentlessContextDetailed } from '../detect/relentless.js';
 import { detectStack } from '../detect/stack.js';
 import { isPlaceholder, isTypedWords } from './slots.js';
@@ -125,7 +125,7 @@ export function suggestIntent(
 
   // Python: the declared description, as package.json's (decision 4), and the
   // trove classifiers a maintainer wrote (decision 8: suggestions only).
-  const python = detectPythonProject(dir);
+  const python = primaryPython(dir);
   if (python) {
     const src = `${python.manifest} description`;
     offer('project.goal', python.description, src);

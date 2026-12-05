@@ -191,9 +191,10 @@ describe.skipIf(windowsPr)('TYRE: faf e2e — full lifecycle', () => {
 
   // --- Phase 10: Pro & Clear ---
 
-  test('pro shows free status', () => {
+  test('pro shows the tri-sync status, never a paid tier', () => {
     const out = run('pro');
-    expect(out).toContain('Free');
+    expect(out).toContain('tri-sync: off');
+    expect(out).not.toMatch(/\bPro\b|Upgrade/);
   });
 
   test('clear runs without error', () => {

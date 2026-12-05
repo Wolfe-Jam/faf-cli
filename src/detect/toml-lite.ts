@@ -1,11 +1,13 @@
 /**
- * A small TOML reader for manifests (pyproject.toml, Pipfile, setup.cfg's
- * cousin formats): tables, string values, arrays of strings and the keys of
- * a table. Enough to read declared facts; not a full TOML parser.
+ * A small TOML reader for manifests (pyproject.toml, Pipfile): tables, string
+ * values, arrays of strings and the keys of a table. Enough to read declared
+ * facts; not a full TOML parser.
  *
- * Read, never judged: a value that is not a plain string (a number, an inline
- * table, `{ workspace = true }`) is kept as its raw text, and readers that want
- * a string get null for it.
+ * Read, never judged: a value that is not a plain string (a number, a boolean,
+ * `{ workspace = true }`) is kept as its raw text, and readers that want a
+ * string get null for it. As in TOML, a dotted key (`scripts.gull = "…"`) and
+ * an inline table (`scripts = { gull = "…" }`) also define the sub-table
+ * (`project.scripts`), so every spelling of one fact reads the same.
  */
 
 export type TomlValue = string | string[] | { raw: string };
@@ -19,78 +21,73 @@ function stripComment(line: string): string {
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
     if (quote) {
-      if (c === "\\" && quote === '"') {
-        i++;
-        continue;
-      }
-      if (c === quote) {
-        quote = null;
-      }
+      if (c === '\\' && quote === '"') {i++; continue;}
+      if (c === quote) {quote = null;}
     } else if (c === '"' || c === "'") {
       quote = c;
-    } else if (c === "#") {
+    } else if (c === '#') {
       return line.slice(0, i);
     }
   }
   return line;
 }
 
-/** A key as written: bare, or quoted (`"my-key"`). Dotted keys stay dotted. */
-function keyName(raw: string): string {
-  return raw
-    .trim()
-    .split(".")
-    .map((p) => p.trim().replace(/^"(.*)"$|^'(.*)'$/, "$1$2"))
-    .join(".");
+/** The parts of a key as written: bare or quoted, split on dots outside quotes. */
+function keyParts(raw: string): string[] {
+  const parts: string[] = [];
+  let cur = '';
+  let quote: string | null = null;
+  for (const c of raw.trim()) {
+    if (quote) {
+      if (c === quote) {quote = null;} else {cur += c;}
+    } else if (c === '"' || c === "'") {
+      quote = c;
+    } else if (c === '.') {
+      parts.push(cur.trim());
+      cur = '';
+    } else {
+      cur += c;
+    }
+  }
+  parts.push(cur.trim());
+  return parts;
 }
 
 /** A basic or literal string's text, or null when `v` is not one string. */
 function stringValue(v: string): string | null {
   const t = v.trim();
   const basic = t.match(/^"((?:[^"\\]|\\.)*)"$/);
-  if (basic) {
-    return basic[1].replace(/\\(["\\nt])/g, (_, c: string) =>
-      c === "n" ? "\n" : c === "t" ? "\t" : c,
-    );
-  }
+  if (basic) {return basic[1].replace(/\\(["\\nt])/g, (_, c: string) => (c === 'n' ? '\n' : c === 't' ? '\t' : c));}
   const literal = t.match(/^'([^']*)'$/);
   return literal ? literal[1] : null;
 }
 
-/** The strings at the top level of an array's text (`["a", 'b', { x = 1 }]`);
- *  inline tables and nested arrays are skipped. */
-function arrayStrings(body: string): string[] {
-  const out: string[] = [];
+/** `body` split at its top-level commas (strings and brackets skipped). */
+function topLevelItems(body: string): string[] {
+  const items: string[] = [];
   let depth = 0;
+  let quote: string | null = null;
+  let cur = '';
   for (let i = 0; i < body.length; i++) {
     const c = body[i];
-    if (c === "{" || c === "[") {
+    if (quote) {
+      if (c === '\\' && quote === '"') {cur += c + (body[i + 1] ?? ''); i++; continue;}
+      if (c === quote) {quote = null;}
+    } else if (c === '"' || c === "'") {
+      quote = c;
+    } else if (c === '[' || c === '{') {
       depth++;
-      continue;
-    }
-    if (c === "}" || c === "]") {
+    } else if (c === ']' || c === '}') {
       depth--;
+    } else if (c === ',' && depth === 0) {
+      items.push(cur.trim());
+      cur = '';
       continue;
     }
-    if (c !== '"' && c !== "'") {
-      continue;
-    }
-    let j = i + 1;
-    let s = "";
-    while (j < body.length && body[j] !== c) {
-      if (c === '"' && body[j] === "\\") {
-        s += body[j + 1] ?? "";
-        j += 2;
-        continue;
-      }
-      s += body[j++];
-    }
-    if (depth === 0) {
-      out.push(s);
-    }
-    i = j;
+    cur += c;
   }
-  return out;
+  if (cur.trim()) {items.push(cur.trim());}
+  return items;
 }
 
 /** Brackets still open in `text` (strings skipped). */
@@ -100,113 +97,108 @@ function openBrackets(text: string): number {
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (quote) {
-      if (c === "\\" && quote === '"') {
-        i++;
-        continue;
-      }
-      if (c === quote) {
-        quote = null;
-      }
+      if (c === '\\' && quote === '"') {i++; continue;}
+      if (c === quote) {quote = null;}
       continue;
     }
-    if (c === '"' || c === "'") {
-      quote = c;
-    } else if (c === "[" || c === "{") {
-      depth++;
-    } else if (c === "]" || c === "}") {
-      depth--;
-    }
+    if (c === '"' || c === "'") {quote = c;}
+    else if (c === '[' || c === '{') {depth++;}
+    else if (c === ']' || c === '}') {depth--;}
   }
   return depth;
+}
+
+/** The table `name`, created when absent. */
+function table(tables: TomlTables, name: string): Map<string, TomlValue> {
+  let t = tables.get(name);
+  if (!t) {
+    t = new Map();
+    tables.set(name, t);
+  }
+  return t;
+}
+
+/** Set `key` (possibly dotted) to the raw value text `value` in table `base`. */
+function setValue(tables: TomlTables, base: string, rawKey: string, value: string): void {
+  const parts = keyParts(rawKey);
+  const key = parts.pop() ?? '';
+  const name = [base, ...parts].filter(Boolean).join('.');
+  const t = table(tables, name);
+  const v = value.trim();
+  if (v.startsWith('[')) {
+    t.set(key, topLevelItems(v.slice(1, v.lastIndexOf(']'))).map(stringValue).filter((s): s is string => s !== null));
+  } else if (v.startsWith('{')) {
+    t.set(key, { raw: v });
+    // An inline table is also the sub-table it spells
+    const sub = [name, key].filter(Boolean).join('.');
+    table(tables, sub);
+    for (const item of topLevelItems(v.slice(1, v.lastIndexOf('}')))) {
+      const eq = item.indexOf('=');
+      if (eq > 0) {setValue(tables, sub, item.slice(0, eq), item.slice(eq + 1));}
+    }
+  } else {
+    t.set(key, stringValue(v) ?? { raw: v });
+  }
 }
 
 /** Read a TOML document into its tables. Array-of-tables (`[[bin]]`) entries
  *  are not merged into one table: their keys are left out. */
 export function readToml(content: string): TomlTables {
-  const tables: TomlTables = new Map([["", new Map()]]);
-  let current: Map<string, TomlValue> | null = tables.get("") ?? null;
-  const lines = content.replace(/\r\n?/g, "\n").split("\n");
+  const tables: TomlTables = new Map([['', new Map()]]);
+  let current: string | null = '';
+  const lines = content.replace(/\r\n?/g, '\n').split('\n');
   for (let i = 0; i < lines.length; i++) {
     const line = stripComment(lines[i]).trim();
-    if (!line) {
-      continue;
-    }
-    if (line.startsWith("[[")) {
-      current = null;
-      continue;
-    }
+    if (!line) {continue;}
+    if (line.startsWith('[[')) {current = null; continue;}
     const header = line.match(/^\[([^\]]+)\]$/);
     if (header) {
-      const name = keyName(header[1]);
-      if (!tables.has(name)) {
-        tables.set(name, new Map());
-      }
-      current = tables.get(name) ?? null;
+      current = keyParts(header[1]).join('.');
+      table(tables, current);
       continue;
     }
-    const eq = line.indexOf("=");
-    if (eq <= 0) {
-      continue;
-    }
-    const key = keyName(line.slice(0, eq));
+    const eq = line.indexOf('=');
+    if (eq <= 0) {continue;}
+    const rawKey = line.slice(0, eq);
     let value = line.slice(eq + 1).trim();
     // Multi-line basic or literal string
-    const triple = value.startsWith('"""')
-      ? '"""'
-      : value.startsWith("'''")
-        ? "'''"
-        : null;
+    const triple = value.startsWith('"""') ? '"""' : value.startsWith("'''") ? "'''" : null;
     if (triple) {
       let text = value.slice(3);
-      while (!text.includes(triple) && i + 1 < lines.length) {
-        text += `\n${lines[++i]}`;
-      }
-      if (current) {
-        current.set(
-          key,
-          text.slice(0, text.indexOf(triple)).replace(/^\n/, ""),
-        );
+      while (!text.includes(triple) && i + 1 < lines.length) {text += `\n${lines[++i]}`;}
+      if (current !== null) {
+        const parts = keyParts(rawKey);
+        const key = parts.pop() ?? '';
+        table(tables, [current, ...parts].filter(Boolean).join('.')).set(key, text.slice(0, text.indexOf(triple)).replace(/^\n/, ''));
       }
       continue;
     }
     // Arrays and inline tables can run over several lines
-    while (openBrackets(value) > 0 && i + 1 < lines.length) {
-      value += `\n${stripComment(lines[++i])}`;
-    }
-    if (!current) {
-      continue;
-    }
-    if (value.startsWith("[")) {
-      current.set(key, arrayStrings(value.slice(1, value.lastIndexOf("]"))));
-    } else {
-      const s = stringValue(value);
-      current.set(key, s ?? { raw: value });
-    }
+    while (openBrackets(value) > 0 && i + 1 < lines.length) {value += `\n${stripComment(lines[++i])}`;}
+    if (current !== null) {setValue(tables, current, rawKey, value);}
   }
   return tables;
 }
 
 /** One string field, or null. */
-export function tomlString(
-  tables: TomlTables,
-  table: string,
-  key: string,
-): string | null {
-  const v = tables.get(table)?.get(key);
-  return typeof v === "string" ? v : null;
+export function tomlString(tables: TomlTables, name: string, key: string): string | null {
+  const v = tables.get(name)?.get(key);
+  return typeof v === 'string' ? v : null;
 }
 
 /** One array-of-strings field, or []. */
-export function tomlStrings(
-  tables: TomlTables,
-  table: string,
-  key: string,
-): string[] {
-  const v = tables.get(table)?.get(key);
+export function tomlStrings(tables: TomlTables, name: string, key: string): string[] {
+  const v = tables.get(name)?.get(key);
   return Array.isArray(v) ? v : [];
 }
 
 /** The keys of a table, or [] when the table is absent. */
-export function tomlKeys(tables: TomlTables, table: string): string[] {
-  return [...(tables.get(table)?.keys() ?? [])];
+export function tomlKeys(tables: TomlTables, name: string): string[] {
+  return [...(tables.get(name)?.keys() ?? [])];
+}
+
+/** The table exists, or a table under it does (`tool.poetry.dependencies`
+ *  without a `[tool.poetry]` header still declares Poetry). */
+export function tomlHas(tables: TomlTables, name: string): boolean {
+  return tables.has(name) || [...tables.keys()].some(t => t.startsWith(`${name}.`));
 }

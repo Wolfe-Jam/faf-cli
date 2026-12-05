@@ -19,7 +19,7 @@ import type { Dirent } from 'fs';
 import { join, extname, resolve } from 'path';
 import { readRepoDir, readRepoFile, statRepoFile, withRepoRoot } from '../core/safe-write.js';
 import { KNOWLEDGE_BASE } from './turbo-cat-knowledge.js';
-import { detectPythonProject, pythonRuntime } from './python.js';
+import { primaryPython, pythonRuntime, type PythonProject } from './python.js';
 
 /** The Python manifests python.ts reads. */
 const PYTHON_MANIFESTS = new Set(['pyproject.toml', 'setup.py', 'setup.cfg', 'requirements.txt', 'Pipfile']);
@@ -168,7 +168,7 @@ function scanConfigFiles(projectDir: string): FoundFormat[] {
   /** One JVM classification per directory (pom + gradle + settings would triple-fire). */
   const jvmDirsDone = new Set<string>();
   /** One Python classification per directory (pyproject + requirements would double-fire). */
-  let pythonDone = false;
+  let python: PythonProject | null | undefined;
   const entries = readRepoDir(cur);
   if (!entries) {return found;}
   for (const e of entries) {
@@ -230,11 +230,12 @@ function scanConfigFiles(projectDir: string): FoundFormat[] {
     }
 
     // Content-aware: a Python manifest backs libraries, backends, CLIs, MCP
-    // and data science — read what it declares (python.ts), once per directory.
+    // and data science — read what it declares (python.ts), once per
+    // directory, when Python is the repo's own stack. Otherwise the
+    // filename knowledge below applies, as before.
     if (PYTHON_MANIFESTS.has(f)) {
-      if (pythonDone) {continue;}
-      pythonDone = true;
-      const pp = detectPythonProject(cur);
+      if (python === undefined) {python = primaryPython(cur);} else if (python) {continue;}
+      const pp = python;
       if (pp) {
         const slots: Record<string, string> = { mainLanguage: 'Python', runtime: pythonRuntime(pp) };
         if (pp.packageManager) {slots.packageManager = pp.packageManager;}

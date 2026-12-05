@@ -10,7 +10,7 @@ import { detectCsharpProject, listRootCsprojs } from './csharp.js';
 import { detectJvmProject, isJvmRoot } from './jvm.js';
 import { detectRubyProject } from './ruby.js';
 import { detectSwiftProject } from './swift.js';
-import { detectPythonProject, publishesToPypi, pythonRuntime } from './python.js';
+import { primaryPython, publishesToPypi, pythonRuntime } from './python.js';
 
 interface PackageJson {
   name?: string;
@@ -430,12 +430,6 @@ export function detectFrameworks(dir: string): DetectedFramework[] {
     .sort((a, b) => b.confidence - a.confidence);
 }
 
-/** A root package.json that is a JS package of its own: a bin, a main or
- *  runtime dependencies. A tooling-only package.json (scripts, dev tools) is not. */
-function isJsPackage(pkg: PackageJson | null): boolean {
-  return !!pkg && (!!pkg.bin || !!pkg.main || Object.keys(pkg.dependencies ?? {}).length > 0);
-}
-
 /** Detect the primary language of a project from its manifests — `''` when
  *  there is no evidence. */
 export function detectLanguage(dir: string): string {
@@ -449,9 +443,7 @@ export function detectLanguage(dir: string): string {
   if (repoExists(dir, 'Cargo.toml')) {return 'Rust';}
   if (repoExists(dir, 'go.mod')) {return 'Go';}
   if (listRootCsprojs(dir).length > 0) {return 'C#';}
-  if (['pyproject.toml', 'setup.py', 'setup.cfg', 'Pipfile'].some(f => repoExists(dir, f))) {return 'Python';}
-  // requirements.txt alone: Python only when no package.json says otherwise
-  if (!pkg && detectPythonProject(dir)) {return 'Python';}
+  if (repoExists(dir, 'pyproject.toml') || repoExists(dir, 'setup.py')) {return 'Python';}
   if (repoExists(dir, 'Gemfile')) {return 'Ruby';}
   if (isJvmRoot(dir)) {
     const jvm = detectJvmProject(dir);
@@ -461,6 +453,8 @@ export function detectLanguage(dir: string): string {
   if (repoExists(dir, 'Package.swift')) {return 'Swift';}
   if (repoExists(dir, 'build.zig')) {return 'Zig';}
   if (repoExists(dir, 'pubspec.yaml')) {return 'Dart';}
+  // setup.cfg, Pipfile or requirements.txt: Python when it is the repo's own stack
+  if (primaryPython(dir)) {return 'Python';}
 
   // A package.json with none of the manifests above: JavaScript
   if (pkg) {return 'JavaScript';}
@@ -658,17 +652,14 @@ export function detectProjectTypeWithRationale(dir: string): ProjectTypeDetectio
 
   // ─── 7a6. python — content-aware pyproject / setup / requirements.
   //        A manifest alone ≠ type: MCP · framework · scripts · DS · package.
-  //        A root package.json that is a JS package (bin, main or
-  //        dependencies) keeps the JS ladder below. ─────────────────────────
-  if (!isJsPackage(pkg)) {
-    const python = detectPythonProject(dir);
-    // A workspace member types the repo only when nothing else sits at the
-    // root: a package.json beside a uv workspace is a polyglot repo (below).
-    const memberOnly = python?.manifest.includes('/') && pkg !== null;
-    if (python?.appType && !memberOnly) {
-      found.push(python.found);
-      return { type: python.appType, found };
-    }
+  //        Only when Python is the repo's own stack (primaryPython): another
+  //        stack's manifest or a JS project at the root keeps its ladder. ──
+  const python = primaryPython(dir);
+  // A workspace member types the repo only when nothing else sits at the
+  // root: a package.json beside a uv workspace is a polyglot repo (below).
+  if (python?.appType && !(python.fromMember && pkg !== null)) {
+    found.push(python.found);
+    return { type: python.appType, found };
   }
 
   // ─── 7b. mobile — JS mobile platform deps / native dirs ─────────────────
@@ -859,13 +850,14 @@ export function detectProjectType(dir: string): string {
 export function detectRuntime(dir: string): string {
   if (repoExists(dir, 'bunfig.toml')) {return 'Bun';}
   if (repoExists(dir, 'deno.json') || repoExists(dir, 'deno.jsonc')) {return 'Deno';}
+  // A Python repo whose package.json is tooling only runs on Python
+  const python = primaryPython(dir);
+  if (python) {return pythonRuntime(python);}
   if (readPackageJson(dir)) {return 'Node.js';}
   if (repoExists(dir, 'Cargo.toml')) {return 'Rust';}
   if (repoExists(dir, 'go.mod')) {return 'Go';}
   if (listRootCsprojs(dir).length > 0) {return '.NET';}
   if (repoExists(dir, 'pubspec.yaml')) {return 'Dart';}
-  const python = detectPythonProject(dir);
-  if (python) {return pythonRuntime(python);}
   return '';
 }
 
@@ -889,7 +881,7 @@ function manifestPackageManager(dir: string): string {
   if (repoExists(dir, 'pom.xml')) {return 'maven';}
   const gradle = ['build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts'];
   if (gradle.some(f => repoExists(dir, f))) {return 'gradle';}
-  return detectPythonProject(dir)?.packageManager ?? '';
+  return primaryPython(dir)?.packageManager ?? '';
 }
 
 /** The JS package manager a committed lockfile names, or `''`. */
@@ -922,7 +914,7 @@ export function detectHosting(dir: string): string | null {
   if (repoExists(dir, 'fly.toml')) {return 'Fly.io';}
   if (repoExists(dir, 'render.yaml')) {return 'Render';}
   // A published package's hosting is its registry (decision 1, 2026-12-04)
-  if (detectPythonProject(dir) && publishesToPypi(dir)) {return 'PyPI';}
+  if (primaryPython(dir) && publishesToPypi(dir)) {return 'PyPI';}
   return null;
 }
 
@@ -978,7 +970,7 @@ export function detectBuildTool(dir: string): string | null {
   if (pkg?.devDependencies?.esbuild || pkg?.dependencies?.esbuild) {return 'esbuild';}
   if (repoExists(dir, 'tsconfig.json') && pkg?.devDependencies?.typescript) {return 'TypeScript (tsc)';}
   // The build tool makes the artefact (decision 2): the PEP 517 backend
-  return detectPythonProject(dir)?.buildBackend || null;
+  return primaryPython(dir)?.buildBackend || null;
 }
 
 /* ─── FAFb v2 chunk helpers (canonical YAML keys read by compile_fafb) ──────

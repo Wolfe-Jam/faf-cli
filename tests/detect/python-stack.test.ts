@@ -176,9 +176,19 @@ describe('BRAKE: other stacks keep their ground', () => {
     expect(project.name).toBe('shoal');
   });
 
-  test('requirements.txt beside a package.json does not make the repo Python', () => {
-    const dir = repo({ 'package.json': JSON.stringify({ name: 'docs-site' }), 'requirements.txt': 'mkdocs\n' });
+  test('requirements.txt beside a JS project does not make the repo Python', () => {
+    const dir = repo({ 'package.json': JSON.stringify({ name: 'docs-site', devDependencies: { vite: '^7' } }), 'requirements.txt': 'mkdocs\n' });
     expect(detectLanguage(dir)).toBe('JavaScript');
+  });
+
+  test('a scripts-only package.json is tooling: the Python package names the repo and runs it (B8)', () => {
+    const dir = repo({
+      'package.json': JSON.stringify({ name: 'docs-tooling', scripts: { docs: 'mkdocs serve' } }),
+      'pyproject.toml': '[project]\nname = "tidepool"\nrequires-python = ">=3.11"\n',
+    });
+    const { data, facts } = detectStackWithFacts(dir);
+    expect((data.project as Record<string, string>).name).toBe('tidepool');
+    expect(facts.runtime).toBe('Python >=3.11');
   });
 
   test('a polyglot root (package.json + uv workspace) is not typed by a member', () => {
@@ -189,5 +199,73 @@ describe('BRAKE: other stacks keep their ground', () => {
       'backend/pyproject.toml': '[project]\nname = "backend"\ndependencies = ["fastapi"]\n',
     });
     expect(detectProjectTypeWithRationale(dir).found.some(f => f.includes('backend/pyproject.toml'))).toBe(false);
+  });
+});
+
+/** Review of #313: each case keeps the result main gives. */
+describe('BRAKE: a helper Python file never retypes, renames or re-describes another stack', () => {
+  test('A1: a Rust CLI built with maturin stays a Rust CLI', () => {
+    const dir = repo({
+      'Cargo.toml': '[package]\nname = "brine"\n\n[[bin]]\nname = "brine"\npath = "src/main.rs"\n',
+      'src/main.rs': 'fn main() {}\n',
+      'pyproject.toml': '[build-system]\nbuild-backend = "maturin"\n\n[project]\nname = "brine"\n',
+    });
+    const { data, facts } = detectStackWithFacts(dir);
+    expect((data._meta as { found: string[] }).found).toEqual(['Cargo.toml [[bin]]']);
+    expect(facts.build).not.toBe('maturin');
+  });
+
+  test('A2: a SvelteKit app with a requirements.txt stays SvelteKit', () => {
+    const dir = repo({
+      'package.json': JSON.stringify({ name: 'kit-app', devDependencies: { '@sveltejs/kit': '^2', svelte: '^5' } }),
+      'requirements.txt': 'pandas\n',
+    });
+    expect(detectProjectTypeWithRationale(dir).type).toBe('svelte');
+  });
+
+  test('A2: an exports-only TS library with a requirements.txt is not a Flask backend', () => {
+    const dir = repo({
+      'package.json': JSON.stringify({ name: 'buoy-lib', exports: { '.': './dist/index.js' } }),
+      'requirements.txt': 'flask\n',
+    });
+    const { data, facts } = detectStackWithFacts(dir);
+    expect((data.project as Record<string, string>).type).not.toBe('backend');
+    expect(facts.backend).toBe('');
+  });
+
+  test('A3: a JS repo keeps its own package manager', () => {
+    const dir = repo({
+      'package.json': JSON.stringify({ name: 'pier', dependencies: { express: '^5' } }),
+      'pnpm-lock.yaml': 'lockfileVersion: 9\n',
+      'requirements.txt': 'mkdocs\n',
+    });
+    expect(detectStackWithFacts(dir).facts.package_manager).toBe('pnpm');
+  });
+
+  test('A4: Ruby and Swift repos keep their language; a tool-only setup.cfg is not Python', () => {
+    expect(detectLanguage(repo({ Gemfile: "gem 'rails'\n", 'requirements.txt': 'mkdocs\n' }))).toBe('Ruby');
+    const swift = repo({ 'Package.swift': '// swift-tools-version:5.9\n', 'setup.cfg': '[flake8]\nmax-line-length = 100\n' });
+    expect(detectLanguage(swift)).toBe('Swift');
+    expect(detectStackWithFacts(swift).facts.runtime).not.toContain('Python');
+  });
+
+  test('A5 + A6: a Go CLI with a helper pyproject.toml keeps its name, backend and goal', () => {
+    const dir = repo({
+      'go.mod': 'module example.com/skiff\n\ngo 1.22\n',
+      'main.go': 'package main\n\nfunc main() {}\n',
+      'pyproject.toml': '[project]\nname = "skiff-docs"\ndescription = "Helper scripts for data import"\ndependencies = ["flask"]\n',
+    }, 'skiff');
+    const { data, facts } = detectStackWithFacts(dir);
+    expect((data.project as Record<string, string>).name).toBe('skiff');
+    expect(facts.backend).toBe('');
+    expect(suggestIntent(dir)['project.goal']?.source).not.toBe('pyproject.toml description');
+    expect(turboCatScan(dir).slotFills.backend).toBeUndefined();
+  });
+
+  test('A7: hosting is PyPI only from a real publish step', () => {
+    const comment = { ...TIDEWATER, '.github/workflows/release.yml': 'on: push\njobs:\n  x:\n    steps:\n      # we do not twine upload from CI\n      - run: echo hi\n' };
+    expect(detectStackWithFacts(repo(comment)).facts.hosting).toBe('');
+    const testPypi = { ...TIDEWATER, '.github/workflows/release.yml': PUBLISH + '        with:\n          repository-url: https://test.pypi.org/legacy/\n' };
+    expect(detectStackWithFacts(repo(testPypi)).facts.hosting).toBe('');
   });
 });
