@@ -1,0 +1,247 @@
+{
+  "version": 1,
+  "_doc": "SHARED fixtures for manifestIdentity (stack parity, step 2): each stack's declared name and description. Made-up names. faf-cli is the Truth.",
+  "fixtures": [
+    {
+      "name": "cargo-root",
+      "files": {
+        "Cargo.toml": "[package]\nname = \"quillpost\"\nversion = \"0.1.0\"\ndescription = \"Post notes to a quill board\"\n"
+      },
+      "expected": {
+        "name": "quillpost",
+        "description": "Post notes to a quill board",
+        "source": "Cargo.toml",
+        "descriptionSource": "Cargo.toml"
+      }
+    },
+    {
+      "name": "cargo-member-inherits",
+      "files": {
+        "Cargo.toml": "[workspace]\nmembers = [\"inkwell\"]\n\n[workspace.package]\ndescription = \"Shared ink for every crate\"\n",
+        "inkwell/Cargo.toml": "[package]\nname = \"inkwell\"\nversion = \"0.1.0\"\ndescription = { workspace = true }\n"
+      },
+      "expected": {
+        "name": "inkwell",
+        "description": "Shared ink for every crate",
+        "source": "inkwell/Cargo.toml (workspace member inkwell)",
+        "descriptionSource": "Cargo.toml"
+      }
+    },
+    {
+      "name": "dart-folded",
+      "files": {
+        "pubspec.yaml": "name: tidy_tide\ndescription: >-\n  Tide tables for\n  small harbours.\nversion: 1.0.0\n"
+      },
+      "expected": {
+        "name": "tidy_tide",
+        "description": "Tide tables for small harbours.",
+        "source": "pubspec.yaml"
+      }
+    },
+    {
+      "name": "dart-bad-yaml",
+      "files": {
+        "pubspec.yaml": "name: [oops\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "dart-workspace-shell",
+      "files": {
+        "pubspec.yaml": "name: workspace\npublish_to: none\nworkspace:\n  - packages/tidy_tide\n  - packages/tidy_tide_flutter\n",
+        "packages/tidy_tide/pubspec.yaml": "name: tidy_tide\ndescription: Tide tables for small harbours.\n",
+        "packages/tidy_tide_flutter/pubspec.yaml": "name: tidy_tide_flutter\n"
+      },
+      "expected": {
+        "name": "tidy_tide",
+        "description": "Tide tables for small harbours.",
+        "source": "packages/tidy_tide/pubspec.yaml (workspace member tidy_tide)",
+        "descriptionSource": "packages/tidy_tide/pubspec.yaml"
+      }
+    },
+    {
+      "name": "dart-workspace-published-root",
+      "files": {
+        "pubspec.yaml": "name: tidy\ndescription: The tidy family.\nworkspace:\n  - packages/tidy_core\n",
+        "packages/tidy_core/pubspec.yaml": "name: tidy_core\n"
+      },
+      "expected": {
+        "name": "tidy",
+        "description": "The tidy family.",
+        "source": "pubspec.yaml"
+      }
+    },
+    {
+      "name": "go-module",
+      "files": {
+        "go.mod": "module github.com/acme/quillpost\n\ngo 1.22\n"
+      },
+      "expected": {
+        "name": "quillpost",
+        "description": null,
+        "source": "go.mod"
+      }
+    },
+    {
+      "name": "go-major-version",
+      "files": {
+        "go.mod": "module github.com/acme/ledger/v3\n\ngo 1.22\n"
+      },
+      "expected": {
+        "name": "ledger",
+        "description": null,
+        "source": "go.mod"
+      }
+    },
+    {
+      "name": "go-single-element",
+      "files": {
+        "go.mod": "module quillpost\n"
+      },
+      "expected": {
+        "name": "quillpost",
+        "description": null,
+        "source": "go.mod"
+      }
+    },
+    {
+      "name": "csharp-packageid",
+      "files": {
+        "Quill.Core.csproj": "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net8.0</TargetFramework>\n    <PackageId>Acme.Quill</PackageId>\n    <Description>Quill notes for .NET</Description>\n  </PropertyGroup>\n</Project>\n"
+      },
+      "expected": {
+        "name": "Acme.Quill",
+        "description": "Quill notes for .NET",
+        "source": "Quill.Core.csproj"
+      }
+    },
+    {
+      "name": "csharp-filename",
+      "files": {
+        "Inkwell.csproj": "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net8.0</TargetFramework>\n    <AssemblyName>$(MSBuildProjectName)</AssemblyName>\n  </PropertyGroup>\n</Project>\n"
+      },
+      "expected": {
+        "name": "Inkwell",
+        "description": null,
+        "source": "Inkwell.csproj"
+      }
+    },
+    {
+      "name": "maven-own-artifact",
+      "files": {
+        "pom.xml": "<?xml version=\"1.0\"?>\n<project>\n  <!-- <artifactId>commented</artifactId> -->\n  <parent>\n    <groupId>org.acme</groupId>\n    <artifactId>acme-parent</artifactId>\n  </parent>\n  <artifactId>ledger-service</artifactId>\n  <description>\n    Ledgers &amp; balances\n    for small shops\n  </description>\n  <dependencies>\n    <dependency><artifactId>other</artifactId></dependency>\n  </dependencies>\n</project>\n"
+      },
+      "expected": {
+        "name": "ledger-service",
+        "description": "Ledgers & balances for small shops",
+        "source": "pom.xml"
+      }
+    },
+    {
+      "name": "maven-variable-description",
+      "files": {
+        "pom.xml": "<project>\n  <artifactId>ledger</artifactId>\n  <description>${project.name} service</description>\n</project>\n"
+      },
+      "expected": {
+        "name": "ledger",
+        "description": null,
+        "source": "pom.xml"
+      }
+    },
+    {
+      "name": "gradle-kts",
+      "files": {
+        "settings.gradle.kts": "rootProject.name = \"harbour-tides\"\ninclude(\"app\")\n",
+        "build.gradle.kts": "plugins { java }\ndescription = \"Tide tables as a service\"\n"
+      },
+      "expected": {
+        "name": "harbour-tides",
+        "description": "Tide tables as a service",
+        "source": "settings.gradle.kts",
+        "descriptionSource": "build.gradle.kts"
+      }
+    },
+    {
+      "name": "gradle-member-description",
+      "files": {
+        "settings.gradle": "rootProject.name = 'harbour'\n",
+        "build.gradle": "subprojects {\n    description = 'a member'\n}\n"
+      },
+      "expected": {
+        "name": "harbour",
+        "description": null,
+        "source": "settings.gradle"
+      }
+    },
+    {
+      "name": "gemspec-summary",
+      "files": {
+        "quillpost.gemspec": "Gem::Specification.new do |spec|\n  # spec.name = \"commented\"\n  spec.name = \"quillpost\"\n  spec.summary = \"Post notes to a quill board\".freeze\n  spec.description = \"A longer story\"\nend\n"
+      },
+      "expected": {
+        "name": "quillpost",
+        "description": "Post notes to a quill board",
+        "source": "quillpost.gemspec"
+      }
+    },
+    {
+      "name": "gemspec-percent-q",
+      "files": {
+        "inkwell.gemspec": "Gem::Specification.new do |s|\n  s.name = 'inkwell'\n  s.description = %q{Ink for every page}\nend\n"
+      },
+      "expected": {
+        "name": "inkwell",
+        "description": "Ink for every page",
+        "source": "inkwell.gemspec"
+      }
+    },
+    {
+      "name": "gemspec-constant-name",
+      "files": {
+        "tide.gemspec": "Gem::Specification.new do |s|\n  s.name = Tide::NAME\n  s.summary = \"Tides in #{Time.now.year}\"\nend\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "swift-package",
+      "files": {
+        "Package.swift": "// swift-tools-version:5.9\n// let package = Package(name: \"Commented\")\nimport PackageDescription\n\nlet package = Package(\n    name: \"QuillKit\",\n    targets: [.target(name: \"QuillKit\")]\n)\n"
+      },
+      "expected": {
+        "name": "QuillKit",
+        "description": null,
+        "source": "Package.swift"
+      }
+    },
+    {
+      "name": "zig-enum-literal",
+      "files": {
+        "build.zig": "",
+        "build.zig.zon": ".{\n    // .name = .commented,\n    .name = .quill,\n    .version = \"0.1.0\",\n}\n"
+      },
+      "expected": {
+        "name": "quill",
+        "description": null,
+        "source": "build.zig.zon"
+      }
+    },
+    {
+      "name": "zig-string",
+      "files": {
+        "build.zig.zon": ".{ .name = \"inkwell\", .version = \"0.0.1\" }\n"
+      },
+      "expected": {
+        "name": "inkwell",
+        "description": null,
+        "source": "build.zig.zon"
+      }
+    },
+    {
+      "name": "no-manifest",
+      "files": {
+        "README.md": "# Hello\n"
+      },
+      "expected": null
+    }
+  ]
+}
