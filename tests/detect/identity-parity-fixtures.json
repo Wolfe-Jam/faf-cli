@@ -1,0 +1,900 @@
+{
+  "version": 1,
+  "_doc": "SHARED fixtures for manifestIdentity (stack parity, step 2): each stack's declared name and description. Made-up names. faf-cli is the Truth.",
+  "fixtures": [
+    {
+      "name": "cargo-root",
+      "files": {
+        "Cargo.toml": "[package]\nname = \"quillpost\"\nversion = \"0.1.0\"\ndescription = \"Post notes to a quill board\"\n"
+      },
+      "expected": {
+        "name": "quillpost",
+        "description": "Post notes to a quill board",
+        "source": "Cargo.toml",
+        "descriptionSource": "Cargo.toml"
+      }
+    },
+    {
+      "name": "cargo-member-inherits",
+      "files": {
+        "Cargo.toml": "[workspace]\nmembers = [\"inkwell\"]\n\n[workspace.package]\ndescription = \"Shared ink for every crate\"\n",
+        "inkwell/Cargo.toml": "[package]\nname = \"inkwell\"\nversion = \"0.1.0\"\ndescription = { workspace = true }\n"
+      },
+      "expected": {
+        "name": "inkwell",
+        "description": "Shared ink for every crate",
+        "source": "inkwell/Cargo.toml (workspace member inkwell)",
+        "descriptionSource": "Cargo.toml"
+      }
+    },
+    {
+      "name": "dart-folded",
+      "files": {
+        "pubspec.yaml": "name: tidy_tide\ndescription: >-\n  Tide tables for\n  small harbours.\nversion: 1.0.0\n"
+      },
+      "expected": {
+        "name": "tidy_tide",
+        "description": "Tide tables for small harbours.",
+        "source": "pubspec.yaml"
+      }
+    },
+    {
+      "name": "dart-bad-yaml",
+      "files": {
+        "pubspec.yaml": "name: [oops\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "dart-workspace-shell",
+      "files": {
+        "pubspec.yaml": "name: workspace\npublish_to: none\nworkspace:\n  - packages/tidy_tide\n  - packages/tidy_tide_flutter\n",
+        "packages/tidy_tide/pubspec.yaml": "name: tidy_tide\ndescription: Tide tables for small harbours.\n",
+        "packages/tidy_tide_flutter/pubspec.yaml": "name: tidy_tide_flutter\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "dart-workspace-published-root",
+      "files": {
+        "pubspec.yaml": "name: tidy\ndescription: The tidy family.\nworkspace:\n  - packages/tidy_core\n",
+        "packages/tidy_core/pubspec.yaml": "name: tidy_core\n",
+        "lib/tidy.dart": ""
+      },
+      "expected": {
+        "name": "tidy",
+        "description": "The tidy family.",
+        "source": "pubspec.yaml"
+      }
+    },
+    {
+      "name": "go-module",
+      "files": {
+        "go.mod": "module github.com/acme/quillpost\n\ngo 1.22\n"
+      },
+      "expected": {
+        "name": "quillpost",
+        "description": null,
+        "source": "go.mod"
+      }
+    },
+    {
+      "name": "go-major-version",
+      "files": {
+        "go.mod": "module github.com/acme/ledger/v3\n\ngo 1.22\n"
+      },
+      "expected": {
+        "name": "ledger",
+        "description": null,
+        "source": "go.mod"
+      }
+    },
+    {
+      "name": "go-single-element",
+      "files": {
+        "go.mod": "module quillpost\n"
+      },
+      "expected": {
+        "name": "quillpost",
+        "description": null,
+        "source": "go.mod"
+      }
+    },
+    {
+      "name": "csharp-packageid",
+      "files": {
+        "Quill.Core.csproj": "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net8.0</TargetFramework>\n    <PackageId>Acme.Quill</PackageId>\n    <Description>Quill notes for .NET</Description>\n  </PropertyGroup>\n</Project>\n"
+      },
+      "expected": {
+        "name": "Acme.Quill",
+        "description": "Quill notes for .NET",
+        "source": "Quill.Core.csproj"
+      }
+    },
+    {
+      "name": "csharp-filename",
+      "files": {
+        "Inkwell.csproj": "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net8.0</TargetFramework>\n    <AssemblyName>$(MSBuildProjectName)</AssemblyName>\n  </PropertyGroup>\n</Project>\n"
+      },
+      "expected": {
+        "name": "Inkwell",
+        "description": null,
+        "source": "Inkwell.csproj"
+      }
+    },
+    {
+      "name": "maven-own-artifact",
+      "files": {
+        "pom.xml": "<?xml version=\"1.0\"?>\n<project>\n  <!-- <artifactId>commented</artifactId> -->\n  <parent>\n    <groupId>org.acme</groupId>\n    <artifactId>acme-parent</artifactId>\n  </parent>\n  <artifactId>ledger-service</artifactId>\n  <description>\n    Ledgers &amp; balances\n    for small shops\n  </description>\n  <dependencies>\n    <dependency><artifactId>other</artifactId></dependency>\n  </dependencies>\n</project>\n"
+      },
+      "expected": {
+        "name": "ledger-service",
+        "description": "Ledgers & balances for small shops",
+        "source": "pom.xml"
+      }
+    },
+    {
+      "name": "maven-variable-description",
+      "files": {
+        "pom.xml": "<project>\n  <artifactId>ledger</artifactId>\n  <description>${project.name} service</description>\n</project>\n"
+      },
+      "expected": {
+        "name": "ledger",
+        "description": null,
+        "source": "pom.xml"
+      }
+    },
+    {
+      "name": "gradle-kts",
+      "files": {
+        "settings.gradle.kts": "rootProject.name = \"harbour-tides\"\n",
+        "build.gradle.kts": "plugins { java }\ndescription = \"Tide tables as a service\"\n"
+      },
+      "expected": {
+        "name": "harbour-tides",
+        "description": "Tide tables as a service",
+        "source": "settings.gradle.kts",
+        "descriptionSource": "build.gradle.kts"
+      }
+    },
+    {
+      "name": "gradle-member-description",
+      "files": {
+        "settings.gradle": "rootProject.name = 'harbour'\n",
+        "build.gradle": "subprojects {\n    description = 'a member'\n}\n"
+      },
+      "expected": {
+        "name": "harbour",
+        "description": null,
+        "source": "settings.gradle"
+      }
+    },
+    {
+      "name": "gemspec-summary",
+      "files": {
+        "quillpost.gemspec": "Gem::Specification.new do |spec|\n  # spec.name = \"commented\"\n  spec.name = \"quillpost\"\n  spec.summary = \"Post notes to a quill board\".freeze\n  spec.description = \"A longer story\"\nend\n"
+      },
+      "expected": {
+        "name": "quillpost",
+        "description": "Post notes to a quill board",
+        "source": "quillpost.gemspec"
+      }
+    },
+    {
+      "name": "gemspec-percent-q",
+      "files": {
+        "inkwell.gemspec": "Gem::Specification.new do |s|\n  s.name = 'inkwell'\n  s.description = %q{Ink for every page}\nend\n"
+      },
+      "expected": {
+        "name": "inkwell",
+        "description": "Ink for every page",
+        "source": "inkwell.gemspec"
+      }
+    },
+    {
+      "name": "gemspec-constant-name",
+      "files": {
+        "tide.gemspec": "Gem::Specification.new do |s|\n  s.name = Tide::NAME\n  s.summary = \"Tides in #{Time.now.year}\"\nend\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "swift-package",
+      "files": {
+        "Package.swift": "// swift-tools-version:5.9\n// let package = Package(name: \"Commented\")\nimport PackageDescription\n\nlet package = Package(\n    name: \"QuillKit\",\n    targets: [.target(name: \"QuillKit\")]\n)\n"
+      },
+      "expected": {
+        "name": "QuillKit",
+        "description": null,
+        "source": "Package.swift"
+      }
+    },
+    {
+      "name": "zig-enum-literal",
+      "files": {
+        "build.zig": "",
+        "build.zig.zon": ".{\n    // .name = .commented,\n    .name = .quill,\n    .version = \"0.1.0\",\n}\n"
+      },
+      "expected": {
+        "name": "quill",
+        "description": null,
+        "source": "build.zig.zon"
+      }
+    },
+    {
+      "name": "zig-string",
+      "files": {
+        "build.zig.zon": ".{ .name = \"inkwell\", .version = \"0.0.1\" }\n"
+      },
+      "expected": {
+        "name": "inkwell",
+        "description": null,
+        "source": "build.zig.zon"
+      }
+    },
+    {
+      "name": "no-manifest",
+      "files": {
+        "README.md": "# Hello\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "dart-workspace-no-lib",
+      "files": {
+        "pubspec.yaml": "name: _\nworkspace:\n  - packages/flame\n  - packages/flame_audio\n",
+        "packages/flame/pubspec.yaml": "name: flame\ndescription: A 2D game engine.\n",
+        "packages/flame_audio/pubspec.yaml": "name: flame_audio\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "dart-app-workspace-root",
+      "files": {
+        "pubspec.yaml": "name: harbour_app\ndescription: The harbour master app.\npublish_to: none\nworkspace:\n  - packages/harbour_ui\n",
+        "lib/main.dart": "",
+        "packages/harbour_ui/pubspec.yaml": "name: harbour_ui\ndescription: Shared widgets.\n"
+      },
+      "expected": {
+        "name": "harbour_app",
+        "description": "The harbour master app.",
+        "source": "pubspec.yaml"
+      }
+    },
+    {
+      "name": "dart-wrapper-no-match",
+      "files": {
+        "pubspec.yaml": "name: dio_workspace\npublish_to: none\nworkspace:\n  - plugins/cookie\n  - plugins/http2\n",
+        "plugins/cookie/pubspec.yaml": "name: cookie_jar_adapter\n",
+        "plugins/http2/pubspec.yaml": "name: http2_adapter\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "go-gopkg-in",
+      "files": {
+        "go.mod": "module gopkg.in/natefinch/lumberjack.v2\n"
+      },
+      "expected": {
+        "name": "lumberjack",
+        "description": null,
+        "source": "go.mod"
+      }
+    },
+    {
+      "name": "go-block-module",
+      "files": {
+        "go.mod": "// the module\nmodule (\n\tgithub.com/acme/kelpbed\n)\n\ngo 1.22\n"
+      },
+      "expected": {
+        "name": "kelpbed",
+        "description": null,
+        "source": "go.mod"
+      }
+    },
+    {
+      "name": "csharp-comments-conditions-entities",
+      "files": {
+        "Gullwing.csproj": "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net8.0</TargetFramework>\n    <!-- <PackageId>Old.Gullwing</PackageId> -->\n    <AssemblyName>Gull&amp;Wing</AssemblyName>\n    <!-- <Description>Old words</Description> -->\n    <Description Condition=\"'$(TargetFramework)' == 'net48'\">Legacy wings</Description>\n    <Description>Wings for gulls</Description>\n  </PropertyGroup>\n</Project>\n"
+      },
+      "expected": {
+        "name": "Gull&Wing",
+        "description": "Wings for gulls",
+        "source": "Gullwing.csproj"
+      }
+    },
+    {
+      "name": "csharp-library-beside-tests",
+      "files": {
+        "Gullwing.csproj": "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>\n",
+        "Gullwing.Tests.csproj": "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net8.0</TargetFramework><IsTestProject>true</IsTestProject></PropertyGroup><ItemGroup><PackageReference Include=\"xunit\" Version=\"2.9.0\" /></ItemGroup></Project>\n"
+      },
+      "expected": {
+        "name": "Gullwing",
+        "description": null,
+        "source": "Gullwing.csproj"
+      }
+    },
+    {
+      "name": "csharp-description-mentions-dollar",
+      "files": {
+        "Tide.csproj": "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net8.0</TargetFramework><Description>Tides for $(Harbour)</Description></PropertyGroup></Project>\n"
+      },
+      "expected": {
+        "name": "Tide",
+        "description": null,
+        "source": "Tide.csproj"
+      }
+    },
+    {
+      "name": "maven-parent-wrapper",
+      "files": {
+        "pom.xml": "<project>\n  <artifactId>ledger-parent</artifactId>\n  <packaging>pom</packaging>\n  <description>Parent for ledger artifacts</description>\n  <modules>\n    <module>ledger</module>\n    <module>ledger-testlib</module>\n  </modules>\n</project>\n",
+        "ledger/pom.xml": "<project><artifactId>ledger</artifactId><description>Ledgers for small shops</description></project>\n",
+        "ledger-testlib/pom.xml": "<project><artifactId>ledger-testlib</artifactId></project>\n"
+      },
+      "expected": {
+        "name": "ledger",
+        "description": "Ledgers for small shops",
+        "source": "ledger/pom.xml (workspace member ledger)",
+        "descriptionSource": "ledger/pom.xml"
+      }
+    },
+    {
+      "name": "maven-cdata",
+      "files": {
+        "pom.xml": "<project>\n  <artifactId>ferry</artifactId>\n  <description><![CDATA[Ferries <fast> & on time]]></description>\n</project>\n"
+      },
+      "expected": {
+        "name": "ferry",
+        "description": "Ferries <fast> & on time",
+        "source": "pom.xml"
+      }
+    },
+    {
+      "name": "gradle-build-root-wrapper",
+      "files": {
+        "settings.gradle": "rootProject.name = 'harbour-root'\ninclude ':harbour', ':harbour-cli'\n",
+        "harbour/build.gradle": "description = \"Harbour's tide tables\"\n",
+        "harbour-cli/build.gradle": ""
+      },
+      "expected": null
+    },
+    {
+      "name": "gradle-android-app-member",
+      "files": {
+        "settings.gradle.kts": "rootProject.name = \"My Application\"\ninclude(\":app\")\n",
+        "app/build.gradle.kts": ""
+      },
+      "expected": null
+    },
+    {
+      "name": "gradle-groovy-description-no-equals",
+      "files": {
+        "settings.gradle": "rootProject.name = 'harbour'\n",
+        "build.gradle": "description 'Tides, as a library'\n"
+      },
+      "expected": {
+        "name": "harbour",
+        "description": "Tides, as a library",
+        "source": "settings.gradle",
+        "descriptionSource": "build.gradle"
+      }
+    },
+    {
+      "name": "gemspec-constructor-name-continuation",
+      "files": {
+        "sandbar.gemspec": "author = Struct.new(:name).new\nauthor.name = \"Mara Finch\"\nGem::Specification.new 'sandbar', \"1.0\" do |s|\n  s.description = \"Sandbar maps the shifting sand \" \\\n                  \"bars of the estuary\"\nend\n"
+      },
+      "expected": {
+        "name": "sandbar",
+        "description": "Sandbar maps the shifting sand bars of the estuary",
+        "source": "sandbar.gemspec"
+      }
+    },
+    {
+      "name": "gemspec-nested-percent",
+      "files": {
+        "tide.gemspec": "Gem::Specification.new do |s|\n  s.name = 'tide'\n  s.summary = %q{Maps the {shifting} sand bars}\nend\n"
+      },
+      "expected": {
+        "name": "tide",
+        "description": "Maps the {shifting} sand bars",
+        "source": "tide.gemspec"
+      }
+    },
+    {
+      "name": "cargo-toml-strings",
+      "files": {
+        "Cargo.toml": "[package]\nname = \"quill\"\nversion = \"0.1.0\"\ndescription = \"\"\"\nThe #1 way to post \"quick\" notes\"\"\"\n"
+      },
+      "expected": {
+        "name": "quill",
+        "description": "The #1 way to post \"quick\" notes",
+        "source": "Cargo.toml",
+        "descriptionSource": "Cargo.toml"
+      }
+    },
+    {
+      "name": "cargo-dotted-inherit",
+      "files": {
+        "Cargo.toml": "[workspace]\nmembers = [\"inkwell\"]\n\n[workspace.package]\ndescription = \"Shared ink\"\n",
+        "inkwell/Cargo.toml": "[package]\nname = \"inkwell\"\ndescription.workspace = true\n"
+      },
+      "expected": {
+        "name": "inkwell",
+        "description": "Shared ink",
+        "source": "inkwell/Cargo.toml (workspace member inkwell)",
+        "descriptionSource": "Cargo.toml"
+      }
+    },
+    {
+      "name": "cargo-root-inherits-own-workspace",
+      "files": {
+        "Cargo.toml": "[package]\nname = \"anchor\"\ndescription = { workspace = true }\n\n[workspace]\nmembers = [\"anchor-core\"]\n\n[workspace.package]\ndescription = \"Anchors for boats\"\n"
+      },
+      "expected": {
+        "name": "anchor",
+        "description": "Anchors for boats",
+        "source": "Cargo.toml",
+        "descriptionSource": "Cargo.toml"
+      }
+    },
+    {
+      "name": "dart-description-mentions-dollar",
+      "files": {
+        "pubspec.yaml": "name: tide_config\ndescription: Expands $(HOME) and ${VAR} in tide config files.\nlib: x\n",
+        "lib/a.dart": ""
+      },
+      "expected": {
+        "name": "tide_config",
+        "description": "Expands $(HOME) and ${VAR} in tide config files.",
+        "source": "pubspec.yaml"
+      }
+    },
+    {
+      "name": "dart-melos-root",
+      "files": {
+        "pubspec.yaml": "name: dio_workspace\nenvironment:\n  sdk: ^3.0.0\n",
+        "melos.yaml": "name: dio\npackages:\n  - dio\n  - plugins/*\n",
+        "dio/pubspec.yaml": "name: dio\ndescription: A powerful HTTP client.\n",
+        "plugins/cookie_manager/pubspec.yaml": "name: dio_cookie_manager\n"
+      },
+      "expected": {
+        "name": "dio",
+        "description": "A powerful HTTP client.",
+        "source": "dio/pubspec.yaml (workspace member dio)",
+        "descriptionSource": "dio/pubspec.yaml"
+      }
+    },
+    {
+      "name": "gradle-root-name-is-the-project",
+      "files": {
+        "settings.gradle.kts": "rootProject.name = \"kmp-nativecoroutines\"\ninclude(\":kmp-nativecoroutines-core\")\ninclude(\":kmp-nativecoroutines-compiler\")\n",
+        "Package.swift": "let package = Package(name: \"KMPNativeCoroutines\")\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "gradle-generic-modules",
+      "files": {
+        "settings.gradle": "rootProject.name = 'driftwood'\ninclude ':lib', ':lib-ktx'\n",
+        "build.gradle": "description = 'Driftwood parses shipping manifests'\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "maven-parent-no-member-stops",
+      "files": {
+        "pom.xml": "<project><artifactId>ferrywatch-parent</artifactId><packaging>pom</packaging><modules><module>ferry-core</module></modules></project>\n",
+        "ferry-core/pom.xml": "<project><artifactId>ferry-core</artifactId></project>\n",
+        "ferrywatch-jars.gemspec": "Gem::Specification.new do |s|\n  s.name = 'ferrywatch-jars'\n  s.summary = 'Jar files for ferrywatch'\nend\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "maven-spring-initializr-defaults",
+      "files": {
+        "pom.xml": "<project><parent><artifactId>spring-boot-starter-parent</artifactId></parent><artifactId>demo</artifactId><description>Demo project for Spring Boot</description></project>\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "go-module-app-default",
+      "files": {
+        "go.mod": "module app\n\ngo 1.22\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "dart-flutter-create-description",
+      "files": {
+        "pubspec.yaml": "name: harbour_app\ndescription: \"A new Flutter project.\"\npublish_to: 'none'\n",
+        "lib/main.dart": ""
+      },
+      "expected": {
+        "name": "harbour_app",
+        "description": null,
+        "source": "pubspec.yaml"
+      }
+    },
+    {
+      "name": "dart-bin-app-workspace-root",
+      "files": {
+        "pubspec.yaml": "name: harbour_server\ndescription: The harbour server.\nworkspace:\n  - packages/harbour_models\n",
+        "bin/server.dart": "",
+        "packages/harbour_models/pubspec.yaml": "name: harbour_models\n"
+      },
+      "expected": {
+        "name": "harbour_server",
+        "description": "The harbour server.",
+        "source": "pubspec.yaml"
+      }
+    },
+    {
+      "name": "dart-empty-workspace",
+      "files": {
+        "pubspec.yaml": "name: tide\ndescription: Tides.\nworkspace: []\n"
+      },
+      "expected": {
+        "name": "tide",
+        "description": "Tides.",
+        "source": "pubspec.yaml"
+      }
+    },
+    {
+      "name": "gemspec-double-quoted-newline",
+      "files": {
+        "bars.gemspec": "Gem::Specification.new do |s|\n  s.name = \"bars\"\n  s.summary = \"Maps sand bars.\\nKeeps small boats afloat.\"\nend\n"
+      },
+      "expected": {
+        "name": "bars",
+        "description": "Maps sand bars. Keeps small boats afloat.",
+        "source": "bars.gemspec"
+      }
+    },
+    {
+      "name": "csharp-conditional-propertygroup",
+      "files": {
+        "Gullwing.csproj": "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup Condition=\"'$(Configuration)' == 'Debug'\">\n    <PackageId>Acme.Gullwing.Debug</PackageId>\n  </PropertyGroup>\n  <PropertyGroup>\n    <TargetFramework>net8.0</TargetFramework>\n    <PackageId>Acme.Gullwing</PackageId>\n  </PropertyGroup>\n</Project>\n"
+      },
+      "expected": {
+        "name": "Acme.Gullwing",
+        "description": null,
+        "source": "Gullwing.csproj"
+      }
+    },
+    {
+      "name": "gradle-repo-suffix-wrapper",
+      "files": {
+        "settings.gradle": "rootProject.name = 'leakwatch-repo'\ninclude ':leakwatch', ':leakwatch-cli'\n",
+        "leakwatch/build.gradle": ""
+      },
+      "expected": null
+    },
+    {
+      "name": "maven-bare-parent-member-like-stem",
+      "files": {
+        "pom.xml": "<project><artifactId>openapi-generator-project</artifactId><packaging>pom</packaging><description>openapi-generator-project</description><modules><module>modules/openapi-generator</module><module>modules/openapi-generator-cli</module></modules></project>\n",
+        "modules/openapi-generator/pom.xml": "<project><artifactId>openapi-generator</artifactId><description>Generates clients</description></project>\n",
+        "modules/openapi-generator-cli/pom.xml": "<project><artifactId>openapi-generator-cli</artifactId></project>\n"
+      },
+      "expected": {
+        "name": "openapi-generator",
+        "description": "Generates clients",
+        "source": "modules/openapi-generator/pom.xml (workspace member openapi-generator)",
+        "descriptionSource": "modules/openapi-generator/pom.xml"
+      }
+    },
+    {
+      "name": "maven-wrapper-unmarked-name-never-names",
+      "files": {
+        "pom.xml": "<project><artifactId>apm</artifactId><packaging>pom</packaging><description>APM main</description><modules><module>oap-server</module></modules></project>\n",
+        "oap-server/pom.xml": "<project><artifactId>oap-server</artifactId></project>\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "maven-main-suffix-no-member",
+      "files": {
+        "pom.xml": "<project><artifactId>hadoop-main</artifactId><packaging>pom</packaging><description>Apache Hadoop Main</description><modules><module>hadoop-common</module></modules></project>\n",
+        "hadoop-common/pom.xml": "<project><artifactId>hadoop-common</artifactId></project>\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "dart-underscore-with-bin",
+      "files": {
+        "pubspec.yaml": "name: _\nworkspace:\n  - packages/skiff\n",
+        "bin/release.dart": "",
+        "packages/skiff/pubspec.yaml": "name: skiff\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "dart-marked-workspace-with-bin",
+      "files": {
+        "pubspec.yaml": "name: skiff_workspace\nworkspace:\n  - packages/skiff\n  - packages/skiff_cli\n",
+        "bin/tool.dart": "",
+        "packages/skiff/pubspec.yaml": "name: skiff\ndescription: Small boats.\n",
+        "packages/skiff_cli/pubspec.yaml": "name: skiff_cli\n"
+      },
+      "expected": {
+        "name": "skiff",
+        "description": "Small boats.",
+        "source": "packages/skiff/pubspec.yaml (workspace member skiff)",
+        "descriptionSource": "packages/skiff/pubspec.yaml"
+      }
+    },
+    {
+      "name": "dart-marked-root-no-members",
+      "files": {
+        "pubspec.yaml": "name: amplify_harbour_repo\nenvironment:\n  sdk: ^3.0.0\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "dart-melos-deep-glob",
+      "files": {
+        "pubspec.yaml": "name: skiff_workspace\n",
+        "melos.yaml": "packages:\n  - packages/*/*\n",
+        "packages/core/skiff/pubspec.yaml": "name: skiff\ndescription: Small boats.\n",
+        "packages/ui/skiff_ui/pubspec.yaml": "name: skiff_ui\n"
+      },
+      "expected": {
+        "name": "skiff",
+        "description": "Small boats.",
+        "source": "packages/core/skiff/pubspec.yaml (workspace member skiff)",
+        "descriptionSource": "packages/core/skiff/pubspec.yaml"
+      }
+    },
+    {
+      "name": "cargo-app-name-kept",
+      "files": {
+        "Cargo.toml": "[package]\nname = \"app\"\nversion = \"0.1.0\"\n"
+      },
+      "expected": {
+        "name": "app",
+        "description": null,
+        "source": "Cargo.toml",
+        "descriptionSource": "Cargo.toml"
+      }
+    },
+    {
+      "name": "gradle-kmp-wizard-default",
+      "files": {
+        "settings.gradle.kts": "rootProject.name = \"KotlinProject\"\n",
+        "build.gradle.kts": ""
+      },
+      "expected": null
+    },
+    {
+      "name": "csharp-selfclosing-conditional-group",
+      "files": {
+        "Gull.csproj": "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup Condition=\"'$(Configuration)' == 'Release'\" />\n  <PropertyGroup>\n    <TargetFramework>net8.0</TargetFramework>\n    <PackageId>Gullwing</PackageId>\n    <Description>Wing loads for gliders</Description>\n  </PropertyGroup>\n</Project>\n"
+      },
+      "expected": {
+        "name": "Gullwing",
+        "description": "Wing loads for gliders",
+        "source": "Gull.csproj"
+      }
+    },
+    {
+      "name": "dart-flutter-old-default",
+      "files": {
+        "pubspec.yaml": "name: harbour_app\ndescription: A new Flutter application.\n",
+        "lib/main.dart": ""
+      },
+      "expected": {
+        "name": "harbour_app",
+        "description": null,
+        "source": "pubspec.yaml"
+      }
+    },
+    {
+      "name": "gradle-spring-initializr-demo",
+      "files": {
+        "settings.gradle": "rootProject.name = 'demo'\n",
+        "build.gradle": "plugins { id 'java' }\ndescription = 'Demo project for Spring Boot'\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "go-module-demo-default",
+      "files": {
+        "go.mod": "module demo\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "go-path-ending-app-kept",
+      "files": {
+        "go.mod": "module github.com/tidewatch/app\n"
+      },
+      "expected": {
+        "name": "app",
+        "description": null,
+        "source": "go.mod"
+      }
+    },
+    {
+      "name": "dart-package-named-like-wrapper",
+      "files": {
+        "pubspec.yaml": "name: tide_build\ndescription: Builds tide tables.\n",
+        "lib/tide_build.dart": ""
+      },
+      "expected": {
+        "name": "tide_build",
+        "description": "Builds tide tables.",
+        "source": "pubspec.yaml"
+      }
+    },
+    {
+      "name": "dart-package-with-example-member",
+      "files": {
+        "pubspec.yaml": "name: skiff_build\ndescription: Builds skiffs.\nworkspace:\n  - example\n",
+        "lib/skiff_build.dart": "",
+        "example/pubspec.yaml": "name: skiff_build_example\n"
+      },
+      "expected": {
+        "name": "skiff_build",
+        "description": "Builds skiffs.",
+        "source": "pubspec.yaml"
+      }
+    },
+    {
+      "name": "dart-melos-double-star",
+      "files": {
+        "pubspec.yaml": "name: skiff_workspace\n",
+        "melos.yaml": "packages:\n  - packages/**\n",
+        "packages/core/skiff/pubspec.yaml": "name: skiff\ndescription: Small boats.\n"
+      },
+      "expected": {
+        "name": "skiff",
+        "description": "Small boats.",
+        "source": "packages/core/skiff/pubspec.yaml (workspace member skiff)",
+        "descriptionSource": "packages/core/skiff/pubspec.yaml"
+      }
+    },
+    {
+      "name": "dart-melos-lists-root",
+      "files": {
+        "pubspec.yaml": "name: skiff_workspace\n",
+        "melos.yaml": "packages:\n  - .\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "gradle-marked-name-with-src",
+      "files": {
+        "settings.gradle": "rootProject.name = 'tide-parent'\ninclude 'tide-core'\n",
+        "src/docs/index.adoc": "",
+        "tide-core/build.gradle": ""
+      },
+      "expected": null
+    },
+    {
+      "name": "maven-member-parent-pom-description",
+      "files": {
+        "pom.xml": "<project><artifactId>log4j-bom</artifactId><packaging>pom</packaging><modules><module>log4j-parent</module></modules></project>\n",
+        "log4j-parent/pom.xml": "<project><artifactId>log4j</artifactId><packaging>pom</packaging><description>Apache Log4j Parent</description><modules><module>../log4j-api</module></modules></project>\n"
+      },
+      "expected": {
+        "name": "log4j",
+        "description": null,
+        "source": "log4j-parent/pom.xml (workspace member log4j)",
+        "descriptionSource": "log4j-parent/pom.xml"
+      }
+    },
+    {
+      "name": "maven-description-echoes-name",
+      "files": {
+        "pom.xml": "<project><artifactId>swagger-core-project</artifactId><packaging>pom</packaging><modules><module>modules/swagger-core</module></modules></project>\n",
+        "modules/swagger-core/pom.xml": "<project><artifactId>swagger-core</artifactId><description>swagger-core</description></project>\n"
+      },
+      "expected": {
+        "name": "swagger-core",
+        "description": null,
+        "source": "modules/swagger-core/pom.xml (workspace member swagger-core)",
+        "descriptionSource": "modules/swagger-core/pom.xml"
+      }
+    },
+    {
+      "name": "dart-underscore-root-with-bin",
+      "files": {
+        "pubspec.yaml": "name: _tide_packages\nworkspace:\n  - packages/tide\n  - packages/tide_tools\n",
+        "bin/tide": "",
+        "packages/tide/pubspec.yaml": "name: tide_core\n",
+        "packages/tide_tools/pubspec.yaml": "name: tide_tools\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "dart-strong-workspace-with-bin",
+      "files": {
+        "pubspec.yaml": "name: kiln_workspace\ndescription: Monorepo workspace for Kiln.\nworkspace:\n  - packages/kiln_core\n  - packages/kiln_ui\n",
+        "bin/bootstrap.dart": "",
+        "packages/kiln_core/pubspec.yaml": "name: kiln_core\n",
+        "packages/kiln_ui/pubspec.yaml": "name: kiln_ui\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "dart-workspace-root-with-lib",
+      "files": {
+        "pubspec.yaml": "name: melos_workspace_root\ndescription: A Melos monorepo workspace.\n",
+        "lib/main.dart": ""
+      },
+      "expected": null
+    },
+    {
+      "name": "dart-underscore-lib-members-absent",
+      "files": {
+        "pubspec.yaml": "name: _flutter_packages\nworkspace:\n  - packages/gone\n",
+        "lib/main.dart": ""
+      },
+      "expected": null
+    },
+    {
+      "name": "dart-monorepo-ending",
+      "files": {
+        "pubspec.yaml": "name: tidecli_monorepo\nworkspace:\n  - packages/tidecli\n  - packages/tidecli_core\n",
+        "packages/tidecli/pubspec.yaml": "name: tidecli\ndescription: Tides on the command line.\n",
+        "packages/tidecli_core/pubspec.yaml": "name: tidecli_core\n"
+      },
+      "expected": {
+        "name": "tidecli",
+        "description": "Tides on the command line.",
+        "source": "packages/tidecli/pubspec.yaml (workspace member tidecli)",
+        "descriptionSource": "packages/tidecli/pubspec.yaml"
+      }
+    },
+    {
+      "name": "gradle-strong-name-with-src-no-folder-match",
+      "files": {
+        "settings.gradle": "rootProject.name = 'flyway-parent'\ninclude 'flyway'\ninclude 'test-suite'\n",
+        "src/main/docs/guide/index.adoc": "",
+        "flyway/build.gradle": "description = 'Flyway integration'\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "gradle-weak-name-with-src-is-the-project",
+      "files": {
+        "settings.gradle": "rootProject.name = 'jade-data-repo'\ninclude 'datarepo-client'\n",
+        "build.gradle": "description = 'The data repository'\n",
+        "src/main/java/App.java": ""
+      },
+      "expected": {
+        "name": "jade-data-repo",
+        "description": "The data repository",
+        "source": "settings.gradle",
+        "descriptionSource": "build.gradle"
+      }
+    },
+    {
+      "name": "cargo-description-echo-kept",
+      "files": {
+        "Cargo.toml": "[package]\nname = \"tide-watch\"\ndescription = \"Tide Watch\"\n"
+      },
+      "expected": {
+        "name": "tide-watch",
+        "description": "Tide Watch",
+        "source": "Cargo.toml",
+        "descriptionSource": "Cargo.toml"
+      }
+    },
+    {
+      "name": "dart-very-good-cli-default",
+      "files": {
+        "pubspec.yaml": "name: habit_tracker\ndescription: A Very Good Project created by Very Good CLI.\n",
+        "lib/main.dart": ""
+      },
+      "expected": {
+        "name": "habit_tracker",
+        "description": null,
+        "source": "pubspec.yaml"
+      }
+    }
+  ]
+}

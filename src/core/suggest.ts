@@ -24,7 +24,7 @@
 
 import { readRepoFile, repoExists } from './safe-write.js';
 import { interrogateReadmeSourced } from '../interrogate/readme.js';
-import { interrogateCargo } from '../interrogate/cargo.js';
+import { manifestIdentity } from '../detect/identity.js';
 import { classifierValues, primaryPython } from '../detect/python.js';
 import { relentlessContextDetailed } from '../detect/relentless.js';
 import { detectStack } from '../detect/stack.js';
@@ -123,7 +123,13 @@ export function suggestIntent(
   offer('project.goal', desc, 'package.json description');
   offer('human_context.what', desc, 'package.json description');
 
-  offer('project.goal', interrogateCargo(dir).project?.goal, 'Cargo.toml description');
+  // Every other stack's manifest description, for the goal and `what` as
+  // package.json's (decision 4): Cargo.toml, pubspec.yaml, .csproj, pom.xml,
+  // build.gradle, .gemspec
+  const identity = python ? null : manifestIdentity(dir);
+  const identitySource = `${identity?.descriptionSource ?? identity?.source} description`;
+  offer('project.goal', identity?.description, identitySource);
+  offer('human_context.what', identity?.description, identitySource);
 
   // Python: the declared description, as package.json's (decision 4), and the
   // trove classifiers a maintainer wrote (decision 8: suggestions only).
