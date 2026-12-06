@@ -358,12 +358,7 @@
         "harbour/build.gradle": "description = \"Harbour's tide tables\"\n",
         "harbour-cli/build.gradle": ""
       },
-      "expected": {
-        "name": "harbour",
-        "description": "Harbour's tide tables",
-        "source": "harbour/build.gradle (workspace member harbour)",
-        "descriptionSource": "harbour/build.gradle"
-      }
+      "expected": null
     },
     {
       "name": "gradle-android-app-member",
@@ -575,12 +570,7 @@
         "settings.gradle": "rootProject.name = 'leakwatch-repo'\ninclude ':leakwatch', ':leakwatch-cli'\n",
         "leakwatch/build.gradle": ""
       },
-      "expected": {
-        "name": "leakwatch",
-        "description": null,
-        "source": "leakwatch/build.gradle (workspace member leakwatch)",
-        "descriptionSource": "leakwatch/build.gradle"
-      }
+      "expected": null
     },
     {
       "name": "maven-bare-parent-member-like-stem",
@@ -799,12 +789,14 @@
     {
       "name": "maven-description-echoes-name",
       "files": {
-        "pom.xml": "<project><artifactId>swagger-core</artifactId><description>swagger-core</description></project>\n"
+        "pom.xml": "<project><artifactId>swagger-core-project</artifactId><packaging>pom</packaging><modules><module>modules/swagger-core</module></modules></project>\n",
+        "modules/swagger-core/pom.xml": "<project><artifactId>swagger-core</artifactId><description>swagger-core</description></project>\n"
       },
       "expected": {
         "name": "swagger-core",
         "description": null,
-        "source": "pom.xml"
+        "source": "modules/swagger-core/pom.xml (workspace member swagger-core)",
+        "descriptionSource": "modules/swagger-core/pom.xml"
       }
     },
     {
@@ -816,6 +808,93 @@
         "packages/tide_tools/pubspec.yaml": "name: tide_tools\n"
       },
       "expected": null
+    },
+    {
+      "name": "dart-strong-workspace-with-bin",
+      "files": {
+        "pubspec.yaml": "name: kiln_workspace\ndescription: Monorepo workspace for Kiln.\nworkspace:\n  - packages/kiln_core\n  - packages/kiln_ui\n",
+        "bin/bootstrap.dart": "",
+        "packages/kiln_core/pubspec.yaml": "name: kiln_core\n",
+        "packages/kiln_ui/pubspec.yaml": "name: kiln_ui\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "dart-workspace-root-with-lib",
+      "files": {
+        "pubspec.yaml": "name: melos_workspace_root\ndescription: A Melos monorepo workspace.\n",
+        "lib/main.dart": ""
+      },
+      "expected": null
+    },
+    {
+      "name": "dart-underscore-lib-members-absent",
+      "files": {
+        "pubspec.yaml": "name: _flutter_packages\nworkspace:\n  - packages/gone\n",
+        "lib/main.dart": ""
+      },
+      "expected": null
+    },
+    {
+      "name": "dart-monorepo-ending",
+      "files": {
+        "pubspec.yaml": "name: tidecli_monorepo\nworkspace:\n  - packages/tidecli\n  - packages/tidecli_core\n",
+        "packages/tidecli/pubspec.yaml": "name: tidecli\ndescription: Tides on the command line.\n",
+        "packages/tidecli_core/pubspec.yaml": "name: tidecli_core\n"
+      },
+      "expected": {
+        "name": "tidecli",
+        "description": "Tides on the command line.",
+        "source": "packages/tidecli/pubspec.yaml (workspace member tidecli)",
+        "descriptionSource": "packages/tidecli/pubspec.yaml"
+      }
+    },
+    {
+      "name": "gradle-strong-name-with-src-no-folder-match",
+      "files": {
+        "settings.gradle": "rootProject.name = 'flyway-parent'\ninclude 'flyway'\ninclude 'test-suite'\n",
+        "src/main/docs/guide/index.adoc": "",
+        "flyway/build.gradle": "description = 'Flyway integration'\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "gradle-weak-name-with-src-is-the-project",
+      "files": {
+        "settings.gradle": "rootProject.name = 'jade-data-repo'\ninclude 'datarepo-client'\n",
+        "build.gradle": "description = 'The data repository'\n",
+        "src/main/java/App.java": ""
+      },
+      "expected": {
+        "name": "jade-data-repo",
+        "description": "The data repository",
+        "source": "settings.gradle",
+        "descriptionSource": "build.gradle"
+      }
+    },
+    {
+      "name": "cargo-description-echo-kept",
+      "files": {
+        "Cargo.toml": "[package]\nname = \"tide-watch\"\ndescription = \"Tide Watch\"\n"
+      },
+      "expected": {
+        "name": "tide-watch",
+        "description": "Tide Watch",
+        "source": "Cargo.toml",
+        "descriptionSource": "Cargo.toml"
+      }
+    },
+    {
+      "name": "dart-very-good-cli-default",
+      "files": {
+        "pubspec.yaml": "name: habit_tracker\ndescription: A Very Good Project created by Very Good CLI.\n",
+        "lib/main.dart": ""
+      },
+      "expected": {
+        "name": "habit_tracker",
+        "description": null,
+        "source": "pubspec.yaml"
+      }
     }
   ]
 }

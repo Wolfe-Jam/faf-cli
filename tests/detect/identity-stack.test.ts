@@ -193,3 +193,17 @@ describe('BRAKE: a wrapper root named exactly like the repo names it, with its d
     expect(suggestIntent(dir)['project.goal']).toBeUndefined();
   });
 });
+
+describe('BRAKE: a name that is only the repo\'s plus a wrapper ending is not the project\'s (round 5)', () => {
+  test('`klaxon-root` with src/ in klaxon: the folder; elsewhere the declared name; a crate is kept', () => {
+    const files = { 'settings.gradle': "rootProject.name = 'klaxon-root'\ninclude 'klaxon'\ninclude 'klaxon-jackson'\n", 'src/main/kotlin/A.kt': '' };
+    expect(nameOf(repo(files, 'klaxon'))).toBe('klaxon');
+    expect(nameOf(repo({ 'Cargo.toml': '[package]\nname = "tide-build"\n' }, 'tide'))).toBe('tide-build');
+  });
+
+  test('faf git: the repo URL name', async () => {
+    const { authorFafFromRepo } = await import('../../src/detect/git-repo.js');
+    const files = { 'settings.gradle': "rootProject.name = 'specnaz-all'\ninclude 'specnaz-core'\n", 'src/main/java/A.java': '' };
+    expect(authorFafFromRepo(repo(files, 'repo'), { repoUrl: 'https://github.com/acme/specnaz' }).project?.name).toBe('specnaz');
+  });
+});

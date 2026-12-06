@@ -76,6 +76,10 @@ function norm(name: string): string {
   return name.toLowerCase().replace(/[_.\s]/g, '-');
 }
 
+// `melos_workspace_root` is as strong as `melos_workspace`
+const STRONG = new RegExp(`^(.+?)[-_](?:${spec.wrapperSuffixesStrong.join('|')})(?:[-_]root)?$`, 'i');
+const WEAK = new RegExp(`^(.+?)[-_](?:${spec.wrapperSuffixesWeak.join('|')})$`, 'i');
+
 /** The name without an ending that only marks a wrapper (`guava-parent` →
  *  guava, `dio_workspace` → dio), or null when the name is not one. A bare
  *  wrapper name (`workspace`, `_`) gives ''. */
@@ -83,8 +87,14 @@ export function wrapperStem(name: string | null): string | null {
   if (name === null) {return '';}
   // A leading `_` marks a pub name that is not a package (`_flutter_packages`)
   if (spec.wrapperNames.includes(name.toLowerCase()) || name.startsWith('_')) {return '';}
-  const m = name.match(new RegExp(`^(.+?)[-_](?:${spec.wrapperSuffixes.join('|')})$`, 'i'));
-  return m ? m[1] : null;
+  return name.match(STRONG)?.[1] ?? name.match(WEAK)?.[1] ?? null;
+}
+
+/** A name that marks a wrapper even when the root has code of its own
+ *  (`kiln_workspace`, `micronaut-parent`, `_flutter_packages`). A weak ending
+ *  (`tailwindcss_build`, `jade-data-repo`) marks one only without code. */
+function stronglyMarked(name: string | null): boolean {
+  return name !== null && (spec.wrapperNames.includes(name.toLowerCase()) || name.startsWith('_') || STRONG.test(name));
 }
 
 /** A wrapper root found nothing to name the project: the search stops here
@@ -98,11 +108,16 @@ const STOP: ManifestIdentity = { name: null, description: null, source: '', stop
  *     its own name is exactly the folder's or the repo's;
  *  2. the member the root's name names without its wrapper ending
  *     (`guava-parent` → guava, `openapi-generator-project` → openapi-generator);
+ *     Not for Gradle, whose member names are only its include folders
+ *     (`flyway-parent` with `include 'flyway'` is micronaut-flyway);
  *  3. nothing: the folder (or `faf git`'s repo URL) names it, as before. */
-function wrapperIdentity(dir: string, root: ManifestIdentity, members: ManifestIdentity[], opts: IdentityOptions): ManifestIdentity {
+function wrapperIdentity(
+  dir: string, root: ManifestIdentity, members: ManifestIdentity[], opts: IdentityOptions, stemPick = true,
+): ManifestIdentity {
   const asMember = (m: ManifestIdentity): ManifestIdentity => ({
     name: m.name,
-    description: m.description,
+    // A member description that only repeats its name (`swagger-core`) says nothing
+    description: m.description && m.name && norm(m.description) === norm(m.name) ? null : m.description,
     source: `${m.source} (workspace member ${m.name})`,
     descriptionSource: m.descriptionSource ?? m.source,
   });
@@ -114,7 +129,7 @@ function wrapperIdentity(dir: string, root: ManifestIdentity, members: ManifestI
   const exact = [basename(dir), opts.repoName].filter(Boolean);
   if (root.name && exact.includes(root.name) && wrapperStem(root.name) === null) {return root;}
   const stem = wrapperStem(root.name);
-  const named = stem ? members.find(m => m.name && norm(m.name) === norm(stem)) : undefined;
+  const named = stem && stemPick ? members.find(m => m.name && norm(m.name) === norm(stem)) : undefined;
   return named ? asMember(named) : STOP;
 }
 
@@ -160,11 +175,13 @@ function dartIdentity(dir: string, opts: IdentityOptions): ManifestIdentity | nu
     source,
   });
   const root = read(doc, 'pubspec.yaml');
-  // A name that only marks a wrapper (`_`, `dio_workspace`) is one even with
-  // code of its own; otherwise a root with `lib/` or `bin/` is a package
+  // A strongly marked name (`_`, `kiln_workspace`) is a wrapper even with code
+  // of its own; otherwise a root with `lib/` or `bin/` is a package
+  // (`tailwindcss_build`)
   const marked = root.name !== null && wrapperStem(root.name) !== null;
+  const strong = stronglyMarked(root.name);
   const hasCode = repoExists(dir, 'lib') || repoExists(dir, 'bin');
-  if (!marked && hasCode) {return root;}
+  if (hasCode && !strong) {return root;}
   const melos = yamlMapping(readRepoFile(dir, 'melos.yaml'));
   const patterns = [doc.workspace, melos?.packages].flatMap(v => (Array.isArray(v) ? v : []))
     .filter((p): p is string => typeof p === 'string');
@@ -176,18 +193,10 @@ function dartIdentity(dir: string, opts: IdentityOptions): ManifestIdentity | nu
       if (rel && member !== null && !members.some(m => m.source === `${rel}/pubspec.yaml`)) {members.push(read(member, `${rel}/pubspec.yaml`));}
     }
   }
-  // With members, a wrapper; a marked name with no members and no code of its
-  // own (amplify_flutter_repo) names nothing; a package named `*_build` with
-  // `lib/` and no members is just a package
-  if (members.length > 0) {
-    const picked = wrapperIdentity(dir, root, members, opts);
-    // With code of its own, a root whose members name nothing is a package
-    // with examples (`skiff_build` + example/), unless its name is a bare
-    // wrapper name (`_`, `workspace`)
-    if (!hasCode || !picked.stop) {return picked;}
-    return wrapperStem(root.name) === '' ? STOP : root;
-  }
-  return marked && !hasCode ? STOP : root;
+  // With members, a wrapper; with none, a marked name names nothing
+  // (amplify_flutter_repo), and an unmarked one is the package
+  if (members.length > 0) {return wrapperIdentity(dir, root, members, opts);}
+  return marked ? STOP : root;
 }
 
 /** The folders under `base`, to `depth` levels (dot-folders skipped). */
@@ -408,9 +417,9 @@ function gradleIdentity(dir: string, opts: IdentityOptions): ManifestIdentity | 
     ...(name && description && buildFile ? { descriptionSource: buildFile } : {}),
   };
   const includes = gradleIncludes(settings);
-  // A name that only marks a wrapper (`micronaut-parent`) is one even with a
-  // `src/` (often docs only)
-  if (includes.length > 0 && (!repoExists(dir, 'src') || (name !== null && wrapperStem(name) !== null))) {
+  // A strongly marked name (`micronaut-parent`) is a wrapper even with a
+  // `src/` (often docs only); a weak one (`jade-data-repo`) is not
+  if (includes.length > 0 && (!repoExists(dir, 'src') || stronglyMarked(name))) {
     const members = includes.map(rel => {
       const file = buildOf(rel);
       return {
@@ -419,7 +428,7 @@ function gradleIdentity(dir: string, opts: IdentityOptions): ManifestIdentity | 
         source: file ?? rel,
       };
     });
-    return wrapperIdentity(dir, root, members, opts);
+    return wrapperIdentity(dir, root, members, opts, false);
   }
   return root;
 }
@@ -527,13 +536,17 @@ const READERS: Array<(dir: string, opts: IdentityOptions) => ManifestIdentity | 
  *  Python's, or null when none declares a name or a description. */
 export function manifestIdentity(dir: string, opts: IdentityOptions = {}): ManifestIdentity | null {
   for (const read of READERS) {
-    const read1 = read(dir, opts);
-    if (read1?.stop) {return null;}
-    // A description that only repeats the name (`swagger-core`) says nothing
-    const id = read1 && read1.description && read1.name && norm(read1.description) === norm(read1.name)
-      ? { ...read1, description: null }
-      : read1;
-    if (id && (id.name || id.description)) {return id;}
+    const id = read(dir, opts);
+    if (id?.stop) {return null;}
+    if (id && (id.name || id.description)) {
+      // A name that is only the folder's or the repo's plus a wrapper ending
+      // (`klaxon-root` in klaxon, `NeoForge-Root` in NeoForge) is the wrapper's:
+      // the folder or repo names it. Cargo names are left as main read them.
+      const stem = id.source.includes('Cargo.toml') ? null : wrapperStem(id.name);
+      const wanted = [basename(dir), opts.repoName].filter((n): n is string => Boolean(n)).map(norm);
+      if (stem && wanted.includes(norm(stem))) {return null;}
+      return id;
+    }
   }
   return null;
 }

@@ -10,7 +10,6 @@
  * scorer — instead of a hand-rolled extractor with its own schema.
  */
 
-import { basename } from 'path';
 import { manifestIdentity } from './identity.js';
 import { primaryPython } from './python.js';
 import type { FafData } from '../core/types.js';
@@ -42,12 +41,11 @@ export interface AuthorFafFromRepoOptions {
  */
 export function authorFafFromRepo(dir: string, opts: AuthorFafFromRepoOptions = {}): FafData {
   const data = assembleFreshFaf(dir) as FafData;
-  // Name the project after the REPO, not the folder it was fetched into, when
-  // the name IS that folder fallback. A name package.json or Python declares
-  // is kept. A wrapper root (a Maven parent, a pub workspace) gets its member
-  // named like the repo; with none, the repo's own name.
-  if (opts.repoUrl && data.project && data.project.name === basename(dir)
-    && !readPackageJson(dir)?.name && !primaryPython(dir)?.name) {
+  // Name the project after the REPO, not the folder it was fetched into. A
+  // name package.json or Python declares is kept. Otherwise the manifests are
+  // read again knowing the repo's name (a wrapper root's member named like
+  // it; `specnaz-all` in specnaz is the wrapper's); with none, the repo's name.
+  if (opts.repoUrl && data.project && !readPackageJson(dir)?.name && !primaryPython(dir)?.name) {
     const repoName = repoNameFromUrl(opts.repoUrl);
     data.project.name = manifestIdentity(dir, { repoName })?.name ?? repoName;
   }
