@@ -1,5 +1,5 @@
 <!-- faf: faf-cli | TypeScript | cli | CLI for the .faf format — IANA-registered AI context that versions with your code -->
-<!-- faf: doc=changelog | latest=v8.13.2 | canonical=project.faf | family=FAF -->
+<!-- faf: doc=changelog | latest=v8.14.0 | canonical=project.faf | family=FAF -->
 
 # Changelog
 
@@ -9,6 +9,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [8.14.0] - 2026-12-06 — The Every Stack Edition
+
+Python repos, and every stack faf-cli reads, now take their name, type and description from what their own manifest declares, the way package.json always did.
+
+### Added
+
+- **A Python detector** ([#313](https://github.com/Wolfe-Jam/faf-cli/pull/313)). Python repos read from what they declare: pyproject.toml (`[project]`, `[tool.poetry]`, uv workspaces), setup.cfg and setup.py (read as text, never run), requirements files and Pipfile.
+  - **name** and **description** from the manifest; the description is suggested for the goal and `what`, confirmed in `faf go`.
+  - **type** from app evidence: an MCP SDK or a web framework makes an MCP server or a backend only with an app entry (manage.py, wsgi/asgi, a Procfile, a server command in a Dockerfile); `[project.scripts]` makes a CLI; data-science packages make data-science; a declared package is a library. Each with a `# found:` naming the file.
+  - **runtime** as declared (`Python >=3.10`), **package manager** (uv, poetry, pdm, pipenv, pip), **build** = the PEP 517 backend (hatchling, maturin…), **hosting** = PyPI when a workflow job really publishes there.
+  - Trove classifiers suggest `who` (Intended Audience), `when` (Development Status) and `what` (Topic).
+  - Python speaks only for a Python repo: beside a Cargo.toml, go.mod, a JS package.json and the like, detection is unchanged. pydantic reads as a library from pyproject, not the fallback.
+- **Every stack names and describes the project from its manifest** ([#314](https://github.com/Wolfe-Jam/faf-cli/pull/314)). Rust (Cargo.toml), Dart (pubspec.yaml), Go (go.mod's module path), C# (.csproj PackageId), JVM (pom.xml artifactId, Gradle `rootProject.name`), Ruby (.gemspec), Swift (Package.swift) and Zig (build.zig.zon) fill `project.name` from the manifest, not the folder, and their descriptions are suggested for the goal and `what`.
+  - A root that only groups its members (a Maven parent, a Gradle root, a pub or melos workspace) is named by its member named like the repo, or the member its name points to (`guava-parent` → guava), else the folder or repo URL; never by a wrapper-only name.
+  - Project-generator defaults (`demo`, `My Application`, "A new Flutter project.") are not read as declared.
+  - `faf git` reads the manifests again knowing the repo's name.
+
+### Changed
+
+- **`faf pro` and the docs say tri-sync, not "Pro"** ([#313](https://github.com/Wolfe-Jam/faf-cli/pull/313)): `faf pro` shows "tri-sync: off" and how to turn it on. The `FAF_PRO` switch and the gate are unchanged.
+- **README:** the first screen leads with one command and a real-run GIF ([#309](https://github.com/Wolfe-Jam/faf-cli/pull/309)), badges in their brands' colours ([#310](https://github.com/Wolfe-Jam/faf-cli/pull/310)), the whole flow as a GIF ([#311](https://github.com/Wolfe-Jam/faf-cli/pull/311)), tier tables with each tier's range ([#312](https://github.com/Wolfe-Jam/faf-cli/pull/312)), and images as absolute URLs so npm shows them ([#315](https://github.com/Wolfe-Jam/faf-cli/pull/315)).
+
+### Fixed
+
+- **Every number reads as written** ([#303](https://github.com/Wolfe-Jam/faf-cli/issues/303), [#304](https://github.com/Wolfe-Jam/faf-cli/pull/304), [#306](https://github.com/Wolfe-Jam/faf-cli/pull/306)). AGENTS.md, CLAUDE.md, GEMINI.md, .cursorrules, Copilot's instructions and project.html printed `2026.10` as `2026.1` and `22.10` as `22.1`; they now print the file's own text. GEMINI.md, .cursorrules and Copilot's instructions also showed facts that were numbers, which they used to leave out.
+- **A project.html from an older release is replaced, not refused** ([#307](https://github.com/Wolfe-Jam/faf-cli/issues/307), [#308](https://github.com/Wolfe-Jam/faf-cli/pull/308)). `faf export --html` and `faf show` refused almost every page written before 7.13 ("Use --force once"); what an older release could have written there is now allowed for, and an edited page is still refused.
 
 ## [8.13.2] - 2026-12-02
 
