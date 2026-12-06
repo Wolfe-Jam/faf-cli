@@ -18,7 +18,7 @@ The context every AI coding agent reads — authored from your repo's real stack
 
 One IANA-registered `.faf` file ([`application/vnd.faf+yaml`](https://www.iana.org/assignments/media-types/application/vnd.faf+yaml)) becomes `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and `.cursorrules`. Detected, scored and versioned with your code.
 
-![npx faf-cli auto writes project.faf on a fresh repo, npx faf-cli export --agents writes AGENTS.md, and the top of that AGENTS.md is shown](./demos/faf-hero.gif)
+![npx faf-cli auto writes project.faf on a fresh repo, npx faf-cli export --agents writes AGENTS.md, and the top of that AGENTS.md is shown](https://raw.githubusercontent.com/Wolfe-Jam/faf-cli/main/demos/faf-hero.gif)
 
 <sub>A real run on a fresh repo: <code>npx faf-cli auto</code>, then <code>npx faf-cli export --agents</code>, then the AGENTS.md it wrote (<a href="./demos/faf-hero.tape">tape</a>, recorded with <a href="https://github.com/charmbracelet/vhs">VHS</a>).</sub>
 
@@ -50,7 +50,7 @@ Node 22+ · also `bunx faf-cli auto` · [faf.one](https://faf.one) · [docs.faf.
 
 <div align="center">
 
-![The whole flow on a fresh repo: npx faf-cli auto at 35%, npx faf-cli go to Trophy 100%, export and sync, then tree shows AGENTS.md, CLAUDE.md and project.faf beside package.json](./demos/faf-flow.gif)
+![The whole flow on a fresh repo: npx faf-cli auto at 35%, npx faf-cli go to Trophy 100%, export and sync, then tree shows AGENTS.md, CLAUDE.md and project.faf beside package.json](https://raw.githubusercontent.com/Wolfe-Jam/faf-cli/main/demos/faf-flow.gif)
 
 <sub>The whole flow, a real run at 2× speed: <code>auto</code>, then <code>go</code> with answers typed for a made-up repo (✪ 100%), then <code>export</code> and <code>sync</code>, then <code>tree</code> (<a href="./demos/faf-flow.tape">tape</a>).</sub>
 
@@ -110,7 +110,7 @@ bunx faf-cli go                # Confirm the goal and six W's, suggested in gray
 
 Run `faf` with no arguments:
 
-![faf](./nelly.png)
+![faf](https://raw.githubusercontent.com/Wolfe-Jam/faf-cli/main/nelly.png)
 
 > **faf-cli dogfoods itself** — [project.faf](./project.faf) is source DNA; [CLAUDE.md](./CLAUDE.md), [GEMINI.md](./GEMINI.md) and [AGENTS.md](./AGENTS.md) are authored from it (`faf export`, and `faf sync` for CLAUDE.md); AGENTS.md keeps a hand-written section below faf's block.
 
@@ -308,7 +308,7 @@ bun run test                   # the full suite: WJTTC tiers + e2e
 [![DOI: Context paper](https://img.shields.io/badge/DOI-Context%20paper-FF6B35)](https://doi.org/10.5281/zenodo.18251362)
 [![DOI: Memory paper](https://img.shields.io/badge/DOI-Memory%20paper-FF6B35)](https://doi.org/10.5281/zenodo.20348942)
 [![project.faf → faf](https://img.shields.io/badge/project.faf-inside-008B8B)](https://github.com/Wolfe-Jam/faf)
-[![TAF](./badge.svg)](https://github.com/Wolfe-Jam/taf-git)
+[![TAF](https://raw.githubusercontent.com/Wolfe-Jam/faf-cli/main/badge.svg)](https://github.com/Wolfe-Jam/taf-git)
 [![CI](https://github.com/Wolfe-Jam/faf-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/Wolfe-Jam/faf-cli/actions/workflows/ci.yml)
 [![FAF Trophy 100%](https://img.shields.io/badge/FAF-%E2%9C%AA%20100%25-000000?labelColor=FF6B35)](https://faf.one)
 
