@@ -11,6 +11,7 @@ import { detectJvmProject, isJvmRoot } from './jvm.js';
 import { detectRubyProject } from './ruby.js';
 import { detectSwiftProject } from './swift.js';
 import { primaryPython, publishesToPypi, pythonRuntime } from './python.js';
+import { scriptRunner, stackCommands, usesPytest } from './commands.js';
 
 interface PackageJson {
   name?: string;
@@ -1018,14 +1019,10 @@ export function detectCommands(dir: string, pkg: PackageJson | null): Record<str
 
   // From package.json scripts (most reliable)
   if (pkg?.scripts) {
+    // The runner the repo declares (packageManager), else its lockfile's, else npm
+    const runner = scriptRunner(declaredPackageManager(dir), LOCKFILES.find(([f]) => repoExists(dir, f))?.[1] ?? '');
     for (const key of ['build', 'test', 'lint', 'dev', 'start']) {
-      if (pkg.scripts[key]) {
-        // Determine the runner — prefer bun if available, else npm
-        const runner = repoExists(dir, 'bun.lock') || repoExists(dir, 'bun.lockb')
-          ? 'bun run'
-          : 'npm run';
-        commands[key] = `${runner} ${key}`;
-      }
+      if (pkg.scripts[key]) {commands[key] = `${runner} ${key}`;}
     }
   }
 
@@ -1050,8 +1047,14 @@ export function detectCommands(dir: string, pkg: PackageJson | null): Record<str
     if (!commands.test) {commands.test = 'go test ./...';}
   }
 
-  // Python: pytest only when the repo says pytest — a pyproject.toml alone
-  // does not (unittest, nox and tox are as common).
+  // Python, JVM, C#, Ruby, Swift and Dart: each stack's own tool, from what the
+  // repo declares (commands.ts)
+  for (const [k, v] of Object.entries(stackCommands(dir))) {
+    if (!commands[k]) {commands[k] = v;}
+  }
+
+  // pytest named by a repo Python does not lead: pytest only when the repo
+  // says pytest — a pyproject.toml alone does not (unittest, nox and tox are as common)
   if (!commands.test && usesPytest(dir)) {commands.test = 'pytest';}
 
   return commands;
@@ -1066,13 +1069,6 @@ function readText(dir: string, name: string): string {
 function configuresClippy(dir: string): boolean {
   if (repoExists(dir, 'clippy.toml') || repoExists(dir, '.clippy.toml')) {return true;}
   return /^\s*\[(workspace\.)?lints\.clippy\]/m.test(readText(dir, 'Cargo.toml'));
-}
-
-/** The repo says pytest: pytest.ini or conftest.py, or pytest named in
- *  pyproject.toml, setup.cfg or tox.ini (its config table or a dependency). */
-function usesPytest(dir: string): boolean {
-  if (repoExists(dir, 'pytest.ini') || repoExists(dir, 'conftest.py')) {return true;}
-  return ['pyproject.toml', 'setup.cfg', 'tox.ini'].some(f => /\bpytest\b/.test(readText(dir, f)));
 }
 
 /** Detect a tech-stack list for the `tech_stack` chunk.

@@ -93,7 +93,9 @@ function buildFileContext(dir: string): ExtractedContext {
 
       const commands: Record<string, string> = {};
       const test = pick(targets, [/^test$/i, /^tests$/i, /test-all/i, /^test-unit/i, /^test/i]);
-      const build = pick(targets, [/^build$/i, /^compile$/i, /^build/i]);
+      // A target that only starts with "build" is often something else
+      // (pydantic's `build-constraints`): only the whole-build names count
+      const build = pick(targets, [/^build$/i, /^compile$/i, /^build[-_](?:all|release|prod|dist)$/i]);
       const lint = pick(targets, [/^check-all$/i, /^check$/i, /^lint$/i, /^lint/i, /^fmt$/i, /^format$/i]);
       if (test) {commands.test = `${prefix}${bf.runner} ${test}`;}
       if (build) {commands.build = `${prefix}${bf.runner} ${build}`;}
