@@ -13,7 +13,7 @@
  * .faf score itself. The git history is append-only, so the timeline can't be
  * gamed: anyone can score green once; the trend is the asset.
  */
-import { execFileSync } from 'child_process';
+import { execFileSync } from '../core/run-sync.js';
 import { findFafFile, gitRepoRel } from '../interop/faf.js';
 import { scoreFafYaml } from '../core/scorer.js';
 import { getTier, tierBadge } from '../core/tiers.js';

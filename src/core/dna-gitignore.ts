@@ -1,4 +1,4 @@
-import { spawnSync } from 'child_process';
+import { spawnSync } from './run-sync.js';
 import { readFileSync } from 'fs';
 import { isAbsolute, join } from 'path';
 

@@ -859,6 +859,45 @@ export function removeTempDir(dir: string): void {
   TEMP_DIRS.delete(dir);
 }
 
+/** The files a child process faf runs reads and writes in place of pipes
+ *  (src/core/run-sync.ts, #289): `stdin` holds `input` (or is null), and
+ *  `stdout` and `stderr` are new, empty files for the child to write. */
+export interface ChildFiles {
+  stdin: number | null;
+  stdout: number;
+  stderr: number;
+}
+
+/** Run `spawn` with {@link ChildFiles} in a fresh temp folder faf made
+ *  ({@link makeTempDir}), then return what the child wrote to stdout and
+ *  stderr. The files are closed and the folder removed when `spawn` returns
+ *  or throws. */
+export function withChildFiles<T>(
+  input: string | Uint8Array | undefined,
+  spawn: (files: ChildFiles) => T,
+): { result: T; stdout: Buffer; stderr: Buffer } {
+  const dir = makeTempDir('faf-run-');
+  const opened: number[] = [];
+  const open = (name: string, flags: string): number => {
+    const fd = openSync(join(dir, name), flags, 0o600);
+    opened.push(fd);
+    return fd;
+  };
+  try {
+    if (input !== undefined) {writeFileSync(join(dir, 'stdin'), input, { flag: 'wx', mode: 0o600 });}
+    const files: ChildFiles = {
+      stdin: input === undefined ? null : open('stdin', 'r'),
+      stdout: open('stdout', 'wx'),
+      stderr: open('stderr', 'wx'),
+    };
+    const result = spawn(files);
+    return { result, stdout: readFileSync(join(dir, 'stdout')), stderr: readFileSync(join(dir, 'stderr')) };
+  } finally {
+    for (const fd of opened) {closeSync(fd);}
+    removeTempDir(dir);
+  }
+}
+
 /** True when the folder `dir` carries makeTempDir's marker: a regular file
  *  (never a link) holding exactly the marker text. */
 function hasTempMarker(dir: string): boolean {

@@ -1,6 +1,6 @@
 import { lstatSync, realpathSync } from 'fs';
 import { join, dirname, basename, resolve, relative, isAbsolute, sep } from 'path';
-import { execFileSync } from 'child_process';
+import { execFileSync } from '../core/run-sync.js';
 import { YAMLParseError, isMap, isScalar, parse, stringify, type Document } from 'yaml';
 import type { FafData } from '../core/types.js';
 import { asFafMapping, describeShape } from '../core/shape.js';

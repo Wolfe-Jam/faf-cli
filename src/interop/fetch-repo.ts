@@ -6,7 +6,8 @@
  * This module runs git. It is public only through the `faf-cli/fetch` entry,
  * never through the main `faf-cli` import, which runs no git.
  */
-import { execFile, execFileSync } from 'child_process';
+import { execFile } from 'child_process';
+import { execFileSync } from '../core/run-sync.js';
 import { join } from 'path';
 import { promisify } from 'util';
 import { makeTempDir, readBytesIfPresent, removeTempDir, safeUnlink } from '../core/safe-write.js';

@@ -1,4 +1,4 @@
-import { spawnSync } from 'child_process';
+import { spawnSync } from '../core/run-sync.js';
 import { existsSync, readdirSync, readFileSync, type Dirent } from 'fs';
 import { dirname, join, resolve } from 'path';
 import { findFafFile, readFaf, readFafRaw, withKernel } from '../interop/faf.js';

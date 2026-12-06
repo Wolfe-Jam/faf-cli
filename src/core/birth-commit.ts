@@ -9,7 +9,7 @@
  * added, so the true first commit may be missing. faf says so rather than
  * report a match it did not see.
  */
-import { spawnSync } from 'child_process';
+import { spawnSync } from './run-sync.js';
 import { birthCertificateOf, type BirthCertificate } from './faf-dna.js';
 
 /** The fields that make a birth certificate. Any change to one is a reissue. */

@@ -14,7 +14,7 @@
  * Engine reuses slots.ts (the 33-slot registry); scores come from the WASM
  * kernel (faf_score is NOT persisted in .faf — each side is scored fresh).
  */
-import { execFileSync } from 'child_process';
+import { execFileSync } from '../core/run-sync.js';
 import { readFileSync, existsSync } from 'fs';
 import { dirname, resolve } from 'path';
 import type { FafData } from '../core/types.js';
