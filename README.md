@@ -153,23 +153,15 @@ faf memory etch "a durable fact" --id my-fact
 faf memory show
 ```
 
-### What's New in v8.13.2
+### What's New in v8.14.0 — The Every Stack Edition
 
-- **project.html names the facts file as the other files do, never this machine's path** ([#300](https://github.com/Wolfe-Jam/faf-cli/issues/300)): the footer, title, eyebrow and description use `project.faf`, `.faf` or `../project.faf`.
-- **A `project.faf` that links to another file is named `project.faf`** ([#296](https://github.com/Wolfe-Jam/faf-cli/issues/296)), not the linked file's name.
-- **`faf taf setup` uses taf-git 3.0.2** ([#295](https://github.com/Wolfe-Jam/faf-cli/pull/295)).
-- **v8.13.1:** `factsRefFor` is a root export ([#293](https://github.com/Wolfe-Jam/faf-cli/pull/293)), so the MCP servers name the facts file the way `faf export` does.
+**Python repos, and every stack faf-cli reads, now take their name, type and description from what their own manifest declares, the way package.json always did.**
 
-#### v8.13.0 — The Every Repo Edition
-
-**faf auto knows Cargo workspaces and Agent Plugins, and AGENTS.md carries the release gate and the CI checks.**
-
-- **Cargo workspaces.** `faf auto` reads the member crate that names the project (named like the folder, the only member, or the members' common prefix): its name, its crate kind for the type, and its `description` as the goal suggestion. On axum: `name: axum`, `type: library  # found: axum/Cargo.toml (workspace member axum): src/lib.rs`.
-- **`agent-plugin`, a new app-type** for Agent Plugins packages (`plugin.json` / `mcp.json` with the agent-plugins.org `$schema`, no code). 11 slots: the project, the six W's, the format and where it ships. Nothing to build, so a plugin can reach ✪ 100%.
-- **AGENTS.md: Before a release and CI.** What `npm publish` runs first, and the repo's own commands each GitHub Actions check runs on a change, read from `package.json` and `.github/workflows/`, never guessed. The same sections [agents-md-facts](https://github.com/Wolfe-Jam/agents-md-facts) writes; a test checks they match.
-- **`faf auto` runs `init` if there is no project.faf**, so a first `auto` prints what `faf init` prints, birth certificate included.
-- **CLAUDE.md's `@AGENTS.md` import everywhere:** `syncClaudeMd()` gives tools that write through the library (the MCP servers) the block `faf sync` writes, and `faf export --agents` says in one line when CLAUDE.md doesn't import AGENTS.md yet.
-- **Windows:** a project with no name of its own is named after its folder, not its whole path.
+- **Python, read from what it declares** ([#313](https://github.com/Wolfe-Jam/faf-cli/pull/313)): pyproject.toml, setup.cfg, setup.py (never run), requirements files and Pipfile give the name, the type (MCP server, backend, CLI, data-science or library, each with a `# found:`), the runtime as declared, the package manager, the build backend and PyPI as hosting. Trove classifiers suggest `who`, `when` and `what`.
+- **Every stack names the project from its manifest** ([#314](https://github.com/Wolfe-Jam/faf-cli/pull/314)): Cargo.toml, pubspec.yaml, go.mod, .csproj, pom.xml and Gradle, .gemspec, Package.swift and build.zig.zon, not the folder name. Their descriptions are suggested for the goal and `what`, confirmed in `faf go`. A Maven parent or a workspace root is named by its member (`guava-parent` → guava).
+- **Every number reads as written** ([#303](https://github.com/Wolfe-Jam/faf-cli/issues/303)): `2026.10` stays `2026.10` in AGENTS.md, CLAUDE.md, GEMINI.md, .cursorrules, Copilot's instructions and project.html.
+- **A project.html from an older release is replaced, not refused** ([#307](https://github.com/Wolfe-Jam/faf-cli/issues/307)).
+- **v8.13.1–8.13.2:** project.html never prints this machine's path, a linked `project.faf` keeps its own name, `faf taf setup` uses taf-git 3.0.2, and `factsRefFor` is a root export.
 
 Earlier editions: [CHANGELOG.md](./CHANGELOG.md) · [Releases](https://github.com/Wolfe-Jam/faf-cli/releases)
 
@@ -232,6 +224,7 @@ For a specific agent: [Grok, xAI & Cursor 👀](docs/faf-cli-for-agents.md) · [
 
 Pivotal releases — full history in [CHANGELOG.md](./CHANGELOG.md):
 
+- **v8.14 — Every Stack** — Python and every stack read from what the manifest declares: name, type, description.
 - **v8.13 — Every Repo** — Cargo workspaces and Agent Plugins; AGENTS.md carries the release gate and the CI checks.
 - **v8.12 — One Source** — every agent file keeps to its lane; CLAUDE.md imports AGENTS.md.
 - **v8.11 — Project Facts** — the six W's reach every agent file; AGENTS.md points to project.faf.
@@ -285,7 +278,7 @@ src/
 bun run test                   # the full suite: WJTTC tiers + e2e
 ```
 
-2,800+ tests run on every pull request and push to main, on Ubuntu and macOS; Windows runs them too, and Node 22 / 24 jobs smoke-test the build and the packed CLI.
+3,094 tests run on every pull request and push to main, on Ubuntu and macOS; Windows runs them too, and Node 22 / 24 jobs smoke-test the build and the packed CLI.
 
 - **WJTTC Build Resilience** — regression classes locked.
 - **WJTTC Kernel Stress** — WASM kernel boundary tests.
