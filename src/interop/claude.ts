@@ -150,6 +150,9 @@ export function renderClaudeMd(data: FafData, factsRef = 'project.faf', opts: Cl
     lines.push('');
   }
 
+  // Stack and Context mirror project.faf rather than import it (#274):
+  // measured with dokimi repo reach (Claude Code 2.1.335), an `@project.faf`
+  // line loaded the file in 0 of 3 scenarios, so the facts are written here.
   // Stack — only non-ignored slots
   const stack = data.stack ?? {};
   const stackEntries: string[] = [];
