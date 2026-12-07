@@ -874,7 +874,7 @@ const JS_PACKAGE_MANAGERS = new Set(['npm', 'pnpm', 'yarn', 'bun']);
 function declaredPackageManager(dir: string): string {
   const declared = (readPackageJson(dir) as { packageManager?: unknown } | null)?.packageManager;
   if (typeof declared !== 'string') {return '';}
-  const name = /^([a-z]+)@/i.exec(declared.trim())?.[1]?.toLowerCase() ?? '';
+  const name = /^([a-z]+)(?:@|$)/i.exec(declared.trim())?.[1]?.toLowerCase() ?? '';
   return JS_PACKAGE_MANAGERS.has(name) ? name : '';
 }
 
@@ -1020,7 +1020,8 @@ export function detectCommands(dir: string, pkg: PackageJson | null): Record<str
   // From package.json scripts (most reliable)
   if (pkg?.scripts) {
     // The runner the repo declares (packageManager), else its lockfile's, else npm
-    const runner = scriptRunner(declaredPackageManager(dir), LOCKFILES.find(([f]) => repoExists(dir, f))?.[1] ?? '');
+    const lockfile = LOCKFILES.find(([f]) => repoExists(dir, f))?.[1] ?? (repoExists(dir, 'pnpm-workspace.yaml') ? 'pnpm' : '');
+    const runner = scriptRunner(declaredPackageManager(dir), lockfile);
     for (const key of ['build', 'test', 'lint', 'dev', 'start']) {
       if (pkg.scripts[key]) {commands[key] = `${runner} ${key}`;}
     }

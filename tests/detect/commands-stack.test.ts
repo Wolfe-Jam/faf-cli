@@ -72,7 +72,7 @@ describe('ENGINE: Python, when it is the repo\'s own stack', () => {
 
   test('tox or nox, when configured, runs the tests', () => {
     expect(commandsOf({ 'pyproject.toml': PYPROJECT(), 'tox.ini': '[tox]\nenv_list = py312\n' }).test).toBe('tox');
-    expect(commandsOf({ 'pyproject.toml': PYPROJECT(), 'noxfile.py': 'import nox\n' }).test).toBe('nox');
+    expect(commandsOf({ 'pyproject.toml': PYPROJECT(), 'noxfile.py': 'import nox\n\n@nox.session\ndef test(session):\n    pass\n' }).test).toBe('nox -s test');
   });
 
   test('a pyproject without a test setup or linter config gets only the build', () => {
@@ -103,11 +103,11 @@ describe('ENGINE: C# / .NET', () => {
   const tests = '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.0.0" /><PackageReference Include="xunit" Version="2.9.0" /></ItemGroup></Project>\n';
 
   test('a project with a test project two folders down: dotnet build and dotnet test', () => {
-    expect(commandsOf({ 'Gullwing.csproj': lib, 'tests/Gullwing.Tests/Gullwing.Tests.csproj': tests })).toEqual({ build: 'dotnet build', test: 'dotnet test' });
+    expect(commandsOf({ 'Gullwing.csproj': lib, 'tests/Gullwing.Tests/Gullwing.Tests.csproj': tests })).toEqual({ build: 'dotnet build Gullwing.csproj', test: 'dotnet test Gullwing.csproj' });
   });
 
   test('a solution with no test project: dotnet build only', () => {
-    expect(commandsOf({ 'Gullwing.sln': '', 'src/Gullwing/Gullwing.csproj': lib })).toEqual({ build: 'dotnet build' });
+    expect(commandsOf({ 'Gullwing.sln': '', 'src/Gullwing/Gullwing.csproj': lib })).toEqual({ build: 'dotnet build Gullwing.sln' });
   });
 });
 
@@ -125,7 +125,8 @@ describe('ENGINE: Ruby, through bundle exec beside a Gemfile', () => {
   });
 
   test('a Rails app: bin/rails test', () => {
-    expect(commandsOf({ Gemfile: 'gem "rails"\n', 'bin/rails': '#!/usr/bin/env ruby\n' })).toEqual({ test: 'bin/rails test' });
+    expect(commandsOf({ Gemfile: 'gem "rails"\n', 'bin/rails': '#!/usr/bin/env ruby\n', 'test/test_helper.rb': '' })).toEqual({ test: 'bin/rails test' });
+    expect(commandsOf({ Gemfile: 'gem "rails"\n', 'bin/rails': '#!/usr/bin/env ruby\n' })).toEqual({});
   });
 });
 
@@ -154,5 +155,66 @@ describe('BRAKE: a Makefile target that only starts with "build" is not the buil
   test('build-constraints is not taken; build-all is', () => {
     expect(interrogateBuildFiles(repo({ Makefile: 'test:\n\tpytest\nbuild-constraints:\n\tpip-compile\n' })).commands).toEqual({ test: 'make test' });
     expect(interrogateBuildFiles(repo({ Makefile: 'build-all:\n\tgo build ./...\n' })).commands).toEqual({ build: 'make build-all' });
+  });
+});
+
+describe('BRAKE: review of #318 — only what the repo sets up', () => {
+  const PY = PYPROJECT('\n[project.optional-dependencies]\ndev = ["pytest"]\n');
+
+  test('a tox.ini holding only flake8 or pytest settings is not tox', () => {
+    expect(commandsOf({ 'pyproject.toml': PY, 'tox.ini': '[flake8]\nmax-line-length = 100\n' }).test).toBe('pytest');
+    expect(commandsOf({ 'setup.py': 'from setuptools import setup\nsetup(name="tide")\n', 'tox.ini': '[pytest]\ntestpaths = tests\n' }).test).toBe('pytest');
+    expect(commandsOf({ 'pyproject.toml': PY, 'tox.ini': '[testenv]\ncommands = pytest\n' }).test).toBe('tox');
+    expect(commandsOf({ 'pyproject.toml': PY, 'setup.cfg': '[tox:tox]\nenvlist = py312\n' }).test).toBe('tox');
+  });
+
+  test('nox runs its test session by name; a docs-only noxfile is not the tests', () => {
+    expect(commandsOf({ 'pyproject.toml': PY, 'noxfile.py': 'import nox\n\n@nox.session\ndef docs(session):\n    session.run("sphinx-build")\n' }).test).toBe('pytest');
+    expect(commandsOf({ 'pyproject.toml': PY, 'noxfile.py': 'import nox\n\n@nox.session(python=["3.12"])\ndef tests(session):\n    session.run("pytest")\n' }).test).toBe('nox -s tests');
+  });
+
+  test('a Poetry app in non-package mode builds nothing', () => {
+    const c = commandsOf({ 'pyproject.toml': '[build-system]\nrequires = ["poetry-core"]\nbuild-backend = "poetry.core.masonry.api"\n\n[tool.poetry]\nname = "tideapp"\npackage-mode = false\n', 'poetry.lock': '', 'manage.py': '' });
+    expect(c.build).toBeUndefined();
+  });
+
+  test('dotnet only for SDK-style projects, and only with one target', () => {
+    const lib = '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>\n';
+    expect(commandsOf({ 'CMakeLists.txt': '', 'tide.sln': '', 'tide.vcxproj': '<Project DefaultTargets="Build"></Project>\n' })).toEqual({});
+    expect(commandsOf({ 'requirements.txt': 'flask\n', 'app.py': '', 'tide.sln': '', 'tide.pyproj': '<Project></Project>\n' })).toEqual({});
+    expect(commandsOf({ 'A.csproj': lib, 'B.csproj': lib })).toEqual({});
+    expect(commandsOf({ 'Tide.sln': '', 'Tide.csproj': lib })).toEqual({ build: 'dotnet build Tide.sln' });
+    expect(commandsOf({ 'Tide.fsproj': '<Project Sdk="Microsoft.NET.Sdk"></Project>\n' })).toEqual({ build: 'dotnet build Tide.fsproj' });
+  });
+
+  test('Ruby: direct dependencies only; Standard is standardrb; not beside another stack', () => {
+    const lock = 'GEM\n  specs:\n    rubocop (1.60.0)\n    standard (1.30.0)\n      rubocop (~> 1.60)\n';
+    expect(commandsOf({ Gemfile: 'gem "standard"\n', 'Gemfile.lock': lock, Rakefile: 'require "standard/rake"\n' }).lint).toBe('bundle exec standardrb');
+    expect(commandsOf({ 'go.mod': 'module x\n', Gemfile: 'gem "rubocop"\n', 'Gemfile.lock': lock }).lint).toBeUndefined();
+    expect(commandsOf({ Gemfile: 'gem "fastlane"\n', 'Gemfile.lock': lock })).toEqual({});
+  });
+
+  test('a Rakefile test task is run by its own name', () => {
+    expect(commandsOf({ Gemfile: 'gem "rake"\ngem "minitest"\n', Rakefile: 'Rake::TestTask.new(:spec)\n', 'test/x_test.rb': '' }).test).toBe('bundle exec rake spec');
+    expect(commandsOf({ Gemfile: 'gem "rake"\n', Rakefile: 'Rake::TestTask.new do |t|\nend\n' }).test).toBe('bundle exec rake test');
+    expect(commandsOf({ Gemfile: 'gem "rspec-core"\ngem "rspec-expectations"\n' }).test).toBe('bundle exec rspec');
+  });
+
+  test('a Package.swift beside a package.json ships to iOS: no swift test; comments do not count', () => {
+    const js = JSON.stringify({ name: 'tide-plugin', scripts: { build: 'tsc', lint: 'eslint .' } });
+    expect(commandsOf({ 'package.json': js, 'Package.swift': 'let package = Package(name: "TidePlugin", targets: [.testTarget(name: "T")])\n' }))
+      .toEqual({ build: 'npm run build', lint: 'npm run lint' });
+    expect(commandsOf({ 'Package.swift': 'let package = Package(name: "Q", targets: [.target(name: "Q")\n// , .testTarget(name: "QT")\n])\n' }).test).toBeUndefined();
+  });
+
+  test('pnpm from pnpm-workspace.yaml, or a packageManager with no version', () => {
+    const scripts = { name: 'q', scripts: { build: 'tsc' } };
+    expect(commandsOf({ 'package.json': JSON.stringify(scripts), 'pnpm-workspace.yaml': 'packages:\n  - packages/*\n' }).build).toBe('pnpm run build');
+    expect(commandsOf({ 'package.json': JSON.stringify({ ...scripts, packageManager: 'pnpm' }), 'package-lock.json': '{}' }).build).toBe('pnpm run build');
+  });
+
+  test('Makefile test and lint targets count by their whole name', () => {
+    expect(interrogateBuildFiles(repo({ Makefile: 'test-requirements:\n\tpip-compile\nlint-docs:\n\tvale docs\n' })).commands ?? {}).toEqual({});
+    expect(interrogateBuildFiles(repo({ Makefile: 'test-all:\n\tpytest\nlint:\n\truff check .\n' })).commands).toEqual({ test: 'make test-all', lint: 'make lint' });
   });
 });
