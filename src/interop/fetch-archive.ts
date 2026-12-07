@@ -123,7 +123,7 @@ export function archiveUrl(slug: string, ref?: string): string {
  * Call `cleanup()` when done, in a `finally`.
  *
  * ```ts
- * import { fetchRepoArchive } from 'faf-cli/fetch';
+ * import { fetchRepoArchive } from 'faf-cli/fetch-archive'; // no git: Worker-safe
  * import { authorFafFromRepo } from 'faf-cli';
  * const repo = await fetchRepoArchive('tokio-rs/axum');
  * try {
