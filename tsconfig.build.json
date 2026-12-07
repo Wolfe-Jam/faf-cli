@@ -9,6 +9,6 @@
     "outDir": "./dist",
     "noEmit": false
   },
-  "include": ["src/index.ts", "src/fetch.ts"],
+  "include": ["src/index.ts", "src/fetch.ts", "src/fetch-archive.ts"],
   "exclude": ["node_modules", "dist", "tests"]
 }
