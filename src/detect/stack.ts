@@ -1,4 +1,4 @@
-import { languageBytes, mainLanguageFromBytes } from './language-bytes.js';
+import { languageCount, mainLanguageFromBytes } from './language-bytes.js';
 import type { FafData, SlotDef } from '../core/types.js';
 import { basename } from 'path';
 import { manifestIdentity } from './identity.js';
@@ -58,7 +58,7 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
   const isPolyglot = detection.found.some(f => f.startsWith('polyglot:'));
   // Not polyglot: the manifest's language when the repo's bytes back it (the
   // twin check), else the language with the most code (language-bytes.ts).
-  const byBytes = isPolyglot ? null : mainLanguageFromBytes(detectLanguage(dir), languageBytes(dir));
+  const byBytes = isPolyglot ? null : mainLanguageFromBytes(detectLanguage(dir), languageCount(dir));
   const language = (isPolyglot && detectPolyglotLanguage(dir)) || byBytes?.language || detectLanguage(dir);
   const runtime = detectRuntime(dir);
   const pkgManager = detectPackageManager(dir);

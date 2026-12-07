@@ -130,7 +130,7 @@ export function serializeFaf(data: FafData): string {
   if (meta?.language) {
     const why = meta.language;
     text = text.replace(/^(\s+main_language:\s+\S.*?)(\s*)$/m, (match, prefix: string, trailing: string) =>
-      trailing.includes('#') || prefix.includes('#') ? match : `${prefix}  # found: ${why}`,
+      trailing.includes('#') || /\s#/.test(prefix) ? match : `${prefix}  # found: ${why}`,
     );
   }
 

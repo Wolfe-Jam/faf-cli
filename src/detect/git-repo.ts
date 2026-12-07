@@ -15,7 +15,7 @@ import { primaryPython } from './python.js';
 import type { FafData } from '../core/types.js';
 import { assembleFreshFaf } from './assemble.js';
 import { detectLanguage, readPackageJson } from './scanner.js';
-import { languageBytesFrom, mainLanguageFromBytes } from './language-bytes.js';
+import { languageCountFrom, mainLanguageFromBytes } from './language-bytes.js';
 import { repoNameFromUrl } from './git-url.js';
 
 // The URL gate and repo name live in git-url.ts (no imports), so the fetch
@@ -58,7 +58,7 @@ export function authorFafFromRepo(dir: string, opts: AuthorFafFromRepoOptions = 
   const meta = (data as FafData & { _meta?: { found?: string[]; language?: string } })._meta;
   const polyglot = meta?.found?.some((f) => f.startsWith('polyglot:')) ?? false;
   if (opts.languages && data.project && !polyglot) {
-    const picked = mainLanguageFromBytes(detectLanguage(dir), languageBytesFrom(opts.languages));
+    const picked = mainLanguageFromBytes(detectLanguage(dir), languageCountFrom(opts.languages));
     data.project.main_language = picked.language;
     if (meta) {
       if (picked.why) {

@@ -9,7 +9,8 @@
  * Installed or vendored folders are not counted.
  */
 import { join } from 'path';
-import { readRepoDir, statRepoFile } from '../core/safe-write.js';
+import { lstatSync, readdirSync, type Dirent } from 'fs';
+import { repoFile } from '../core/safe-write.js';
 
 /** Extension (lower case, with the dot) → language, by GitHub's names. Only
  *  extensions that name one programming language; ambiguous ones (`.v`, `.d`,
@@ -102,13 +103,17 @@ const EXT: Record<string, string> = {
   '.cob': 'COBOL',
 };
 
-/** Folders whose files are installed, vendored, built or cached: not the
- *  repo's own code, as GitHub's linguist treats them. */
+/** Folders not counted: installed, vendored, built, cached, or not the code
+ *  itself (docs, examples, test fixtures), as GitHub's linguist leaves out
+ *  vendored and documentation paths. Every dot folder is left out too
+ *  (.yarn, .wrangler, .vercel, .git): tool state, never source, and often on
+ *  your machine only, so the count matches what fafHub reads. */
 const NOT_OURS = new Set([
-  '.git',
   'node_modules',
   'bower_components',
+  'jspm_packages',
   'vendor',
+  'vendors',
   'third_party',
   'third-party',
   'thirdparty',
@@ -116,57 +121,118 @@ const NOT_OURS = new Set([
   'deps',
   'dist',
   'build',
+  '_build',
   'out',
   'target',
-  '.next',
-  '.nuxt',
-  '.svelte-kit',
-  '.output',
+  'obj',
+  'cdk.out',
+  'storybook-static',
   'coverage',
+  'htmlcov',
   '__pycache__',
-  '.venv',
   'venv',
+  'env',
   'site-packages',
-  '.tox',
   'Pods',
   'Carthage',
-  '.gradle',
-  '.idea',
-  '.vscode',
+  'DerivedData',
+  'docs',
+  'doc',
+  'documentation',
+  'examples',
+  'example',
+  'samples',
+  'fixtures',
+  '__fixtures__',
+  'testdata',
+  'test-data',
+  'test_data',
+  '__snapshots__',
 ]);
 
 /** Generated or minified files, which say nothing about the language written. */
-const GENERATED = /(\.min\.(js|css)|\.bundle\.js|-lock\.json|\.lock|\.pb\.go|_pb2\.py|\.generated\.\w+|\.d\.ts)$/i;
+const GENERATED =
+  /(\.min\.(js|css)|\.bundle\.js|-lock\.json|\.lock|\.pb\.(go|cc|h)|_pb2(_grpc)?\.py|\.g\.dart|\.freezed\.dart|\.designer\.cs|\.generated\.\w+|_generated\.\w+|\.d\.ts)$|^zz_generated/i;
 
-/** A walk stops after this many entries (a huge repo is counted in part). */
+/** A walk stops after this many entries; the folders are walked in name order,
+ *  so where it stops is the same on every machine, and the count says so. */
 const MAX_ENTRIES = 60_000;
 
-/** Bytes per language as a forge counts them (GitHub's /languages): use them
- *  in place of a count from the files when the folder holds only part of the
- *  repo (an archive read past its budget). Same order and shape as languageBytes. */
-export function languageBytesFrom(counts: Record<string, number>): Array<[string, number]> {
-  return Object.entries(counts)
-    .filter(([l, b]) => b > 0 && Object.values(EXT).includes(l))
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+/** What the forge counts that is not code (markup, styles, data, docs, build files). */
+const NOT_CODE = new Set([
+  'HTML',
+  'CSS',
+  'SCSS',
+  'Sass',
+  'Less',
+  'Stylus',
+  'MDX',
+  'Markdown',
+  'TeX',
+  'Roff',
+  'reStructuredText',
+  'AsciiDoc',
+  'Dockerfile',
+  'Makefile',
+  'CMake',
+  'Meson',
+  'M4',
+  'JSON',
+  'YAML',
+  'TOML',
+  'XML',
+  'CSV',
+  'Text',
+  'SVG',
+  'Jinja',
+  'Handlebars',
+]);
+
+/** The repo's code by language, and what the count could not weigh as code. */
+export interface LanguageCount {
+  /** Bytes of code per language, largest first. */
+  bytes: Array<[language: string, bytes: number]>;
+  /** Bytes in Jupyter notebooks: Python's for the manifest check, never a
+   *  main language of their own. */
+  notebooks: number;
+  /** True when the walk stopped at MAX_ENTRIES. */
+  partial: boolean;
 }
 
-/** Bytes of code per language, largest first. */
-export function languageBytes(dir: string): Array<[language: string, bytes: number]> {
+/** The count as a forge gives it (GitHub's /languages), for a folder that
+ *  holds only part of the repo (an archive read past its budget). */
+export function languageCountFrom(counts: Record<string, number>): LanguageCount {
+  const bytes = Object.entries(counts)
+    .filter(([l, b]) => b > 0 && !NOT_CODE.has(l) && l !== 'Jupyter Notebook')
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return { bytes, notebooks: counts['Jupyter Notebook'] ?? 0, partial: false };
+}
+
+/** Count the code in the project folder `dir` from its files' sizes. */
+export function languageCount(dir: string): LanguageCount {
+  const root = repoFile(dir, '.');
   const totals = new Map<string, number>();
+  let headers = 0;
+  let notebooks = 0;
   let seen = 0;
-  const walk = (rel: string): void => {
-    const entries = readRepoDir(dir, rel);
-    if (!entries) {
+  let partial = false;
+  const walk = (abs: string): void => {
+    let entries: Dirent[];
+    try {
+      entries = readdirSync(abs, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    } catch {
       return;
     }
     for (const e of entries) {
       if (++seen > MAX_ENTRIES) {
+        partial = true;
         return;
       }
-      if (e.isSymbolicLink()) {
+      // Links are not followed or counted; dot entries are tool state.
+      if (e.isSymbolicLink() || e.name.startsWith('.')) {
         continue;
       }
-      const child = rel === '.' ? e.name : join(rel, e.name);
+      const child = join(abs, e.name);
       if (e.isDirectory()) {
         if (!NOT_OURS.has(e.name)) {
           walk(child);
@@ -177,16 +243,41 @@ export function languageBytes(dir: string): Array<[language: string, bytes: numb
         continue;
       }
       const dot = e.name.lastIndexOf('.');
-      const lang = dot > 0 ? EXT[e.name.slice(dot).toLowerCase()] : undefined;
-      if (!lang) {
+      const ext = dot > 0 ? e.name.slice(dot).toLowerCase() : '';
+      const lang = EXT[ext];
+      if (!lang && ext !== '.ipynb') {
         continue;
       }
-      const size = statRepoFile(dir, child)?.size ?? 0;
-      totals.set(lang, (totals.get(lang) ?? 0) + size);
+      let size = 0;
+      try {
+        size = lstatSync(child).size;
+      } catch {
+        continue;
+      }
+      if (ext === '.ipynb') {
+        notebooks += size;
+      } else if (ext === '.h') {
+        headers += size;
+      } else {
+        totals.set(lang, (totals.get(lang) ?? 0) + size);
+      }
     }
   };
-  walk('.');
-  return [...totals.entries()].filter(([, b]) => b > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  if (root) {
+    walk(root);
+  }
+  // A `.h` is C++'s when the repo's C++ source outweighs its C, else C's.
+  if (headers > 0) {
+    const owner = (totals.get('C++') ?? 0) > (totals.get('C') ?? 0) ? 'C++' : 'C';
+    totals.set(owner, (totals.get(owner) ?? 0) + headers);
+  }
+  const bytes = [...totals.entries()].filter(([, b]) => b > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return { bytes, notebooks, partial };
+}
+
+/** Bytes of code per language, largest first. */
+export function languageBytes(dir: string): Array<[language: string, bytes: number]> {
+  return languageCount(dir).bytes;
 }
 
 /** Languages that are one family for the main-language call: a manifest that
@@ -219,38 +310,54 @@ export const MIN_CODE_BYTES = 10 * 1024;
  *  for an app's docs site), and the language with the most bytes is the answer. */
 export const MANIFEST_MIN_SHARE = 0.2;
 
+/** Inside a family, another member takes the call from the manifest's
+ *  language only with this many times its bytes (a committed bundle or a
+ *  vendored .cjs is not a repo written in JavaScript). */
+export const MEMBER_MARGIN = 2;
+
 /**
  * The twin check for main_language: the manifest's answer stands when the
  * repo's bytes back it (its language family has at least MANIFEST_MIN_SHARE
- * of the code); otherwise the language with the most bytes of code. With no
- * code counted, the manifest's answer (or '') stands as it was.
+ * of the code; a Python manifest counts the notebooks); otherwise the
+ * language with the most bytes of code. With too little code to weigh, the
+ * manifest's answer (or '') stands as it was.
  */
-export function mainLanguageFromBytes(fromManifest: string, bytes: Array<[string, number]>): { language: string; why: string | null } {
-  const total = bytes.reduce((n, [, b]) => n + b, 0);
+export function mainLanguageFromBytes(fromManifest: string, count: LanguageCount): { language: string; why: string | null } {
+  const { bytes } = count;
+  const notebooks = count.notebooks;
+  const code = bytes.reduce((n, [, b]) => n + b, 0);
+  const total = code + notebooks;
   // Too little code to weigh (a new project, a list of links): the manifest's
   // answer stands, or none.
-  if (total < MIN_CODE_BYTES) {
+  if (code < MIN_CODE_BYTES) {
     return { language: fromManifest, why: null };
   }
-  const [top] = bytes[0];
+  const part = count.partial ? ', counted in part' : '';
+  const [top, topBytes] = bytes[0];
   if (!fromManifest) {
-    return { language: top, why: `${top} has the most code (${pct(bytes[0][1], total)})` };
+    return { language: top, why: `${top} has the most code (${pct(topBytes, code)}${part})` };
   }
   const fam = FAMILY[fromManifest] ?? fromManifest;
   const inFamily = bytes.filter(([l]) => (FAMILY[l] ?? l) === fam);
-  const share = inFamily.reduce((n, [, b]) => n + b, 0) / total;
+  const familyBytes = inFamily.reduce((n, [, b]) => n + b, 0) + (fromManifest === 'Python' ? notebooks : 0);
+  const share = familyBytes / total;
   if (share >= MANIFEST_MIN_SHARE) {
-    // The family stands; within it, the bytes pick the member (a repo typed
-    // with Flow or JSDoc is JavaScript though a tsconfig is there).
-    const [member, memberBytes] = inFamily[0];
-    if (member !== fromManifest && FAMILY[fromManifest] && memberBytes > (bytes.find(([l]) => l === fromManifest)?.[1] ?? 0)) {
-      return { language: member, why: `${member} has more code than ${fromManifest} (${pct(memberBytes, total)})` };
+    // The family stands; within it, the bytes pick the member only by a clear
+    // margin (a repo typed with Flow or JSDoc is JavaScript though a tsconfig
+    // is there; a committed bundle is not).
+    const own = bytes.find(([l]) => l === fromManifest)?.[1] ?? 0;
+    const lead = inFamily[0];
+    if (lead && lead[0] !== fromManifest && FAMILY[fromManifest] && lead[1] >= MEMBER_MARGIN * own) {
+      return {
+        language: lead[0],
+        why: `${lead[0]} has ${own ? `${Math.round(lead[1] / own)}× the code of` : 'the code, not'} ${fromManifest} (${pct(lead[1], code)}${part})`,
+      };
     }
     return { language: fromManifest, why: null };
   }
   return {
     language: top,
-    why: `${top} has the most code (${pct(bytes[0][1], total)}); the ${fromManifest} manifest covers ${Math.round(share * 100)}% of it`,
+    why: `${top} has the most code (${pct(topBytes, code)}${part}); the ${fromManifest} manifest covers ${Math.round(share * 100)}% of it`,
   };
 }
 
