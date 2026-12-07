@@ -79,7 +79,10 @@ export function factsOf(content: string): string {
 }
 
 /** `v1:<sha256 hex>` of {@link factsOf}. WebCrypto, so it runs the same in
- *  Node, Bun, a browser and a Cloudflare Worker. */
+ *  Node, Bun, a browser and a Cloudflare Worker. Pass the file's text as fafHub
+ *  reads it: `new TextDecoder('utf-8').decode(bytes)`, which drops a leading
+ *  BOM (`readFileSync(p, 'utf-8')` keeps it, and a file that falls back to its
+ *  text would then hash differently). */
 export async function factsHash(content: string): Promise<string> {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(factsOf(content)));
   const hex = [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
