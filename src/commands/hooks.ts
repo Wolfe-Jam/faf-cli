@@ -29,7 +29,7 @@
  *  - The hook skips entirely (zero cost) when no `.faf` is staged, and when
  *    `faf` isn't on PATH.
  */
-import { execFileSync } from 'child_process';
+import { execFileSync } from '../core/run-sync.js';
 import { existsSync, readFileSync, realpathSync, statSync } from 'fs';
 import { resolve, dirname, relative, isAbsolute, sep } from 'path';
 import { NotWrittenError, SafePathError, resolveInside, safeWriteFile } from '../core/safe-write.js';

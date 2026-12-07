@@ -58,6 +58,7 @@
 import {
   accessSync,
   closeSync,
+  fstatSync,
   constants,
   existsSync,
   fchmodSync,
@@ -69,6 +70,7 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  readSync,
   readlinkSync,
   realpathSync,
   renameSync,
@@ -857,6 +859,66 @@ export function removeTempDir(dir: string): void {
   if (!TEMP_DIRS.has(dir)) {throw new Error(`${dir} is not a temp folder faf made — not removed`);}
   rmSync(dir, { recursive: true, force: true });
   TEMP_DIRS.delete(dir);
+}
+
+/** The files a child process faf runs reads and writes in place of pipes
+ *  (src/core/run-sync.ts, #289): `stdin` holds `input` (or is null), and
+ *  `stdout` and `stderr` are new, empty files for the child to write. */
+/** The open files a child writes its stdout and stderr to. */
+export interface ChildFiles {
+  stdout: number;
+  stderr: number;
+}
+
+/** What is in an open file, read from its start through its descriptor. */
+function readOpen(fd: number): Buffer {
+  const size = fstatSync(fd).size;
+  const buf = Buffer.alloc(size);
+  let at = 0;
+  while (at < size) {
+    const n = readSync(fd, buf, at, size - at, at);
+    if (n === 0) {break;}
+    at += n;
+  }
+  return at === size ? buf : buf.subarray(0, at);
+}
+
+/** Run `spawn` with {@link ChildFiles} in a fresh temp folder faf made
+ *  ({@link makeTempDir}), then return what the child wrote to stdout and
+ *  stderr. On macOS and Linux the two files are unlinked as soon as they are
+ *  open: the child writes and faf reads through the open descriptors, and
+ *  nothing with a name holds the output, so a faf killed mid-run leaves no
+ *  output behind and `faf clear` cannot pull a file from under a running faf.
+ *  (Windows cannot unlink an open file: there they are removed with the
+ *  folder.) The folder is removed when `spawn` returns or throws. Null when no
+ *  temp folder can be made (an unwritable or missing TMPDIR, a full disk):
+ *  the caller runs the child as before, through pipes. No signal handler: an
+ *  interrupt acts as it always has. */
+export function withChildFiles<T>(
+  spawn: (files: ChildFiles) => T,
+): { result: T; stdout: Buffer; stderr: Buffer } | null {
+  let dir: string;
+  try {
+    dir = makeTempDir('faf-run-');
+  } catch {
+    return null;
+  }
+  const opened: number[] = [];
+  try {
+    const open = (name: string): number => {
+      const path = join(dir, name);
+      const fd = openSync(path, 'wx+', 0o600);
+      opened.push(fd);
+      if (process.platform !== 'win32') {unlinkSync(path);}
+      return fd;
+    };
+    const files: ChildFiles = { stdout: open('stdout'), stderr: open('stderr') };
+    const result = spawn(files);
+    return { result, stdout: readOpen(files.stdout), stderr: readOpen(files.stderr) };
+  } finally {
+    for (const fd of opened) {closeSync(fd);}
+    removeTempDir(dir);
+  }
 }
 
 /** True when the folder `dir` carries makeTempDir's marker: a regular file

@@ -632,9 +632,9 @@ demo — FAF in action
   …
 ```
 
-### Remove cached clones: `faf clear`
+### Remove faf's temp folders: `faf clear`
 
-Deletes the temp folders `faf git` cloned into.
+Deletes the temp folders `faf git` cloned into (`faf-git-*`), and the empty `faf-run-*` folder a faf killed mid-run can leave.
 
 ```bash
 $ faf clear

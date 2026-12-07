@@ -1,4 +1,4 @@
-import { spawnSync } from 'child_process';
+import { spawnSync } from '../core/run-sync.js';
 import { readFileSync, statSync } from 'fs';
 import { join } from 'path';
 import { parse } from 'yaml';
