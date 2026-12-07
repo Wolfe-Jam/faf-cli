@@ -1,0 +1,409 @@
+/**
+ * The archive fetch: the second way to fetch a repo for `faf git`, with no git.
+ * One download of the archive GitHub serves for a commit, branch or tag
+ * (codeload), unpacked into a folder, so authorFafFromRepo reads it as it reads
+ * any folder. It runs where git can't: a Cloudflare Worker (nodejs_compat, its
+ * in-memory /tmp), a browser-like runtime with node:fs, or a locked-down CI.
+ *
+ * It needs only `fetch`, `DecompressionStream` and node:fs. It never imports
+ * child_process, so the archive path holds no git and no shell.
+ *
+ * What it reads matches the shallow clone `fetchRepo` makes, with three
+ * differences, each reported back:
+ *  - links (and devices, folders) are not written, as the clone takes link
+ *    placeholders out;
+ *  - a file over `maxFileBytes` is written EMPTY: it exists, so a check like
+ *    "is there a package-lock.json" still sees it, but its text is not read;
+ *  - files a repo marks `export-ignore` in .gitattributes are not in GitHub's
+ *    archive at all.
+ */
+import { join } from 'path';
+import { makeDirInside, makeTempDir, removeTempDir, safeWriteFile } from '../core/safe-write.js';
+import { githubRepoOf, normalizeGitUrl } from '../detect/git-url.js';
+
+/** Why an archive fetch failed: `url` (not a GitHub repo URL, or a bad ref),
+ *  `not-found` (private, renamed, empty or no such ref), `download` (GitHub
+ *  answered with an error, or the archive ended early), `empty` (no files). */
+export class FetchArchiveError extends Error {
+  constructor(
+    message: string,
+    readonly kind: 'url' | 'not-found' | 'download' | 'empty',
+    readonly status?: number,
+  ) {
+    super(message);
+    this.name = 'FetchArchiveError';
+  }
+}
+
+/** Caps on one read. The defaults hold a big repo (torvalds/linux) inside a
+ *  Worker's memory; a repo past them is read in part, and `truncated` says so. */
+export interface ArchiveLimits {
+  /** One file's text is read up to this size; a bigger file is written empty. */
+  maxFileBytes: number;
+  /** All file text written. */
+  maxTotalBytes: number;
+  /** Files written. */
+  maxFiles: number;
+  /** Unpacked archive bytes read before stopping. */
+  maxTarBytes: number;
+}
+
+export const ARCHIVE_LIMITS: Readonly<ArchiveLimits> = Object.freeze({
+  maxFileBytes: 512 * 1024,
+  maxTotalBytes: 40 * 1024 * 1024,
+  maxFiles: 15_000,
+  maxTarBytes: 300 * 1024 * 1024,
+});
+
+/** Folders that hold installed packages or caches, never a project's own facts.
+ *  Only names nobody commits on purpose: built output (`dist`, `build`) can be a
+ *  repo's own source, so it is read, as the clone reads it. */
+const SKIP_DIRS = new Set(['.git', 'node_modules', '__pycache__', '.venv', 'venv']);
+
+export interface FetchArchiveOptions {
+  /** A commit SHA, branch or tag; default the repo's default branch. */
+  ref?: string;
+  /** Give up after this many milliseconds (default 120 000). */
+  timeoutMs?: number;
+  /** A GitHub token, for a private repo. Default GITHUB_TOKEN, then GH_TOKEN. */
+  token?: string;
+  /** Caps on one read (merged over ARCHIVE_LIMITS). */
+  limits?: Partial<ArchiveLimits>;
+  /** The fetch to use (tests, a Worker's own fetch). Default globalThis.fetch. */
+  fetch?: typeof fetch;
+  /** The User-Agent GitHub sees. Default `faf-cli`. */
+  userAgent?: string;
+}
+
+export interface FetchedArchive {
+  /** The unpacked folder. Read it; don't keep it. */
+  dir: string;
+  /** The normalized URL, for authorFafFromRepo(dir, { repoUrl }). */
+  repoUrl: string;
+  /** The commit the archive holds (40 hex), from the archive itself; null if
+   *  GitHub didn't name it. Pin the .faf to this, not to the ref you asked for. */
+  commit: string | null;
+  /** Files written, and the bytes of text in them. */
+  files: number;
+  bytes: number;
+  /** Files written empty because they were over maxFileBytes. */
+  emptied: string[];
+  /** Why the read stopped early, or null when the whole archive was read. */
+  truncated: string | null;
+  /** Removes the temp folder. Safe to call more than once. */
+  cleanup(): void;
+}
+
+const REF = /^[A-Za-z0-9._/-]{1,200}$/;
+
+/** The codeload URL for owner/repo at ref (HEAD = the default branch). */
+export function archiveUrl(slug: string, ref?: string): string {
+  const r = ref ?? 'HEAD';
+  return `https://codeload.github.com/${slug}/tar.gz/${r.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+/**
+ * Fetch a GitHub repo as its archive and unpack it, for `faf git` without git.
+ * Call `cleanup()` when done, in a `finally`.
+ *
+ * ```ts
+ * import { fetchRepoArchive } from 'faf-cli/fetch';
+ * import { authorFafFromRepo } from 'faf-cli';
+ * const repo = await fetchRepoArchive('tokio-rs/axum');
+ * try {
+ *   const data = authorFafFromRepo(repo.dir, { repoUrl: repo.repoUrl });
+ *   console.log(repo.commit); // the commit those facts describe
+ * } finally {
+ *   repo.cleanup();
+ * }
+ * ```
+ */
+export async function fetchRepoArchive(url: string, options: FetchArchiveOptions = {}): Promise<FetchedArchive> {
+  let repoUrl: string;
+  try {
+    repoUrl = normalizeGitUrl(url);
+  } catch (e) {
+    throw new FetchArchiveError((e as Error).message, 'url');
+  }
+  const slug = githubRepoOf(repoUrl, { urlOnly: true });
+  if (!slug) {
+    throw new FetchArchiveError(`the archive fetch reads GitHub repos; ${repoUrl} is not one (fetchRepo clones any git host)`, 'url');
+  }
+  const { ref } = options;
+  if (ref !== undefined && (!REF.test(ref) || ref.split('/').some((p) => p === '' || p === '.' || p === '..'))) {
+    throw new FetchArchiveError(`not a ref faf accepts: ${JSON.stringify(ref)}`, 'url');
+  }
+  const limits: ArchiveLimits = { ...ARCHIVE_LIMITS, ...options.limits };
+  const doFetch = options.fetch ?? globalThis.fetch;
+  const token = options.token ?? process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN;
+
+  let res: Response;
+  const signal = AbortSignal.timeout(options.timeoutMs ?? 120_000);
+  try {
+    res = await doFetch(archiveUrl(slug, ref), {
+      headers: {
+        'User-Agent': options.userAgent ?? 'faf-cli',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      redirect: 'follow',
+      signal,
+    });
+  } catch (e) {
+    throw new FetchArchiveError(`could not download ${slug}: ${(e as Error).message}`, 'download');
+  }
+  if (res.status === 404) {
+    throw new FetchArchiveError(
+      `github.com/${slug}${ref ? `@${ref}` : ''} wasn't found: it may be private, renamed, empty, or the ref may not exist`,
+      'not-found',
+      404,
+    );
+  }
+  if (!res.ok || !res.body) {
+    throw new FetchArchiveError(`GitHub answered ${res.status} for github.com/${slug}`, 'download', res.status);
+  }
+
+  // A fresh temp folder of faf's own (makeTempDir, with faf's marker file);
+  // the repo goes in a subfolder beside the marker, as fetchRepo's clone does.
+  const tmp = makeTempDir('faf-archive-');
+  const dir = makeDirInside(tmp, 'repo');
+  let cleaned = false;
+  const cleanup = (): void => {
+    if (cleaned) {
+      return;
+    }
+    cleaned = true;
+    removeTempDir(tmp);
+  };
+
+  try {
+    const read = await unpack(res.body.pipeThrough(new DecompressionStream('gzip')), dir, limits);
+    if (read.files === 0) {
+      throw new FetchArchiveError(`github.com/${slug} has no files to read`, 'empty');
+    }
+    return { dir, repoUrl, ...read, cleanup };
+  } catch (e) {
+    cleanup();
+    if (e instanceof FetchArchiveError) {
+      throw e;
+    }
+    throw new FetchArchiveError(`could not read the archive of ${slug}: ${(e as Error).message}`, 'download');
+  }
+}
+
+/** Unpack a tar stream into dir. Exported for tests. */
+export async function unpack(
+  stream: ReadableStream<Uint8Array>,
+  dir: string,
+  limits: ArchiveLimits = ARCHIVE_LIMITS,
+): Promise<{
+  commit: string | null;
+  files: number;
+  bytes: number;
+  emptied: string[];
+  truncated: string | null;
+}> {
+  const out = {
+    commit: null as string | null,
+    files: 0,
+    bytes: 0,
+    emptied: [] as string[],
+    truncated: null as string | null,
+  };
+  const tar = new TarReader(stream.getReader());
+  const made = new Set<string>();
+  let longName: string | null = null;
+  let paxPath: string | null = null;
+
+  try {
+    for (;;) {
+      const h = await tar.header();
+      if (!h) {
+        break;
+      }
+      if (tar.consumed > limits.maxTarBytes) {
+        out.truncated = `the archive is over ${mb(limits.maxTarBytes)} unpacked; only the start was read`;
+        break;
+      }
+      // pax global header: GitHub puts the commit in its comment.
+      if (h.type === 'g') {
+        const c = parsePax(await tar.body(h.size)).comment;
+        if (c && /^[0-9a-f]{40}$/.test(c)) {
+          out.commit = c;
+        }
+        continue;
+      }
+      if (h.type === 'x') {
+        paxPath = parsePax(await tar.body(h.size)).path ?? null;
+        continue;
+      }
+      if (h.type === 'L') {
+        longName = new TextDecoder().decode(await tar.body(h.size)).replace(/\0[\s\S]*$/, '');
+        continue;
+      }
+
+      const full = paxPath ?? longName ?? h.name;
+      paxPath = null;
+      longName = null;
+      const parts = full.split('/').slice(1); // drop GitHub's "repo-sha/" folder
+      const rel = parts.join('/');
+      const isFile = h.type === '0' || h.type === '\0';
+      if (!rel || !isFile || parts.some((p) => p === '' || p === '.' || p === '..') || parts.slice(0, -1).some((p) => SKIP_DIRS.has(p))) {
+        await tar.skip(h.size);
+        continue;
+      }
+      // Past the budget, files at the repo's root are still written: they decide
+      // most facts, and the archive lists them after the folders.
+      const atRoot = parts.length === 1;
+      if (!atRoot && (out.files >= limits.maxFiles || out.bytes + Math.min(h.size, limits.maxFileBytes + 1) > limits.maxTotalBytes)) {
+        out.truncated ??= `the repo has more than one read takes (${limits.maxFiles} files or ${mb(limits.maxTotalBytes)}); files at its root were read, the rest of its folders were not`;
+        await tar.skip(h.size);
+        continue;
+      }
+      let data: Uint8Array;
+      if (h.size > limits.maxFileBytes) {
+        await tar.skip(h.size);
+        data = new Uint8Array(0);
+        out.emptied.push(rel);
+      } else {
+        data = await tar.body(h.size);
+      }
+      const path = join(dir, ...parts);
+      const parent = join(dir, ...parts.slice(0, -1));
+      if (!made.has(parent)) {
+        makeDirInside(dir, parent);
+        made.add(parent);
+      }
+      safeWriteFile(path, data, { root: dir });
+      out.files++;
+      out.bytes += data.length;
+    }
+  } finally {
+    await tar.close();
+  }
+  return out;
+}
+
+function mb(n: number): string {
+  return `${Math.round(n / 1024 / 1024)} MB`;
+}
+
+/** pax records: "<len> <key>=<value>\n", repeated. */
+export function parsePax(bytes: Uint8Array): Record<string, string> {
+  const text = new TextDecoder().decode(bytes);
+  const out: Record<string, string> = {};
+  let i = 0;
+  while (i < text.length) {
+    const sp = text.indexOf(' ', i);
+    if (sp < 0) {
+      break;
+    }
+    const len = parseInt(text.slice(i, sp), 10);
+    if (!(len > 0)) {
+      break;
+    }
+    const rec = text.slice(sp + 1, i + len - 1);
+    const eq = rec.indexOf('=');
+    if (eq > 0) {
+      out[rec.slice(0, eq)] = rec.slice(eq + 1);
+    }
+    i += len;
+  }
+  return out;
+}
+
+/** A streaming ustar reader: chunks are kept as a list and sliced on demand,
+ *  so a big archive is never copied into one growing buffer. */
+class TarReader {
+  private chunks: Uint8Array[] = [];
+  private have = 0;
+  private done = false;
+  consumed = 0;
+
+  constructor(private readonly reader: ReadableStreamDefaultReader<Uint8Array>) {}
+
+  private async fill(n: number): Promise<boolean> {
+    while (this.have < n && !this.done) {
+      const { value, done } = await this.reader.read();
+      if (done) {
+        this.done = true;
+        break;
+      }
+      if (value.length) {
+        this.chunks.push(value);
+        this.have += value.length;
+      }
+    }
+    return this.have >= n;
+  }
+
+  /** Take n bytes; copy them out only when `keep`. */
+  private async take(n: number, keep: boolean): Promise<Uint8Array> {
+    if (!(await this.fill(n))) {
+      throw new FetchArchiveError('the archive ended early', 'download');
+    }
+    const out = keep ? new Uint8Array(n) : new Uint8Array(0);
+    let at = 0;
+    while (at < n) {
+      const c = this.chunks[0];
+      const use = Math.min(c.length, n - at);
+      if (keep) {
+        out.set(c.subarray(0, use), at);
+      }
+      at += use;
+      if (use === c.length) {
+        this.chunks.shift();
+      } else {
+        this.chunks[0] = c.subarray(use);
+      }
+    }
+    this.have -= n;
+    this.consumed += n;
+    return out;
+  }
+
+  async header(): Promise<{ name: string; size: number; type: string } | null> {
+    // A tar ends with zero blocks; a stream that stops before one was cut short.
+    const b = await this.take(512, true);
+    if (b.every((x) => x === 0)) {
+      return null;
+    }
+    const str = (o: number, l: number): string => new TextDecoder().decode(b.subarray(o, o + l)).replace(/\0[\s\S]*$/, '');
+    const name = str(0, 100);
+    const prefix = str(345, 155);
+    const size = parseInt(str(124, 12).trim() || '0', 8);
+    if (!Number.isFinite(size) || size < 0) {
+      throw new FetchArchiveError('the archive has a bad header', 'download');
+    }
+    return {
+      name: prefix ? `${prefix}/${name}` : name,
+      size,
+      type: String.fromCharCode(b[156]),
+    };
+  }
+
+  async body(size: number): Promise<Uint8Array> {
+    const data = await this.take(size, true);
+    const pad = (512 - (size % 512)) % 512;
+    if (pad) {
+      await this.take(pad, false);
+    }
+    return data;
+  }
+
+  async skip(size: number): Promise<void> {
+    let left = size + ((512 - (size % 512)) % 512);
+    while (left > 0) {
+      const n = Math.min(left, 1 << 20);
+      await this.take(n, false);
+      left -= n;
+    }
+  }
+
+  async close(): Promise<void> {
+    try {
+      await this.reader.cancel();
+    } catch {
+      /* already closed */
+    }
+  }
+}

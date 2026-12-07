@@ -45,11 +45,11 @@ afterAll(() => {
 });
 
 describe('BRAKE: fetch lives in faf-cli/fetch, not in the main import', () => {
-  test('faf-cli/fetch exports fetchRepo, FetchRepoError and githubDescription, nothing else', () => {
-    expect(Object.keys(fetchApi).sort()).toEqual(['FetchRepoError', 'fetchRepo', 'githubDescription']);
+  test('faf-cli/fetch exports the two fetches, their errors, the archive limits and githubDescription, nothing else', () => {
+    expect(Object.keys(fetchApi).sort()).toEqual(['ARCHIVE_LIMITS', 'FetchArchiveError', 'FetchRepoError', 'fetchRepo', 'fetchRepoArchive', 'githubDescription']);
   });
   test('the main faf-cli import has no fetch', () => {
-    for (const name of ['fetchRepo', 'FetchRepoError', 'cloneArgs', 'dropLinkPlaceholders']) {
+    for (const name of ['fetchRepo', 'FetchRepoError', 'cloneArgs', 'dropLinkPlaceholders', 'fetchRepoArchive', 'FetchArchiveError']) {
       expect(name in mainApi).toBe(false);
     }
   });
