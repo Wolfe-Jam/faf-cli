@@ -92,9 +92,13 @@ function buildFileContext(dir: string): ExtractedContext {
       if (targets.length === 0) {continue;}
 
       const commands: Record<string, string> = {};
-      const test = pick(targets, [/^test$/i, /^tests$/i, /test-all/i, /^test-unit/i, /^test/i]);
-      const build = pick(targets, [/^build$/i, /^compile$/i, /^build/i]);
-      const lint = pick(targets, [/^check-all$/i, /^check$/i, /^lint$/i, /^lint/i, /^fmt$/i, /^format$/i]);
+      const test = pick(targets, [/^test$/i, /^tests$/i, /^test[-_]all$/i]);
+      // A target that only starts with "test", "build" or "lint" is often
+      // something else (pydantic's `build-constraints`, `test-requirements`,
+      // `lint-docs`): only the whole names count
+      const build = pick(targets, [/^build$/i, /^compile$/i, /^build[-_](?:all|release|prod|dist)$/i]);
+      // fmt and format rewrite files: a formatter, not a lint check
+      const lint = pick(targets, [/^check-all$/i, /^check$/i, /^lint$/i, /^lint[-_]all$/i]);
       if (test) {commands.test = `${prefix}${bf.runner} ${test}`;}
       if (build) {commands.build = `${prefix}${bf.runner} ${build}`;}
       if (lint) {commands.lint = `${prefix}${bf.runner} ${lint}`;}
