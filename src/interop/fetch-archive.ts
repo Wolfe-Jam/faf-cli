@@ -5,15 +5,19 @@
  * any folder. It runs where git can't: a Cloudflare Worker (nodejs_compat, its
  * in-memory /tmp), a browser-like runtime with node:fs, or a locked-down CI.
  *
- * It needs only `fetch`, `DecompressionStream` and node:fs. It never imports
- * child_process, so the archive path holds no git and no shell.
+ * It needs only `fetch`, `DecompressionStream` and node:fs. Neither it nor
+ * what it imports touches child_process: import it from `faf-cli/fetch-archive`
+ * on a Worker (`faf-cli/fetch` also carries the git clone).
  *
- * What it reads matches the shallow clone `fetchRepo` makes, with three
+ * What it reads matches the shallow clone `fetchRepo` makes, with these
  * differences, each reported back:
  *  - links (and devices, folders) are not written, as the clone takes link
  *    placeholders out;
- *  - a file over `maxFileBytes` is written EMPTY: it exists, so a check like
- *    "is there a package-lock.json" still sees it, but its text is not read;
+ *  - a file over `maxFileBytes` is written EMPTY (`emptied`): it exists, so a
+ *    check like "is there a package-lock.json" still sees it, but its text is
+ *    not read;
+ *  - anything under a `node_modules` folder is not written (`skipped`);
+ *  - past the budget, the rest is not read (`truncated`);
  *  - files a repo marks `export-ignore` in .gitattributes are not in GitHub's
  *    archive at all.
  */
@@ -46,6 +50,10 @@ export interface ArchiveLimits {
   maxFiles: number;
   /** Unpacked archive bytes read before stopping. */
   maxTarBytes: number;
+  /** Past maxFiles / maxTotalBytes, root files are still written, up to this
+   *  many more files and bytes (a root file decides most facts). */
+  maxRootFiles: number;
+  maxRootBytes: number;
 }
 
 export const ARCHIVE_LIMITS: Readonly<ArchiveLimits> = Object.freeze({
@@ -53,19 +61,25 @@ export const ARCHIVE_LIMITS: Readonly<ArchiveLimits> = Object.freeze({
   maxTotalBytes: 40 * 1024 * 1024,
   maxFiles: 15_000,
   maxTarBytes: 300 * 1024 * 1024,
+  maxRootFiles: 500,
+  maxRootBytes: 8 * 1024 * 1024,
 });
 
-/** Folders that hold installed packages or caches, never a project's own facts.
- *  Only names nobody commits on purpose: built output (`dist`, `build`) can be a
- *  repo's own source, so it is read, as the clone reads it. */
-const SKIP_DIRS = new Set(['.git', 'node_modules', '__pycache__', '.venv', 'venv']);
+/** A pax or long-name header body bigger than this is not a real one. */
+const MAX_META_BYTES = 1024 * 1024;
+
+/** Folders not written: `.git` (never in an archive; safe-write refuses it) and
+ *  installed packages. Everything else is read, as the clone reads it: built
+ *  output and a folder named `venv` can be a repo's own source. */
+const SKIP_DIRS = new Set(['.git', 'node_modules']);
 
 export interface FetchArchiveOptions {
   /** A commit SHA, branch or tag; default the repo's default branch. */
   ref?: string;
   /** Give up after this many milliseconds (default 120 000). */
   timeoutMs?: number;
-  /** A GitHub token, for a private repo. Default GITHUB_TOKEN, then GH_TOKEN. */
+  /** A GitHub token, for a private repo. Sent only when given here: a stale
+   *  token in the environment must not break a public read. */
   token?: string;
   /** Caps on one read (merged over ARCHIVE_LIMITS). */
   limits?: Partial<ArchiveLimits>;
@@ -88,6 +102,8 @@ export interface FetchedArchive {
   bytes: number;
   /** Files written empty because they were over maxFileBytes. */
   emptied: string[];
+  /** Folders not written (each `node_modules`), at most 20 named. */
+  skipped: string[];
   /** Why the read stopped early, or null when the whole archive was read. */
   truncated: string | null;
   /** Removes the temp folder. Safe to call more than once. */
@@ -135,7 +151,7 @@ export async function fetchRepoArchive(url: string, options: FetchArchiveOptions
   }
   const limits: ArchiveLimits = { ...ARCHIVE_LIMITS, ...options.limits };
   const doFetch = options.fetch ?? globalThis.fetch;
-  const token = options.token ?? process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN;
+  const { token } = options;
 
   let res: Response;
   const signal = AbortSignal.timeout(options.timeoutMs ?? 120_000);
@@ -200,6 +216,7 @@ export async function unpack(
   files: number;
   bytes: number;
   emptied: string[];
+  skipped: string[];
   truncated: string | null;
 }> {
   const out = {
@@ -207,9 +224,14 @@ export async function unpack(
     files: 0,
     bytes: 0,
     emptied: [] as string[],
+    skipped: [] as string[],
     truncated: null as string | null,
   };
-  const tar = new TarReader(stream.getReader());
+  const tar = new TarReader(stream.getReader(), limits.maxTarBytes);
+  let rootFiles = 0;
+  let rootBytes = 0;
+  const overTar = `the archive is over ${mb(limits.maxTarBytes)} unpacked; only the start was read`;
+  const overBudget = `the repo has more than one read takes (${limits.maxFiles} files or ${mb(limits.maxTotalBytes)}); the rest was not read`;
   const made = new Set<string>();
   let longName: string | null = null;
   let paxPath: string | null = null;
@@ -220,9 +242,8 @@ export async function unpack(
       if (!h) {
         break;
       }
-      if (tar.consumed > limits.maxTarBytes) {
-        out.truncated = `the archive is over ${mb(limits.maxTarBytes)} unpacked; only the start was read`;
-        break;
+      if ((h.type === 'g' || h.type === 'x' || h.type === 'L') && h.size > MAX_META_BYTES) {
+        throw new FetchArchiveError(`the archive has a ${h.type} header of ${h.size} bytes; not a real one`, 'download');
       }
       // pax global header: GitHub puts the commit in its comment.
       if (h.type === 'g') {
@@ -247,17 +268,34 @@ export async function unpack(
       const parts = full.split('/').slice(1); // drop GitHub's "repo-sha/" folder
       const rel = parts.join('/');
       const isFile = h.type === '0' || h.type === '\0';
-      if (!rel || !isFile || parts.some((p) => p === '' || p === '.' || p === '..') || parts.slice(0, -1).some((p) => SKIP_DIRS.has(p))) {
+      if (!rel || !isFile || parts.some((p) => p === '' || p === '.' || p === '..')) {
         await tar.skip(h.size);
         continue;
       }
-      // Past the budget, files at the repo's root are still written: they decide
-      // most facts, and the archive lists them after the folders.
-      const atRoot = parts.length === 1;
-      if (!atRoot && (out.files >= limits.maxFiles || out.bytes + Math.min(h.size, limits.maxFileBytes + 1) > limits.maxTotalBytes)) {
-        out.truncated ??= `the repo has more than one read takes (${limits.maxFiles} files or ${mb(limits.maxTotalBytes)}); files at its root were read, the rest of its folders were not`;
+      const skipAt = parts.slice(0, -1).findIndex((p) => SKIP_DIRS.has(p));
+      if (skipAt >= 0) {
+        const folder = parts.slice(0, skipAt + 1).join('/');
+        if (out.skipped.length < 20 && !out.skipped.includes(folder)) {
+          out.skipped.push(folder);
+        }
         await tar.skip(h.size);
         continue;
+      }
+      // The archive is in tree order (folders and files interleaved, by name),
+      // so a big repo's budget can run out before root files that sort late
+      // (Cargo.toml after compiler/). Past the budget, root files are still
+      // written, within their own cap: they decide most facts.
+      const cost = h.size > limits.maxFileBytes ? 0 : h.size; // an over-cap file is written empty
+      const overMain = out.files >= limits.maxFiles || out.bytes + cost > limits.maxTotalBytes;
+      if (overMain) {
+        out.truncated ??= overBudget;
+        const rootFits = parts.length === 1 && rootFiles < limits.maxRootFiles && rootBytes + cost <= limits.maxRootBytes;
+        if (!rootFits) {
+          await tar.skip(h.size);
+          continue;
+        }
+        rootFiles++;
+        rootBytes += cost;
       }
       let data: Uint8Array;
       if (h.size > limits.maxFileBytes) {
@@ -277,6 +315,11 @@ export async function unpack(
       out.files++;
       out.bytes += data.length;
     }
+  } catch (e) {
+    if (!(e instanceof TarLimit)) {
+      throw e;
+    }
+    out.truncated = overTar;
   } finally {
     await tar.close();
   }
@@ -289,19 +332,21 @@ function mb(n: number): string {
 
 /** pax records: "<len> <key>=<value>\n", repeated. */
 export function parsePax(bytes: Uint8Array): Record<string, string> {
-  const text = new TextDecoder().decode(bytes);
+  // The length counts BYTES (UTF-8), so records are cut on bytes and each one
+  // decoded on its own.
+  const dec = new TextDecoder();
   const out: Record<string, string> = {};
   let i = 0;
-  while (i < text.length) {
-    const sp = text.indexOf(' ', i);
+  while (i < bytes.length) {
+    const sp = bytes.indexOf(0x20, i);
     if (sp < 0) {
       break;
     }
-    const len = parseInt(text.slice(i, sp), 10);
-    if (!(len > 0)) {
+    const len = Number(dec.decode(bytes.subarray(i, sp)));
+    if (!Number.isInteger(len) || len <= sp - i + 1 || i + len > bytes.length || bytes[i + len - 1] !== 0x0a) {
       break;
     }
-    const rec = text.slice(sp + 1, i + len - 1);
+    const rec = dec.decode(bytes.subarray(sp + 1, i + len - 1));
     const eq = rec.indexOf('=');
     if (eq > 0) {
       out[rec.slice(0, eq)] = rec.slice(eq + 1);
@@ -311,6 +356,9 @@ export function parsePax(bytes: Uint8Array): Record<string, string> {
   return out;
 }
 
+/** Thrown inside the reader when maxTarBytes is reached. */
+class TarLimit extends Error {}
+
 /** A streaming ustar reader: chunks are kept as a list and sliced on demand,
  *  so a big archive is never copied into one growing buffer. */
 class TarReader {
@@ -319,7 +367,10 @@ class TarReader {
   private done = false;
   consumed = 0;
 
-  constructor(private readonly reader: ReadableStreamDefaultReader<Uint8Array>) {}
+  constructor(
+    private readonly reader: ReadableStreamDefaultReader<Uint8Array>,
+    private readonly maxBytes: number,
+  ) {}
 
   private async fill(n: number): Promise<boolean> {
     while (this.have < n && !this.done) {
@@ -338,6 +389,9 @@ class TarReader {
 
   /** Take n bytes; copy them out only when `keep`. */
   private async take(n: number, keep: boolean): Promise<Uint8Array> {
+    if (this.consumed + n > this.maxBytes) {
+      throw new TarLimit();
+    }
     if (!(await this.fill(n))) {
       throw new FetchArchiveError('the archive ended early', 'download');
     }

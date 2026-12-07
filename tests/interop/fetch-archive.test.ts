@@ -11,7 +11,8 @@ import { execFileSync } from 'child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { ARCHIVE_LIMITS, FetchArchiveError, archiveUrl, fetchRepoArchive, parsePax } from '../../src/interop/fetch-archive.js';
+import { ARCHIVE_LIMITS, FetchArchiveError, archiveUrl, fetchRepoArchive, parsePax, unpack } from '../../src/interop/fetch-archive.js';
+import * as archiveApi from '../../src/fetch-archive.js';
 import { authorFafFromRepo } from '../../src/index.js';
 import { fetchRepo } from '../../src/fetch.js';
 
@@ -167,6 +168,22 @@ describe('ENGINE: fetchRepoArchive', () => {
     }
   });
 
+  test('a token in the environment is not sent; only one passed in is', async () => {
+    const saved = process.env.GITHUB_TOKEN;
+    process.env.GITHUB_TOKEN = 'stale';
+    try {
+      const { f, calls } = fakeFetch(tgz);
+      (await fetchRepoArchive('acme/demo', { fetch: f })).cleanup();
+      expect(calls[0].headers.Authorization).toBeUndefined();
+    } finally {
+      if (saved === undefined) {
+        delete process.env.GITHUB_TOKEN;
+      } else {
+        process.env.GITHUB_TOKEN = saved;
+      }
+    }
+  });
+
   test('a ref pins the archive; a token is sent', async () => {
     const { f, calls } = fakeFetch(tgz);
     const repo = await fetchRepoArchive('https://github.com/acme/demo', { fetch: f, ref: 'release/v1', token: 'tkn' });
@@ -222,11 +239,120 @@ describe('BRAKE: fetchRepoArchive refuses what it should', () => {
     }).catch((e: unknown) => e);
     expect((err as FetchArchiveError).kind).toBe('download');
   });
+});
 
-  test('the archive path never imports child_process (it runs on a Worker)', () => {
-    const src = readFileSync(join(import.meta.dir, '../../src/interop/fetch-archive.ts'), 'utf-8');
-    expect(src).not.toMatch(/from ['"](node:)?child_process['"]/);
-    expect(src).not.toMatch(/run-sync/);
+/** A tar entry: ustar header + body, padded to 512. */
+function entry(name: string, body: Uint8Array | string, type = '0'): Uint8Array {
+  const data = typeof body === 'string' ? new TextEncoder().encode(body) : body;
+  const h = new Uint8Array(512);
+  const put = (s: string, o: number): void => h.set(new TextEncoder().encode(s), o);
+  put(name.slice(0, 100), 0);
+  put('0000644\0', 100);
+  put(data.length.toString(8).padStart(11, '0') + '\0', 124);
+  put(type, 156);
+  put('ustar\0', 257);
+  const pad = new Uint8Array((512 - (data.length % 512)) % 512);
+  const out = new Uint8Array(512 + data.length + pad.length);
+  out.set(h);
+  out.set(data, 512);
+  return out;
+}
+function tarOf(...parts: Uint8Array[]): ReadableStream<Uint8Array> {
+  const all = [...parts, new Uint8Array(1024)];
+  return new ReadableStream({
+    start(c) {
+      for (const p of all) {
+        c.enqueue(p);
+      }
+      c.close();
+    },
+  });
+}
+/** One pax record, its length counted in bytes. */
+function paxRec(k: string, v: string): string {
+  const body = ` ${k}=${v}\n`;
+  const bytes = new TextEncoder().encode(body).length;
+  let n = bytes + String(bytes).length;
+  if (String(n).length + bytes !== n) {
+    n = String(n + 1).length + bytes;
+  }
+  return `${n}${body}`;
+}
+
+describe('BRAKE: review fixes (#324 Fable)', () => {
+  let dir = '';
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'faf-unpack-'));
+  });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const fresh = (name: string): string => {
+    const d = join(dir, name);
+    mkdirSync(d);
+    return d;
+  };
+
+  test('a non-ASCII pax path is read whole, and the next record survives', async () => {
+    const long = `r/docs/${'é'.repeat(60)}.md`;
+    const pax = new TextEncoder().encode(paxRec('path', long) + paxRec('mtime', '1'));
+    expect(parsePax(pax)).toEqual({ path: long, mtime: '1' });
+    const d = fresh('pax');
+    await unpack(tarOf(entry('r/pax', pax, 'x'), entry('r/short', 'hi')), d);
+    expect(readFileSync(join(d, 'docs', `${'é'.repeat(60)}.md`), 'utf-8')).toBe('hi');
+  });
+
+  test('root files past the budget have their own cap, and truncated says so', async () => {
+    const files = Array.from({ length: 300 }, (_, i) => entry(`r/f${i}.txt`, 'x'.repeat(2000)));
+    const d = fresh('root');
+    const read = await unpack(tarOf(...files), d, { ...ARCHIVE_LIMITS, maxFiles: 10, maxTotalBytes: 5000, maxRootFiles: 20, maxRootBytes: 1_000_000 });
+    expect(read.files).toBe(2 + 20); // 5,000 bytes holds two 2,000-byte files, then the root cap
+    expect(read.truncated).not.toBeNull();
+  });
+
+  test('a giant pax header is refused, not buffered', async () => {
+    const d = fresh('giant');
+    const h = entry('r/g', new Uint8Array(0), 'g');
+    h.set(new TextEncoder().encode((64 * 1024 * 1024).toString(8).padStart(11, '0') + '\0'), 124);
+    const err = await unpack(tarOf(h), d).catch((e: unknown) => e);
+    expect((err as FetchArchiveError).kind).toBe('download');
+  });
+
+  test('maxTarBytes stops inside a big entry (no reading to its end)', async () => {
+    const d = fresh('bomb');
+    const read = await unpack(tarOf(entry('r/big.bin', new Uint8Array(3 * 1024 * 1024)), entry('r/after.txt', 'x')), d, {
+      ...ARCHIVE_LIMITS,
+      maxTarBytes: 1024 * 1024,
+    });
+    expect(read.truncated).toContain('only the start was read');
+    expect(existsSync(join(d, 'after.txt'))).toBe(false);
+  });
+
+  test('a folder named venv is read (it can be source); node_modules is skipped and named', async () => {
+    const d = fresh('venv');
+    const read = await unpack(tarOf(entry('r/Lib/venv/__init__.py', 'x'), entry('r/web/node_modules/a/i.js', 'y')), d);
+    expect(existsSync(join(d, 'Lib', 'venv', '__init__.py'))).toBe(true);
+    expect(read.skipped).toEqual(['web/node_modules']);
+  });
+});
+
+describe('BRAKE: faf-cli/fetch-archive is Worker-safe as built', () => {
+  test('it exports the archive fetch, nothing else', () => {
+    expect(Object.keys(archiveApi).sort()).toEqual(['ARCHIVE_LIMITS', 'FetchArchiveError', 'fetchRepoArchive']);
+  });
+  test('package.json maps it to the built entry', () => {
+    const pkg = JSON.parse(readFileSync(join(import.meta.dir, '../../package.json'), 'utf-8'));
+    expect(pkg.exports['./fetch-archive']).toEqual({ types: './dist/fetch-archive.d.ts', default: './dist/fetch-archive.js' });
+    expect(pkg.scripts.build).toContain('bun build src/fetch-archive.ts');
+  });
+  test('its bundle holds no child_process (built fresh here)', () => {
+    const out = mkdtempSync(join(tmpdir(), 'faf-fa-build-'));
+    try {
+      execFileSync('bun', ['build', join(import.meta.dir, '../../src/fetch-archive.ts'), '--outdir', out, '--target=node']);
+      const js = readFileSync(join(out, 'fetch-archive.js'), 'utf-8');
+      expect(js).toContain('codeload.github.com');
+      expect(js).not.toMatch(/child_process/);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
   });
 });
 
