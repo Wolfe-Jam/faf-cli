@@ -103,12 +103,12 @@ const EXT: Record<string, string> = {
   '.cob': 'COBOL',
 };
 
-/** Folders not counted: installed, vendored, built, cached, or not the code
- *  itself (docs, examples, test fixtures), as GitHub's linguist leaves out
- *  vendored and documentation paths. Every dot folder is left out too
- *  (.yarn, .wrangler, .vercel, .git): tool state, never source, and often on
- *  your machine only, so the count matches what fafHub reads. */
-const NOT_OURS = new Set([
+/** Folders never walked, at any depth: installed packages, caches and build
+ *  output, which say nothing about the language written. Every dot folder is
+ *  left out too (.yarn, .wrangler, .vercel, .git): tool state, never source,
+ *  and often on your machine only, so the count matches what fafHub reads.
+ *  Names match in any case. */
+const SKIP = new Set([
   'node_modules',
   'bower_components',
   'jspm_packages',
@@ -117,38 +117,29 @@ const NOT_OURS = new Set([
   'third_party',
   'third-party',
   'thirdparty',
-  'external',
-  'deps',
   'dist',
-  'build',
-  '_build',
-  'out',
   'target',
-  'obj',
   'cdk.out',
   'storybook-static',
   'coverage',
   'htmlcov',
   '__pycache__',
-  'venv',
-  'env',
   'site-packages',
-  'Pods',
-  'Carthage',
-  'DerivedData',
-  'docs',
-  'doc',
-  'documentation',
-  'examples',
-  'example',
-  'samples',
-  'fixtures',
-  '__fixtures__',
-  'testdata',
-  'test-data',
-  'test_data',
-  '__snapshots__',
+  'pods',
+  'carthage',
+  'deriveddata',
 ]);
+
+/** Folders whose code is set aside, at any depth: test data and built docs.
+ *  Set-aside code never becomes the main language, but it backs the
+ *  manifest's own (a parser's JS fixtures don't make it a JS repo; a Java
+ *  repo's code is still Java wherever it sits). */
+const ASIDE = new Set(['fixtures', '__fixtures__', 'testdata', 'test-data', 'test_data', '__snapshots__', '_build', 'obj']);
+
+/** The same, only as top-level folders: there they are docs, examples or
+ *  build scripts; deeper, these names are often real source (Go's build/ and
+ *  env/ packages, CPython's Lib/venv). */
+const ASIDE_AT_ROOT = new Set(['docs', 'doc', 'documentation', 'examples', 'samples', 'build', 'out', 'env', 'venv', 'external', 'deps']);
 
 /** Generated or minified files, which say nothing about the language written. */
 const GENERATED =
@@ -160,6 +151,22 @@ const MAX_ENTRIES = 60_000;
 
 /** What the forge counts that is not code (markup, styles, data, docs, build files). */
 const NOT_CODE = new Set([
+  'Blade',
+  'Mustache',
+  'EJS',
+  'Pug',
+  'Twig',
+  'Liquid',
+  'Smarty',
+  'Go Template',
+  'Nunjucks',
+  'Haml',
+  'Slim',
+  'HTML+ERB',
+  'HTML+Razor',
+  'HTML+EEX',
+  'HTML+PHP',
+  'Jinja2',
   'HTML',
   'CSS',
   'SCSS',
@@ -195,6 +202,9 @@ export interface LanguageCount {
   /** Bytes in Jupyter notebooks: Python's for the manifest check, never a
    *  main language of their own. */
   notebooks: number;
+  /** Bytes of code set aside (test data, docs, examples): never the main
+   *  language, but they back the manifest's own. */
+  aside: Array<[language: string, bytes: number]>;
   /** True when the walk stopped at MAX_ENTRIES. */
   partial: boolean;
 }
@@ -205,18 +215,19 @@ export function languageCountFrom(counts: Record<string, number>): LanguageCount
   const bytes = Object.entries(counts)
     .filter(([l, b]) => b > 0 && !NOT_CODE.has(l) && l !== 'Jupyter Notebook')
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  return { bytes, notebooks: counts['Jupyter Notebook'] ?? 0, partial: false };
+  return { bytes, notebooks: counts['Jupyter Notebook'] ?? 0, aside: [], partial: false };
 }
 
 /** Count the code in the project folder `dir` from its files' sizes. */
 export function languageCount(dir: string): LanguageCount {
   const root = repoFile(dir, '.');
   const totals = new Map<string, number>();
+  const asideTotals = new Map<string, number>();
   let headers = 0;
   let notebooks = 0;
   let seen = 0;
   let partial = false;
-  const walk = (abs: string): void => {
+  const walk = (abs: string, depth: number, aside: boolean): void => {
     let entries: Dirent[];
     try {
       entries = readdirSync(abs, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
@@ -234,8 +245,9 @@ export function languageCount(dir: string): LanguageCount {
       }
       const child = join(abs, e.name);
       if (e.isDirectory()) {
-        if (!NOT_OURS.has(e.name)) {
-          walk(child);
+        const name = e.name.toLowerCase();
+        if (!SKIP.has(name)) {
+          walk(child, depth + 1, aside || ASIDE.has(name) || (depth === 0 && ASIDE_AT_ROOT.has(name)));
         }
         continue;
       }
@@ -254,7 +266,11 @@ export function languageCount(dir: string): LanguageCount {
       } catch {
         continue;
       }
-      if (ext === '.ipynb') {
+      if (aside) {
+        if (lang) {
+          asideTotals.set(lang, (asideTotals.get(lang) ?? 0) + size);
+        }
+      } else if (ext === '.ipynb') {
         notebooks += size;
       } else if (ext === '.h') {
         headers += size;
@@ -264,15 +280,16 @@ export function languageCount(dir: string): LanguageCount {
     }
   };
   if (root) {
-    walk(root);
+    walk(root, 0, false);
   }
   // A `.h` is C++'s when the repo's C++ source outweighs its C, else C's.
   if (headers > 0) {
     const owner = (totals.get('C++') ?? 0) > (totals.get('C') ?? 0) ? 'C++' : 'C';
     totals.set(owner, (totals.get(owner) ?? 0) + headers);
   }
-  const bytes = [...totals.entries()].filter(([, b]) => b > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  return { bytes, notebooks, partial };
+  const sorted = (m: Map<string, number>): Array<[string, number]> =>
+    [...m.entries()].filter(([, b]) => b > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return { bytes: sorted(totals), notebooks, aside: sorted(asideTotals), partial };
 }
 
 /** Bytes of code per language, largest first. */
@@ -339,8 +356,12 @@ export function mainLanguageFromBytes(fromManifest: string, count: LanguageCount
   }
   const fam = FAMILY[fromManifest] ?? fromManifest;
   const inFamily = bytes.filter(([l]) => (FAMILY[l] ?? l) === fam);
-  const familyBytes = inFamily.reduce((n, [, b]) => n + b, 0) + (fromManifest === 'Python' ? notebooks : 0);
-  const share = familyBytes / total;
+  // Set-aside code (test data, docs, examples) backs the manifest's own
+  // family only: it is added to the family and to the whole, never to another
+  // language's side.
+  const familyAside = (count.aside ?? []).filter(([l]) => (FAMILY[l] ?? l) === fam).reduce((n, [, b]) => n + b, 0);
+  const familyBytes = inFamily.reduce((n, [, b]) => n + b, 0) + (fromManifest === 'Python' ? notebooks : 0) + familyAside;
+  const share = familyBytes / (total + familyAside);
   if (share >= MANIFEST_MIN_SHARE) {
     // The family stands; within it, the bytes pick the member only by a clear
     // margin (a repo typed with Flow or JSDoc is JavaScript though a tsconfig

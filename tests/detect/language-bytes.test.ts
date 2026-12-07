@@ -11,7 +11,7 @@ import { languageBytes, languageCount, languageCountFrom, mainLanguageFromBytes,
 import { authorFafFromRepo, serializeFaf } from '../../src/index.js';
 
 const kb = (n: number): number => n * 1024;
-const c = (bytes: Array<[string, number]>, notebooks = 0): LanguageCount => ({ bytes, notebooks, partial: false });
+const c = (bytes: Array<[string, number]>, notebooks = 0): LanguageCount => ({ bytes, notebooks, aside: [], partial: false });
 
 describe('BRAKE: the manifest stands only when the bytes back it', () => {
   test('a stray manifest is overruled: build.zig in a Vim Script + C + Lua repo', () => {
@@ -132,6 +132,7 @@ describe('ENGINE: languageBytes counts the repo’s own code', () => {
         ['Python', 100],
       ],
       notebooks: 7,
+      aside: [],
       partial: false,
     });
   });
@@ -209,6 +210,41 @@ describe('TYRE: repo shapes from the #326 review (each was wrong before the fix)
     expect(languageCount(dir).bytes[0]).toEqual(['C++', kb(500)]);
     const c = repo('clib', { 'include/lib.h': kb(40), 'src/lib.c': kb(100) });
     expect(languageCount(c).bytes[0]).toEqual(['C', kb(140)]);
+  });
+
+  test('Spring Boot: com/example is real source, a little JS does not make it JavaScript', () => {
+    expect(
+      lang(
+        repo('spring', { 'pom.xml': '<project></project>', 'src/main/java/com/example/demo/App.java': kb(500), 'src/main/resources/static/js/app.js': kb(30) }),
+      ),
+    ).toBe('Java');
+  });
+
+  test('Go: build/ and env/ packages deeper than the root are counted', () => {
+    expect(lang(repo('gobuild', { 'go.mod': 'module x\n', 'internal/build/builder.go': kb(300), 'internal/env/env.go': kb(100), 'tools/x.sh': kb(20) }))).toBe(
+      'Go',
+    );
+  });
+
+  test('Rust: code in a root examples/ is set aside but backs the manifest', () => {
+    expect(lang(repo('rsex', { 'Cargo.toml': '[package]\nname = "r"\n', 'examples/demo.rs': kb(300), 'tool.py': kb(15) }))).toBe('Rust');
+  });
+
+  test('a root build/ of Go source backs go.mod against a script', () => {
+    expect(lang(repo('gorootbuild', { 'go.mod': 'module y\n', 'build/builder.go': kb(300), 'run.sh': kb(20) }))).toBe('Go');
+  });
+
+  test('folder names match in any case: Docs/_static is set aside', () => {
+    expect(lang(repo('docscase', { 'pyproject.toml': '[project]\nname = "d"\n', 'd/core.py': kb(50), 'Docs/_static/jquery.js': kb(300) }))).toBe('Python');
+  });
+
+  test('set-aside code never becomes the main language on its own', () => {
+    const r = mainLanguageFromBytes('Python', { bytes: [['Python', kb(50)]], notebooks: 0, aside: [['JavaScript', kb(5000)]], partial: false });
+    expect(r).toEqual({ language: 'Python', why: null });
+  });
+
+  test('forge counts: template languages are not code (Blade over PHP)', () => {
+    expect(languageCountFrom({ Blade: 900_000, PHP: 600_000, EJS: 50 }).bytes).toEqual([['PHP', 600_000]]);
   });
 
   test('the reason is written for a language with # in its name (C#)', () => {
