@@ -1,5 +1,5 @@
 <!-- faf: faf-cli | TypeScript | cli | CLI for the .faf format — IANA-registered AI context that versions with your code -->
-<!-- faf: doc=changelog | latest=v8.14.0 | canonical=project.faf | family=FAF -->
+<!-- faf: doc=changelog | latest=v8.15.0 | canonical=project.faf | family=FAF -->
 
 # Changelog
 
@@ -9,6 +9,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [8.15.0] - 2026-12-07 — The Every Command Edition
+
+Every stack faf-cli reads now gets its build, test and lint commands from what the repo declares, run with its own tools.
+
+### Added
+
+- **Build, test and lint commands for every stack** ([#318](https://github.com/Wolfe-Jam/faf-cli/pull/318)). Commands came only from package.json scripts (always `npm run` or `bun run`), Rust, Zig, Go and pytest. Now each stack's own tool, from what the repo declares (`src/detect/commands.ts`):
+  - **JavaScript:** scripts run with the declared package manager (`packageManager`, else the lockfile): `pnpm run`, `yarn`, `bun run`, else `npm run`.
+  - **Python:** tox or nox when configured, else pytest; through `uv run`, `poetry run`, `pdm run` or `pipenv run`; the build (`uv build`, `poetry build`, `python -m build`) when a PEP 517 backend is declared; `ruff check .` when Ruff is configured.
+  - **JVM:** `package` and `test` through `./mvnw` or `./gradlew` when committed, else `mvn` or `gradle`.
+  - **C#:** `dotnet build` on the one solution or project, and `dotnet test` when a test project exists (SDK-style projects only).
+  - **Ruby:** rspec, `bin/rails test` or the Rakefile's test task, `gem build`, rubocop; `bundle exec` beside a Gemfile.
+  - **Swift:** `swift build`, and `swift test` with a test target. **Dart and Flutter:** `test` with a test/ folder, `analyze` with analysis_options.yaml.
+  - A Makefile, justfile or Taskfile target counts only by its whole name: `make build-constraints` is not the build.
+
+### Fixed
+
+- **faf's git checks keep their answer on a busy machine** ([#289](https://github.com/Wolfe-Jam/faf-cli/issues/289), [#319](https://github.com/Wolfe-Jam/faf-cli/pull/319)). Under load, Bun's `spawnSync` sometimes reported exit 0 with empty output when a child exited quickly (16 of 8,000 runs), and faf read the empty text as git's answer: `faf hooks --uninstall` took the repo folder for the hook path, and `faf diff --uninstall-driver` said the driver was set outside the repo. The programs faf runs now write their output to files, read back after they exit (0 of 8,000). Input stays a pipe, Ctrl-C acts as before, and `faf clear` also removes the temp folders a killed run leaves.
+
+### Changed
+
+- **Dependencies:** minimatch 11.0.10 in the lockfile, and the demo's zod and vitest, clear five Dependabot alerts ([#320](https://github.com/Wolfe-Jam/faf-cli/pull/320)). Development only; nothing faf-cli installs changes.
+- **CLAUDE.md keeps the mirror** ([#274](https://github.com/Wolfe-Jam/faf-cli/issues/274)): measured with dokimi, an `@project.faf` import loaded `project.faf` in 0 of 3 scenarios, so `faf sync` goes on writing the stack and six W's into CLAUDE.md. The reason is now in the code that writes them.
 
 ## [8.14.0] - 2026-12-06 — The Every Stack Edition
 
