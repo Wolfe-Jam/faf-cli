@@ -44,17 +44,26 @@ export function usesPytest(dir: string): boolean {
  *  keep theirs in tox.ini too): a `[tox]` or `[testenv]` section, `[tool.tox]`
  *  in pyproject.toml, or `[tox:tox]` in setup.cfg. */
 function configuresTox(dir: string, pyproject: ReturnType<typeof readToml> | null): boolean {
-  return /^\[(?:tox|testenv)(?:[:\]])/m.test(text(dir, 'tox.ini'))
+  return repoExists(dir, 'tox.toml')
+    || /^\[(?:tox|testenv)(?:[:\]])/m.test(text(dir, 'tox.ini'))
     || (pyproject !== null && tomlHas(pyproject, 'tool.tox'))
     || /^\[tox:tox\]/m.test(text(dir, 'setup.cfg'));
 }
 
-/** The noxfile's test session, by name (`tests` or `test`), or ''. A noxfile
- *  with only docs or lint sessions runs no tests. */
+/** The noxfile's test session, by its real name, or ''. A session is a
+ *  function under `@nox.session` (or `@session`, imported from nox or
+ *  nox_poetry), its decorator on one line or several; its name is the
+ *  decorator's `name=` when it gives one. A test session is named `test`,
+ *  `tests` or `unit` (with a version or variant after it). A noxfile with
+ *  only docs or lint sessions runs no tests. */
 function noxTestSession(noxfile: string): string {
-  const named = noxfile.match(/@nox\.session\([^)]*\bname\s*=\s*["'](tests?)["']/)?.[1];
-  if (named) {return named;}
-  return noxfile.match(/@nox\.session\b[^\n]*\n(?:\s*@[^\n]*\n)*\s*def\s+(tests?)\s*\(/)?.[1] ?? '';
+  if (!noxfile) {return '';}
+  const sessions: string[] = [];
+  for (const m of noxfile.matchAll(/@(?:nox(?:_poetry)?\.)?session\b(\((?:[^()]|\([^()]*\))*\))?\s*(?:@[^\n]*\n\s*)*def\s+(\w+)\s*\(/g)) {
+    const named = m[1]?.match(/\bname\s*=\s*["']([^"']+)["']/)?.[1];
+    sessions.push(named ?? m[2]);
+  }
+  return sessions.find(n => /^(?:tests?|unit)(?:[-_.:\d]|$)/.test(n)) ?? '';
 }
 
 /** The prefix that runs a tool in the project's environment, per package manager. */
@@ -88,16 +97,22 @@ function pythonCommands(dir: string): Commands {
 // ── Ruby ─────────────────────────────────────────────────────────────────────
 
 /** Another stack's manifest at the root: Ruby beside it is tooling (a
- *  fastlane or CocoaPods Gemfile), not the project. package.json is not one:
- *  a Rails app carries one for its assets. */
-const NOT_RUBY = ['go.mod', 'Cargo.toml', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'Package.swift', 'pubspec.yaml', 'pyproject.toml', 'composer.json', 'mix.exs'];
+ *  fastlane or CocoaPods Gemfile), not the project. package.json is not one
+ *  (a Rails app carries one for its assets), nor Package.swift (fastlane
+ *  ships one beside its gemspec; Ruby fills first). */
+const NOT_RUBY = ['go.mod', 'Cargo.toml', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'pubspec.yaml', 'pyproject.toml', 'composer.json', 'mix.exs'];
 
-/** The Rakefile's test task: `Rake::TestTask.new(:spec)` names it `spec`;
- *  without a name it is `test`. '' when there is none. */
+/** The Rakefile's test task: `test` whenever the Rakefile defines one
+ *  (`TestTask.new(:test)`, `TestTask.new` with no name, `task :test`,
+ *  `task test: [...]`), since a namespaced or partial TestTask is often only
+ *  a part of it (puma's `test:unit`, liquid's `base_test`). Another name only
+ *  when it is the Rakefile's one test task (`Rake::TestTask.new :spec`).
+ *  '' when there is none. */
 function rakeTestTask(rakefile: string): string {
-  const m = rakefile.match(/(?:Rake::TestTask\.new|Minitest::TestTask\.create)\s*(?:\(\s*[:"']?(\w+)["']?)?/);
-  if (m) {return m[1] ?? 'test';}
-  return /\btask\s*\(?\s*:test\b/.test(rakefile) ? 'test' : '';
+  const code = rakefile.split('\n').filter(l => !/^\s*#/.test(l)).join('\n');
+  const tasks = [...code.matchAll(/(?:Rake::TestTask\.new|Minitest::TestTask\.create)\b[ \t]*(?:\(\s*)?(?:[:"'](\w[\w:]*)["']?)?/g)].map(m => m[1] ?? 'test');
+  if (tasks.includes('test') || /\btask\s*\(?\s*(?::test\b|["']test["']|test:)/.test(code)) {return 'test';}
+  return tasks.length === 1 && !tasks[0].includes(':') ? tasks[0] : '';
 }
 
 /** Ruby, when it is the repo's own stack: RSpec when it is a direct
@@ -184,8 +199,9 @@ function csharpCommands(dir: string): Commands {
     : solutions.length === 0 && rootProjects.length === 1 ? rootProjects[0].f
     : '';
   if (!target) {return {};}
-  const out: Commands = { build: `dotnet build ${target}` };
-  if (near.some(p => isTestCsproj(p.c))) {out.test = `dotnet test ${target}`;}
+  const arg = /[\s"'$`\\]/.test(target) ? JSON.stringify(target) : target;
+  const out: Commands = { build: `dotnet build ${arg}` };
+  if (near.some(p => isTestCsproj(p.c))) {out.test = `dotnet test ${arg}`;}
   return out;
 }
 

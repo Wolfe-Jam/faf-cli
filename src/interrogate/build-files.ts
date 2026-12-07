@@ -97,7 +97,8 @@ function buildFileContext(dir: string): ExtractedContext {
       // something else (pydantic's `build-constraints`, `test-requirements`,
       // `lint-docs`): only the whole names count
       const build = pick(targets, [/^build$/i, /^compile$/i, /^build[-_](?:all|release|prod|dist)$/i]);
-      const lint = pick(targets, [/^check-all$/i, /^check$/i, /^lint$/i, /^lint[-_]all$/i, /^fmt$/i, /^format$/i]);
+      // fmt and format rewrite files: a formatter, not a lint check
+      const lint = pick(targets, [/^check-all$/i, /^check$/i, /^lint$/i, /^lint[-_]all$/i]);
       if (test) {commands.test = `${prefix}${bf.runner} ${test}`;}
       if (build) {commands.build = `${prefix}${bf.runner} ${build}`;}
       if (lint) {commands.lint = `${prefix}${bf.runner} ${lint}`;}

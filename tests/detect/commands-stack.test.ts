@@ -218,3 +218,45 @@ describe('BRAKE: review of #318 — only what the repo sets up', () => {
     expect(interrogateBuildFiles(repo({ Makefile: 'test-all:\n\tpytest\nlint:\n\truff check .\n' })).commands).toEqual({ test: 'make test-all', lint: 'make lint' });
   });
 });
+
+describe('BRAKE: focused check of #318 — the second round', () => {
+  test('fastlane: a gem with a Package.swift keeps its Ruby commands', () => {
+    expect(commandsOf({
+      Gemfile: 'source "https://rubygems.org"\ngemspec\n',
+      'fastlane.gemspec': 'Gem::Specification.new do |s|\n  s.name = "fastlane"\n  s.add_development_dependency("rspec")\n  s.add_development_dependency("rubocop")\nend\n',
+      '.rspec': '--require spec_helper\n',
+      'Package.swift': 'let package = Package(name: "Fastlane", targets: [.target(name: "Fastlane"), .testTarget(name: "FastlaneTests")])\n',
+    })).toEqual({ test: 'bundle exec rspec', build: 'gem build fastlane.gemspec', lint: 'bundle exec rubocop' });
+  });
+
+  test('rake test whenever the Rakefile defines a test task (puma, liquid, debug, json)', () => {
+    const gem = { Gemfile: 'gem "rake"\ngem "minitest"\n' };
+    const testOf = (rakefile: string) => commandsOf({ ...gem, Rakefile: rakefile }).test;
+    expect(testOf('namespace :test do\n  Rake::TestTask.new(:unit)\nend\nRake::TestTask.new(:test)\n')).toBe('bundle exec rake test');
+    expect(testOf('Rake::TestTask.new(:base_test)\ntask :test do\n  Rake::Task[:base_test].invoke\nend\n')).toBe('bundle exec rake test');
+    expect(testOf("Rake::TestTask.new(:test_test)\ntask test: 'test_console'\n")).toBe('bundle exec rake test');
+    expect(testOf('UndocumentedTestTask.new do |t|\nend\ntask test: [:compile]\n')).toBe('bundle exec rake test');
+    expect(testOf('Rake::TestTask.new :spec do |t|\nend\n')).toBe('bundle exec rake spec');
+    expect(testOf('Rake::TestTask.new("test:unit")\n')).toBeUndefined();
+  });
+
+  test('a .NET target with a space is quoted', () => {
+    const lib = '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>\n';
+    expect(commandsOf({ 'Tide Pool.sln': '', 'src/Tide/Tide.csproj': lib })).toEqual({ build: 'dotnet build "Tide Pool.sln"' });
+  });
+
+  test('nox: decorators over several lines, both imports, unit sessions, a renamed session by its name', () => {
+    const PY = PYPROJECT('\n[project.optional-dependencies]\ndev = ["pytest"]\n');
+    const nox = (body: string) => commandsOf({ 'pyproject.toml': PY, 'noxfile.py': body }).test;
+    expect(nox('import nox\n\n@nox.session(\n    python=["3.10", "3.12"],\n)\ndef tests(session):\n    pass\n')).toBe('nox -s tests');
+    expect(nox('from nox import session\n\n@session(python="3.12")\ndef test(session):\n    pass\n')).toBe('nox -s test');
+    expect(nox('from nox_poetry import session\n\n@session\ndef tests(session):\n    pass\n')).toBe('nox -s tests');
+    expect(nox('import nox\n\n@nox.session(python=["3.12"])\ndef unit(session):\n    pass\n\n@nox.session\ndef system(session):\n    pass\n')).toBe('nox -s unit');
+    expect(nox('import nox\n\n@nox.session(name="unit-3.12")\ndef tests(session):\n    pass\n')).toBe('nox -s unit-3.12');
+  });
+
+  test('tox.toml is tox; fmt and format targets are formatters, not lint', () => {
+    expect(commandsOf({ 'pyproject.toml': PYPROJECT(), 'tox.toml': 'env_list = ["3.12"]\n' }).test).toBe('tox');
+    expect(interrogateBuildFiles(repo({ justfile: 'fmt:\n\tcargo fmt\ntest:\n\tcargo test\n' })).commands).toEqual({ test: 'just test' });
+  });
+});
