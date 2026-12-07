@@ -46,12 +46,13 @@ describe.skipIf(!posix)('BRAKE: run-sync gives child_process results, its output
     expect(withTmp('/nonexistent-faf-tmp', () => execFileSync('sh', ['-c', 'echo again'], { encoding: 'utf-8' }))).toBe('again\n');
   });
 
-  test('input goes through a pipe: the child reads it, and no file ever holds it', () => {
+  test('input goes through a pipe and output files have no names: nothing on disk holds either', () => {
     const tmp = mkdtempSync(join(tmpdir(), 'rs-'));
     try {
       // The child lists faf's temp folder while it runs: stdout and stderr only
       const r = withTmp(tmp, () => spawnSync('sh', ['-c', `cat; ls ${tmp}/faf-run-*/`], { encoding: 'utf-8', input: 'secret-token\n' }));
-      expect(r.stdout.split('\n').filter(Boolean).sort()).toEqual(['secret-token', 'stderr', 'stdout']);
+      // and the output files have no names while it runs (unlinked once open)
+      expect(r.stdout.split('\n').filter(Boolean)).toEqual(['secret-token']);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
@@ -89,19 +90,24 @@ describe.skipIf(!posix)('BRAKE: run-sync gives child_process results, its output
     expect(typeof err?.pid).toBe('number');
   });
 
-  test('Ctrl-C while a child runs leaves no temp folder, and faf still dies of SIGINT', async () => {
+  test('Ctrl-C while a child runs: faf dies of SIGINT at once, as before, and leaves no output on disk', async () => {
     const tmp = mkdtempSync(join(tmpdir(), 'rs-'));
     const script = join(tmp, 'child.ts');
-    writeFileSync(script, `import { spawnSync } from ${JSON.stringify(RUN_SYNC)};\nconsole.log('ready');\nspawnSync('sleep', ['5']);\n`);
+    writeFileSync(script, `import { spawnSync } from ${JSON.stringify(RUN_SYNC)};\nconsole.log('ready');\nspawnSync('sh', ['-c', 'echo partial-output; sleep 5']);\nconsole.log('went on');\n`);
     try {
       const child = spawn(process.execPath, [script], { env: { ...process.env, TMPDIR: tmp }, stdio: ['ignore', 'pipe', 'pipe'] });
+      let out = '';
+      child.stdout.on('data', d => { out += String(d); });
       await new Promise<void>(resolve => child.stdout.once('data', () => resolve()));
       await new Promise(r => setTimeout(r, 300));
-      // Ctrl-C reaches the whole process group; here, faf and its child
+      const started = Date.now();
       process.kill(child.pid as number, 'SIGINT');
       const [, signal] = await new Promise<[number | null, string | null]>(resolve => child.on('exit', (c, s) => resolve([c, s])));
       expect(signal).toBe('SIGINT');
-      expect(leftovers(tmp)).toEqual([]);
+      expect(Date.now() - started).toBeLessThan(3000);
+      expect(out).not.toContain('went on');
+      // A folder may be left (faf was killed), but no output file with a name
+      for (const d of leftovers(tmp)) {expect(readdirSync(join(tmp, d)).filter(f => !f.startsWith('.'))).toEqual([]);}
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

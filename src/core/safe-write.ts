@@ -58,6 +58,7 @@
 import {
   accessSync,
   closeSync,
+  fstatSync,
   constants,
   existsSync,
   fchmodSync,
@@ -69,6 +70,7 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  readSync,
   readlinkSync,
   realpathSync,
   renameSync,
@@ -862,45 +864,36 @@ export function removeTempDir(dir: string): void {
 /** The files a child process faf runs reads and writes in place of pipes
  *  (src/core/run-sync.ts, #289): `stdin` holds `input` (or is null), and
  *  `stdout` and `stderr` are new, empty files for the child to write. */
+/** The open files a child writes its stdout and stderr to. */
 export interface ChildFiles {
   stdout: number;
   stderr: number;
 }
 
-/** The temp folders withChildFiles has open right now, removed on an
- *  interrupt before faf exits (they can hold git's output). */
-const activeChildDirs = new Set<string>();
-let childCleanupInstalled = false;
-
-/** On SIGINT, SIGTERM or SIGHUP: remove the open child-output folders, then
- *  let the signal do what it did before. When faf's handler is the only one,
- *  it removes itself and sends the signal again, so the exit code and the
- *  "killed by" stay as they were. A blocked spawnSync returns first (the
- *  child gets the same Ctrl-C), so its own cleanup has usually run already. */
-function installChildCleanup(): void {
-  if (childCleanupInstalled) {return;}
-  childCleanupInstalled = true;
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
-    const onSignal = (): void => {
-      for (const dir of activeChildDirs) {
-        try { removeTempDir(dir); } catch { /* already gone */ }
-      }
-      activeChildDirs.clear();
-      if (process.listenerCount(signal) === 1) {
-        process.removeListener(signal, onSignal);
-        process.kill(process.pid, signal);
-      }
-    };
-    process.on(signal, onSignal);
+/** What is in an open file, read from its start through its descriptor. */
+function readOpen(fd: number): Buffer {
+  const size = fstatSync(fd).size;
+  const buf = Buffer.alloc(size);
+  let at = 0;
+  while (at < size) {
+    const n = readSync(fd, buf, at, size - at, at);
+    if (n === 0) {break;}
+    at += n;
   }
+  return at === size ? buf : buf.subarray(0, at);
 }
 
 /** Run `spawn` with {@link ChildFiles} in a fresh temp folder faf made
  *  ({@link makeTempDir}), then return what the child wrote to stdout and
- *  stderr. The files are closed and the folder removed when `spawn` returns
- *  or throws, or on an interrupt. Null when no temp folder can be made (an
- *  unwritable or missing TMPDIR, a full disk): the caller runs the child as
- *  before, through pipes. */
+ *  stderr. On macOS and Linux the two files are unlinked as soon as they are
+ *  open: the child writes and faf reads through the open descriptors, and
+ *  nothing with a name holds the output, so a faf killed mid-run leaves no
+ *  output behind and `faf clear` cannot pull a file from under a running faf.
+ *  (Windows cannot unlink an open file: there they are removed with the
+ *  folder.) The folder is removed when `spawn` returns or throws. Null when no
+ *  temp folder can be made (an unwritable or missing TMPDIR, a full disk):
+ *  the caller runs the child as before, through pipes. No signal handler: an
+ *  interrupt acts as it always has. */
 export function withChildFiles<T>(
   spawn: (files: ChildFiles) => T,
 ): { result: T; stdout: Buffer; stderr: Buffer } | null {
@@ -910,21 +903,20 @@ export function withChildFiles<T>(
   } catch {
     return null;
   }
-  installChildCleanup();
-  activeChildDirs.add(dir);
   const opened: number[] = [];
-  const open = (name: string): number => {
-    const fd = openSync(join(dir, name), 'wx', 0o600);
-    opened.push(fd);
-    return fd;
-  };
   try {
+    const open = (name: string): number => {
+      const path = join(dir, name);
+      const fd = openSync(path, 'wx+', 0o600);
+      opened.push(fd);
+      if (process.platform !== 'win32') {unlinkSync(path);}
+      return fd;
+    };
     const files: ChildFiles = { stdout: open('stdout'), stderr: open('stderr') };
     const result = spawn(files);
-    return { result, stdout: readFileSync(join(dir, 'stdout')), stderr: readFileSync(join(dir, 'stderr')) };
+    return { result, stdout: readOpen(files.stdout), stderr: readOpen(files.stderr) };
   } finally {
     for (const fd of opened) {closeSync(fd);}
-    activeChildDirs.delete(dir);
     removeTempDir(dir);
   }
 }

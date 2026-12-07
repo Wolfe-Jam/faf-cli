@@ -15,8 +15,10 @@
  * exiting, and faf reads it after.
  *
  * - The files live in a temp folder faf makes and removes (safe-write's
- *   withChildFiles), also on Ctrl-C. When no temp folder can be made (an
- *   unwritable TMPDIR, a full disk), the child runs through pipes, as before.
+ *   withChildFiles); on macOS and Linux they are unlinked once open, so a faf
+ *   killed mid-run (Ctrl-C acts as it always has) leaves no output on disk.
+ *   When no temp folder can be made (an unwritable or missing TMPDIR), the
+ *   child runs through pipes, as before.
  * - stdin stays a pipe: `input` is written to it, never to a file (the loss is
  *   on the output side only, and input can be a whole git config).
  * - `maxBuffer` is checked after the child exits: output over it is the same
