@@ -285,7 +285,7 @@ program
 
 program
   .command('clear')
-  .description('Delete faf\'s cached clones (faf-git-* temp dirs)')
+  .description('Delete faf\'s temp dirs: cached clones (faf-git-*) and output a killed run left (faf-run-*)')
   .action(() => clearCommand());
 
 program

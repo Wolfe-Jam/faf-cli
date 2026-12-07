@@ -863,37 +863,68 @@ export function removeTempDir(dir: string): void {
  *  (src/core/run-sync.ts, #289): `stdin` holds `input` (or is null), and
  *  `stdout` and `stderr` are new, empty files for the child to write. */
 export interface ChildFiles {
-  stdin: number | null;
   stdout: number;
   stderr: number;
+}
+
+/** The temp folders withChildFiles has open right now, removed on an
+ *  interrupt before faf exits (they can hold git's output). */
+const activeChildDirs = new Set<string>();
+let childCleanupInstalled = false;
+
+/** On SIGINT, SIGTERM or SIGHUP: remove the open child-output folders, then
+ *  let the signal do what it did before. When faf's handler is the only one,
+ *  it removes itself and sends the signal again, so the exit code and the
+ *  "killed by" stay as they were. A blocked spawnSync returns first (the
+ *  child gets the same Ctrl-C), so its own cleanup has usually run already. */
+function installChildCleanup(): void {
+  if (childCleanupInstalled) {return;}
+  childCleanupInstalled = true;
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+    const onSignal = (): void => {
+      for (const dir of activeChildDirs) {
+        try { removeTempDir(dir); } catch { /* already gone */ }
+      }
+      activeChildDirs.clear();
+      if (process.listenerCount(signal) === 1) {
+        process.removeListener(signal, onSignal);
+        process.kill(process.pid, signal);
+      }
+    };
+    process.on(signal, onSignal);
+  }
 }
 
 /** Run `spawn` with {@link ChildFiles} in a fresh temp folder faf made
  *  ({@link makeTempDir}), then return what the child wrote to stdout and
  *  stderr. The files are closed and the folder removed when `spawn` returns
- *  or throws. */
+ *  or throws, or on an interrupt. Null when no temp folder can be made (an
+ *  unwritable or missing TMPDIR, a full disk): the caller runs the child as
+ *  before, through pipes. */
 export function withChildFiles<T>(
-  input: string | Uint8Array | undefined,
   spawn: (files: ChildFiles) => T,
-): { result: T; stdout: Buffer; stderr: Buffer } {
-  const dir = makeTempDir('faf-run-');
+): { result: T; stdout: Buffer; stderr: Buffer } | null {
+  let dir: string;
+  try {
+    dir = makeTempDir('faf-run-');
+  } catch {
+    return null;
+  }
+  installChildCleanup();
+  activeChildDirs.add(dir);
   const opened: number[] = [];
-  const open = (name: string, flags: string): number => {
-    const fd = openSync(join(dir, name), flags, 0o600);
+  const open = (name: string): number => {
+    const fd = openSync(join(dir, name), 'wx', 0o600);
     opened.push(fd);
     return fd;
   };
   try {
-    if (input !== undefined) {writeFileSync(join(dir, 'stdin'), input, { flag: 'wx', mode: 0o600 });}
-    const files: ChildFiles = {
-      stdin: input === undefined ? null : open('stdin', 'r'),
-      stdout: open('stdout', 'wx'),
-      stderr: open('stderr', 'wx'),
-    };
+    const files: ChildFiles = { stdout: open('stdout'), stderr: open('stderr') };
     const result = spawn(files);
     return { result, stdout: readFileSync(join(dir, 'stdout')), stderr: readFileSync(join(dir, 'stderr')) };
   } finally {
     for (const fd of opened) {closeSync(fd);}
+    activeChildDirs.delete(dir);
     removeTempDir(dir);
   }
 }
