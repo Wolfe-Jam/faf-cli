@@ -1,3 +1,4 @@
+import { languageBytes, mainLanguageFromBytes } from './language-bytes.js';
 import type { FafData, SlotDef } from '../core/types.js';
 import { basename } from 'path';
 import { manifestIdentity } from './identity.js';
@@ -55,7 +56,10 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
   // Polyglot repos (real stack in sibling dirs) get an aggregated language
   // string instead of the misleading root-only detectLanguage() fallback.
   const isPolyglot = detection.found.some(f => f.startsWith('polyglot:'));
-  const language = (isPolyglot && detectPolyglotLanguage(dir)) || detectLanguage(dir);
+  // Not polyglot: the manifest's language when the repo's bytes back it (the
+  // twin check), else the language with the most code (language-bytes.ts).
+  const byBytes = isPolyglot ? null : mainLanguageFromBytes(detectLanguage(dir), languageBytes(dir));
+  const language = (isPolyglot && detectPolyglotLanguage(dir)) || byBytes?.language || detectLanguage(dir);
   const runtime = detectRuntime(dir);
   const pkgManager = detectPackageManager(dir);
   const cicd = detectCicd(dir);
@@ -219,7 +223,7 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
     // Runtime-only meta. Stripped before YAML serialization by writeFaf,
     // which uses _meta.found to inject `# found: <list>` next to `type:`.
     // Glass Hood doctrine — the user sees WHY the cli classified as it did.
-    _meta: { found: detection.found },
+    _meta: { found: detection.found, ...(byBytes?.why ? { language: byBytes.why } : {}) },
   };
 
   // Only emit FAFB top-level keys if non-empty (no slop / empty-list pollution)

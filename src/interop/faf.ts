@@ -106,7 +106,7 @@ export function readFaf(path: string): FafData {
  *  it did. `_meta` is a runtime hint, never a serialized .faf field. Used by
  *  writeFaf and by `faf git --stdout`. */
 export function serializeFaf(data: FafData): string {
-  const meta = (data as FafData & { _meta?: { found?: string[] } })._meta;
+  const meta = (data as FafData & { _meta?: { found?: string[]; language?: string } })._meta;
   // Strip _meta before serialization — it's never part of the .faf schema.
   const cleanData: FafData = { ...data };
   delete (cleanData as Record<string, unknown>)._meta;
@@ -123,6 +123,14 @@ export function serializeFaf(data: FafData): string {
         if (trailing.includes('#')) {return match;}
         return `${prefix}  # found: ${comment}`;
       },
+    );
+  }
+
+  // And next to `main_language:` when bytes, not a manifest, decided it.
+  if (meta?.language) {
+    const why = meta.language;
+    text = text.replace(/^(\s+main_language:\s+\S.*?)(\s*)$/m, (match, prefix: string, trailing: string) =>
+      trailing.includes('#') || prefix.includes('#') ? match : `${prefix}  # found: ${why}`,
     );
   }
 
