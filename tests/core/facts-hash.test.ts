@@ -5,7 +5,7 @@
  */
 import { describe, test as it, expect } from 'bun:test';
 import { execFileSync } from 'child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { factsHash, factsOf, FACTS_HASH_VERSION } from '../../src/core/facts-hash.js';
@@ -104,13 +104,46 @@ describe('ENGINE: faf hash and the library export', () => {
       writeFileSync(join(dir, 'project.faf'), FILE);
       const cli = resolve(import.meta.dir, '../../src/cli.ts');
       const plain = execFileSync('bun', [cli, 'hash'], { cwd: dir }).toString().trim();
-      expect(plain).toBe('v1:c364806ca495c5184d95d232619fd881bcaa6f9d357e9ce837d04cef8c4f65c1');
+      expect(plain).toBe('v1:c364806ca495c5184d95d232619fd881bcaa6f9d357e9ce837d04cef8c4f65c1  project.faf');
       const json = JSON.parse(execFileSync('bun', [cli, 'hash', 'project.faf', '--json'], { cwd: dir }).toString());
-      expect(json).toEqual({ file: 'project.faf', version: 'v1', hash: plain });
+      expect(json).toEqual({ file: 'project.faf', version: 'v1', hash: plain.split('  ')[0] });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
+
+  it('faf hash reads a file as fafHub does: a leading BOM is dropped (text-fallback files too)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'faf-hash-bom-'));
+    try {
+      const text = 'a: 1\n---\nb: 2\n'; // two documents: hashed by its text
+      writeFileSync(join(dir, 'x.faf'), '\uFEFF' + text);
+      const cli = resolve(import.meta.dir, '../../src/cli.ts');
+      const out = execFileSync('bun', [cli, 'hash', 'x.faf'], { cwd: dir }).toString().trim();
+      expect(out).toBe(`${await factsHash(text)}  x.faf`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it('faf hash on a folder is a one-line error, exit 1', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'faf-hash-dir-'));
+    try {
+      mkdirSync(join(dir, 'sub'));
+      const cli = resolve(import.meta.dir, '../../src/cli.ts');
+      let code = 0;
+      let stderr = '';
+      try {
+        execFileSync('bun', [cli, 'hash', 'sub'], { cwd: dir, stdio: 'pipe' });
+      } catch (e) {
+        code = (e as { status: number }).status;
+        stderr = String((e as { stderr: Buffer }).stderr);
+      }
+      expect(code).toBe(1);
+      expect(stderr.trim()).toBe('faf: sub is not a file');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
 
   it('faf hash with no .faf exits 1', () => {
     const dir = mkdtempSync(join(tmpdir(), 'faf-hash-none-'));
@@ -126,5 +159,23 @@ describe('ENGINE: faf hash and the library export', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  }, 30_000);
+});
+
+describe('BRAKE: v1 corpus, values computed by MCPaaS (yaml 2.8.3)', () => {
+  // A yaml release that changes a parse result changes v1 on one side only;
+  // this corpus of edge cases fails first. Regenerate only for a new version.
+  const corpus = JSON.parse(readFileSync(resolve(import.meta.dir, '../fixtures/facts-hash-v1-corpus.json'), 'utf-8')) as Array<{
+    name: string;
+    text: string;
+    hash: string;
+  }>;
+  it('has the edge cases', () => {
+    expect(corpus.length).toBeGreaterThanOrEqual(28);
   });
+  for (const c of corpus) {
+    it(`same hash as MCPaaS: ${c.name}`, async () => {
+      expect(await factsHash(c.text)).toBe(c.hash);
+    });
+  }
 });
