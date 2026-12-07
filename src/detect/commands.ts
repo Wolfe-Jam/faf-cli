@@ -59,11 +59,20 @@ function configuresTox(dir: string, pyproject: ReturnType<typeof readToml> | nul
 function noxTestSession(noxfile: string): string {
   if (!noxfile) {return '';}
   const sessions: string[] = [];
-  for (const m of noxfile.matchAll(/@(?:nox(?:_poetry)?\.)?session\b(\((?:[^()]|\([^()]*\))*\))?\s*(?:@[^\n]*\n\s*)*def\s+(\w+)\s*\(/g)) {
-    const named = m[1]?.match(/\bname\s*=\s*["']([^"']+)["']/)?.[1];
-    sessions.push(named ?? m[2]);
+  // Arguments may nest two levels of parentheses: `sorted(set(...))`
+  const PAREN = String.raw`\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)`;
+  const decorator = new RegExp(String.raw`@(?:nox(?:_poetry)?\.)?session\b(${PAREN})?`, 'g');
+  const below = new RegExp(String.raw`^\s*(?:@[\w.]+(?:${PAREN})?\s*)*def\s+(\w+)\s*\(`);
+  // Each session decorator names a session: its `name=`, else the function
+  // it decorates (stacked decorators each register one)
+  for (const m of noxfile.matchAll(decorator)) {
+    const fn = noxfile.slice((m.index ?? 0) + m[0].length).match(below)?.[1];
+    if (!fn) {continue;}
+    sessions.push(m[1]?.match(/\bname\s*=\s*["']([^"']+)["']/)?.[1] ?? fn);
   }
-  return sessions.find(n => /^(?:tests?|unit)(?:[-_.:\d]|$)/.test(n)) ?? '';
+  return sessions.find(n => /^(?:tests?|unit)$/.test(n))
+    ?? sessions.find(n => /^(?:tests?|unit)[-.:\d]/.test(n))
+    ?? '';
 }
 
 /** The prefix that runs a tool in the project's environment, per package manager. */
@@ -98,8 +107,8 @@ function pythonCommands(dir: string): Commands {
 
 /** Another stack's manifest at the root: Ruby beside it is tooling (a
  *  fastlane or CocoaPods Gemfile), not the project. package.json is not one
- *  (a Rails app carries one for its assets), nor Package.swift (fastlane
- *  ships one beside its gemspec; Ruby fills first). */
+ *  (a Rails app carries one for its assets). Package.swift is one unless a
+ *  root gemspec says the repo is a gem (fastlane ships one beside its gemspec). */
 const NOT_RUBY = ['go.mod', 'Cargo.toml', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'pubspec.yaml', 'pyproject.toml', 'composer.json', 'mix.exs'];
 
 /** The Rakefile's test task: `test` whenever the Rakefile defines one
@@ -110,9 +119,12 @@ const NOT_RUBY = ['go.mod', 'Cargo.toml', 'pom.xml', 'build.gradle', 'build.grad
  *  '' when there is none. */
 function rakeTestTask(rakefile: string): string {
   const code = rakefile.split('\n').filter(l => !/^\s*#/.test(l)).join('\n');
-  const tasks = [...code.matchAll(/(?:Rake::TestTask\.new|Minitest::TestTask\.create)\b[ \t]*(?:\(\s*)?(?:[:"'](\w[\w:]*)["']?)?/g)].map(m => m[1] ?? 'test');
+  // `TestTask.new(:spec)`, `TestTask.new "spec"`, `TestTask.new(unit: :compile)`;
+  // a name held in a variable is not readable: no command for it
+  const tasks = [...code.matchAll(/(?:Rake::TestTask\.new|Minitest::TestTask\.create)\b[ \t]*(\(?)[ \t]*(?:[:"'](\w[\w:]*)["']?|(\w+):\s|(\w+))?/g)]
+    .map(m => m[2] ?? m[3] ?? (m[4] && m[4] !== 'do' ? '?' : 'test'));
   if (tasks.includes('test') || /\btask\s*\(?\s*(?::test\b|["']test["']|test:)/.test(code)) {return 'test';}
-  return tasks.length === 1 && !tasks[0].includes(':') ? tasks[0] : '';
+  return tasks.length === 1 && tasks[0] !== '?' && !tasks[0].includes(':') ? tasks[0] : '';
 }
 
 /** Ruby, when it is the repo's own stack: RSpec when it is a direct
@@ -126,6 +138,9 @@ function rubyCommands(dir: string): Commands {
   const hasGemfile = repoExists(dir, 'Gemfile') || repoExists(dir, 'gems.rb');
   if (!hasGemfile && gemspec.length === 0) {return {};}
   if (NOT_RUBY.some(f => repoExists(dir, f))) {return {};}
+  // A Swift package's Gemfile is tooling (cocoapods, danger); a gem that also
+  // ships a Package.swift (fastlane) has its own gemspec
+  if (repoExists(dir, 'Package.swift') && gemspec.length === 0) {return {};}
   const gems = parseGemfileGems(text(dir, 'Gemfile') || text(dir, 'gems.rb'));
   const specText = gemspec.map(f => text(dir, f)).join('\n');
   const dep = (name: string) => gems.has(name) || new RegExp(`add_(?:development_|runtime_)?dependency\\s*\\(?\\s*["']${name}["']`).test(specText);
@@ -199,7 +214,9 @@ function csharpCommands(dir: string): Commands {
     : solutions.length === 0 && rootProjects.length === 1 ? rootProjects[0].f
     : '';
   if (!target) {return {};}
-  const arg = /[\s"'$`\\]/.test(target) ? JSON.stringify(target) : target;
+  // Single quotes for any name beyond letters, digits, `.`, `_` and `-`:
+  // nothing inside them expands
+  const arg = /^[\w.-]+$/.test(target) ? target : `'${target.replace(/'/g, `'\\''`)}'`;
   const out: Commands = { build: `dotnet build ${arg}` };
   if (near.some(p => isTestCsproj(p.c))) {out.test = `dotnet test ${arg}`;}
   return out;

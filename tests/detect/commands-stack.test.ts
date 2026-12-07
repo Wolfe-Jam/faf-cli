@@ -242,7 +242,7 @@ describe('BRAKE: focused check of #318 — the second round', () => {
 
   test('a .NET target with a space is quoted', () => {
     const lib = '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>\n';
-    expect(commandsOf({ 'Tide Pool.sln': '', 'src/Tide/Tide.csproj': lib })).toEqual({ build: 'dotnet build "Tide Pool.sln"' });
+    expect(commandsOf({ 'Tide Pool.sln': '', 'src/Tide/Tide.csproj': lib })).toEqual({ build: "dotnet build 'Tide Pool.sln'" });
   });
 
   test('nox: decorators over several lines, both imports, unit sessions, a renamed session by its name', () => {
@@ -258,5 +258,36 @@ describe('BRAKE: focused check of #318 — the second round', () => {
   test('tox.toml is tox; fmt and format targets are formatters, not lint', () => {
     expect(commandsOf({ 'pyproject.toml': PYPROJECT(), 'tox.toml': 'env_list = ["3.12"]\n' }).test).toBe('tox');
     expect(interrogateBuildFiles(repo({ justfile: 'fmt:\n\tcargo fmt\ntest:\n\tcargo test\n' })).commands).toEqual({ test: 'just test' });
+  });
+});
+
+describe('BRAKE: confirm pass of #318 round two', () => {
+  test('a Swift package\'s tooling Gemfile gives no Ruby commands (Moya, SwiftGen); a gem with a Package.swift keeps them', () => {
+    const swift = 'let package = Package(name: "Moya", targets: [.target(name: "Moya"), .testTarget(name: "MoyaTests")])\n';
+    expect(commandsOf({ 'Package.swift': swift, Gemfile: 'gem "cocoapods"\ngem "rake"\ngem "rspec"\ngem "rubocop"\n', '.rubocop.yml': '', Rakefile: 'task :test do\n  sh "xcodebuild test"\nend\n' }))
+      .toEqual({ build: 'swift build', test: 'swift test' });
+  });
+
+  test('nox: the exact session name wins over a variant; a docs-only test_ session is not the tests', () => {
+    const PY = PYPROJECT('\n[project.optional-dependencies]\ndev = ["pytest"]\n');
+    const nox = (body: string) => commandsOf({ 'pyproject.toml': PY, 'noxfile.py': body }).test;
+    expect(nox('import nox\n\n@nox.session\ndef test_integration(session):\n    pass\n\n@nox.session\ndef test(session):\n    pass\n')).toBe('nox -s test');
+    expect(nox('import nox\n\n@nox.session(name="tests-ssh")\n@nox.session\ndef tests(session):\n    pass\n')).toBe('nox -s tests');
+    expect(nox('import nox\n\n@nox.session\ndef test_docs(session):\n    pass\n')).toBe('pytest');
+    expect(nox('import nox\nPY = ["3.12"]\n\n@nox.session(python=sorted(set(v for v in PY)))\ndef tests(session):\n    pass\n')).toBe('nox -s tests');
+  });
+
+  test('Rake: a hash-form task name is read; a name in a variable gives no command', () => {
+    const gem = { Gemfile: 'gem "rake"\n' };
+    expect(commandsOf({ ...gem, Rakefile: 'Rake::TestTask.new(unit: :compile)\n' }).test).toBe('bundle exec rake unit');
+    expect(commandsOf({ ...gem, Rakefile: '%w[a b].each do |name|\n  Rake::TestTask.new(name)\nend\n' }).test).toBeUndefined();
+  });
+
+  test('.NET: any name beyond letters, digits, ., _ and - is single-quoted', () => {
+    const lib = '<Project Sdk="Microsoft.NET.Sdk"></Project>\n';
+    expect(commandsOf({ 'Tide Pool.sln': '', 'src/Tide/Tide.csproj': lib }).build).toBe("dotnet build 'Tide Pool.sln'");
+    expect(commandsOf({ 'Tide $HOME.sln': '', 'src/Tide/Tide.csproj': lib }).build).toBe("dotnet build 'Tide $HOME.sln'");
+    expect(commandsOf({ 'A&B.sln': '', 'src/Tide/Tide.csproj': lib }).build).toBe("dotnet build 'A&B.sln'");
+    expect(commandsOf({ 'Tide.Pool.sln': '', 'src/Tide/Tide.csproj': lib }).build).toBe('dotnet build Tide.Pool.sln');
   });
 });
