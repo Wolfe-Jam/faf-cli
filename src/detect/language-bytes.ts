@@ -358,12 +358,7 @@ export function mainLanguageFromBytes(fromManifest: string, count: LanguageCount
   }
   const fam = FAMILY[fromManifest] ?? fromManifest;
   const inFamily = bytes.filter(([l]) => (FAMILY[l] ?? l) === fam);
-  // Set-aside code (test data, docs, examples) backs the manifest's own
-  // family only: it is added to the family and to the whole, never to another
-  // language's side.
-  const familyAside = (count.aside ?? []).filter(([l]) => (FAMILY[l] ?? l) === fam).reduce((n, [, b]) => n + b, 0);
-  const familyBytes = inFamily.reduce((n, [, b]) => n + b, 0) + (fromManifest === 'Python' ? notebooks : 0) + familyAside;
-  const share = familyBytes / (total + familyAside);
+  const share = familyShare(fromManifest, count);
   if (share >= MANIFEST_MIN_SHARE) {
     // The family stands; within it, the bytes pick the member only by a clear
     // margin (a repo typed with Flow or JSDoc is JavaScript though a tsconfig
@@ -382,6 +377,34 @@ export function mainLanguageFromBytes(fromManifest: string, count: LanguageCount
     language: top,
     why: `${top} has the most code (${pct(topBytes, code)}${part}); the ${fromManifest} manifest covers ${Math.round(share * 100)}% of it`,
   };
+}
+
+/** The share of the code in `language`'s family. Set-aside code (test data,
+ *  docs, examples) backs that family only: it is added to the family and to
+ *  the whole, never to another language's side; a Python family counts the
+ *  notebooks. */
+function familyShare(language: string, count: LanguageCount): number {
+  const fam = FAMILY[language] ?? language;
+  const ofFam = ([l]: [string, number]): boolean => (FAMILY[l] ?? l) === fam;
+  const sum = (list: Array<[string, number]>): number => list.reduce((n, [, b]) => n + b, 0);
+  const notebooks = language === 'Python' ? count.notebooks : 0;
+  const aside = sum((count.aside ?? []).filter(ofFam));
+  return (sum(count.bytes.filter(ofFam)) + notebooks + aside) / (sum(count.bytes) + count.notebooks + aside);
+}
+
+/**
+ * The twin check for a type signal: a manifest or build file that would set
+ * the project's type (build.zig → wasm or cli, a Gemfile → a Ruby type) counts
+ * only when the repo's code backs its language: the family has at least
+ * MANIFEST_MIN_SHARE of the code. With too little code to weigh, it counts.
+ */
+export function languageBacked(language: string, count: LanguageCount): { backed: boolean; share: number } {
+  const code = count.bytes.reduce((n, [, b]) => n + b, 0);
+  if (code < MIN_CODE_BYTES) {
+    return { backed: true, share: 1 };
+  }
+  const share = familyShare(language, count);
+  return { backed: share >= MANIFEST_MIN_SHARE, share };
 }
 
 function pct(n: number, total: number): string {

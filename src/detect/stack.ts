@@ -51,14 +51,16 @@ export function detectStack(dir: string): FafData {
 export function detectStackWithFacts(dir: string): { data: FafData; facts: Record<string, string> } {
   const pkg = readPackageJson(dir);
   const frameworks = detectFrameworks(dir);
-  const detection = detectProjectTypeWithRationale(dir);
+  // One count of the code, for the type's twin check and the main language.
+  const counted = languageCount(dir);
+  const detection = detectProjectTypeWithRationale(dir, counted);
   const projectType = detection.type;
   // Polyglot repos (real stack in sibling dirs) get an aggregated language
   // string instead of the misleading root-only detectLanguage() fallback.
   const isPolyglot = detection.found.some(f => f.startsWith('polyglot:'));
   // Not polyglot: the manifest's language when the repo's bytes back it (the
   // twin check), else the language with the most code (language-bytes.ts).
-  const byBytes = isPolyglot ? null : mainLanguageFromBytes(detectLanguage(dir), languageCount(dir));
+  const byBytes = isPolyglot ? null : mainLanguageFromBytes(detectLanguage(dir), counted);
   const language = (isPolyglot && detectPolyglotLanguage(dir)) || byBytes?.language || detectLanguage(dir);
   const runtime = detectRuntime(dir);
   const pkgManager = detectPackageManager(dir);
