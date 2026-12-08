@@ -563,10 +563,10 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
   const twin = (language: string, signal: string): boolean => {
     if (unbacked.has(language)) {return false;} // said once already
     count ??= languageCount(dir);
-    const { backed, share } = languageBacked(language, count);
+    const { backed, hint } = languageBacked(language, count);
     if (!backed) {
       unbacked.add(language);
-      found.push(`${signal} not the type: ${language} is ${Math.round(share * 100)}% of the code`);
+      found.push(`${signal}: a hint, ${hint}`);
     }
     return backed;
   };
@@ -615,8 +615,10 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
 
   // ─── 6. wasm — WASM target in build config ──────────────────────────────
   const wasmSignal = detectWasmSignal(dir, pkg);
-  const wasmLanguage = wasmSignal?.startsWith('Cargo') ? 'Rust' : wasmSignal?.startsWith('build.zig') ? 'Zig' : 'JavaScript';
-  if (wasmSignal && twin(wasmLanguage, wasmSignal)) {
+  // A Cargo or build.zig target names its language; a package.json keyword
+  // names none (it sits on C, C++ or Rust compiled to wasm), so it is not checked.
+  const wasmLanguage = wasmSignal?.startsWith('Cargo') ? 'Rust' : wasmSignal?.startsWith('build.zig') ? 'Zig' : null;
+  if (wasmSignal && (wasmLanguage === null || twin(wasmLanguage, wasmSignal))) {
     found.push(wasmSignal);
     return { type: 'wasm', found };
   }
@@ -799,7 +801,7 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
 
   // ─── 18. data-science — Python DS deps (numpy/pandas/jupyter/sklearn) ───
   const dsSignal = detectDataScienceSignal(dir);
-  if (dsSignal) {
+  if (dsSignal && twin('Python', dsSignal)) {
     found.push(dsSignal);
     return { type: 'data-science', found };
   }

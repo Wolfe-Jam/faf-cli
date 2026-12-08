@@ -135,7 +135,7 @@ const SKIP = new Set([
  *  Set-aside code never becomes the main language, but it backs the
  *  manifest's own (a parser's JS fixtures don't make it a JS repo; a Java
  *  repo's code is still Java wherever it sits). */
-const ASIDE = new Set(['fixtures', '__fixtures__', 'testdata', 'test-data', 'test_data', '__snapshots__', '_build', 'obj']);
+const ASIDE = new Set(['fixtures', 'fixture', '__fixtures__', 'test-fixtures', 'testdata', 'test-data', 'test_data', 'specs', '__snapshots__', '_build', 'obj']);
 
 /** The same, only as top-level folders: there they are docs, examples or
  *  build scripts; deeper, these names are often real source (Go's build/ and
@@ -310,8 +310,11 @@ const FAMILY: Record<string, string> = {
   Astro: 'js',
   C: 'c',
   'C++': 'c',
-  'Objective-C': 'c',
-  'Objective-C++': 'c',
+  Swift: 'apple',
+  'Objective-C': 'apple',
+  'Objective-C++': 'apple',
+  Python: 'python',
+  Cython: 'python',
   Java: 'jvm',
   Kotlin: 'jvm',
   Scala: 'jvm',
@@ -387,24 +390,45 @@ function familyShare(language: string, count: LanguageCount): number {
   const fam = FAMILY[language] ?? language;
   const ofFam = ([l]: [string, number]): boolean => (FAMILY[l] ?? l) === fam;
   const sum = (list: Array<[string, number]>): number => list.reduce((n, [, b]) => n + b, 0);
-  const notebooks = language === 'Python' ? count.notebooks : 0;
+  // Notebooks are Python's: they count, on both sides, only for Python.
+  const notebooks = fam === 'python' ? count.notebooks : 0;
   const aside = sum((count.aside ?? []).filter(ofFam));
-  return (sum(count.bytes.filter(ofFam)) + notebooks + aside) / (sum(count.bytes) + count.notebooks + aside);
+  return (sum(count.bytes.filter(ofFam)) + notebooks + aside) / (sum(count.bytes) + notebooks + aside);
 }
+
+/** The share of the code a type signal's language needs (the twin check for
+ *  types). Lower than the main-language bar on purpose: a signal is ruled out
+ *  only when another language clearly owns the repo (neovim's build.zig: Zig
+ *  is 0%), not when a native core, a committed UI bundle or a runner outweighs
+ *  a real app's own code. */
+export const TYPE_MIN_SHARE = 0.05;
+
+/** How a family is named in a hint. */
+const FAMILY_LABEL: Record<string, string> = {
+  js: 'JavaScript/TypeScript',
+  c: 'C/C++',
+  apple: 'Swift/Objective-C',
+  python: 'Python',
+  jvm: 'JVM languages',
+};
 
 /**
  * The twin check for a type signal: a manifest or build file that would set
  * the project's type (build.zig → wasm or cli, a Gemfile → a Ruby type) counts
- * only when the repo's code backs its language: the family has at least
- * MANIFEST_MIN_SHARE of the code. With too little code to weigh, it counts.
+ * only when the repo's code backs its language family (TYPE_MIN_SHARE). With
+ * too little code to weigh, it counts. `hint` names the family and its share,
+ * rounded down, for the `# found` line.
  */
-export function languageBacked(language: string, count: LanguageCount): { backed: boolean; share: number } {
+export function languageBacked(language: string, count: LanguageCount): { backed: boolean; share: number; hint: string } {
+  const fam = FAMILY[language] ?? language;
+  const label = FAMILY_LABEL[fam] ?? language;
   const code = count.bytes.reduce((n, [, b]) => n + b, 0);
   if (code < MIN_CODE_BYTES) {
-    return { backed: true, share: 1 };
+    return { backed: true, share: 1, hint: '' };
   }
   const share = familyShare(language, count);
-  return { backed: share >= MANIFEST_MIN_SHARE, share };
+  const shown = share < 0.01 ? 'under 1%' : `${Math.floor(share * 100)}%`;
+  return { backed: share >= TYPE_MIN_SHARE, share, hint: `${label} is ${shown} of the code` };
 }
 
 function pct(n: number, total: number): string {
