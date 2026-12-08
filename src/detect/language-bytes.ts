@@ -107,7 +107,8 @@ const EXT: Record<string, string> = {
  *  output, which say nothing about the language written. Every dot folder is
  *  left out too (.yarn, .wrangler, .vercel, .git): tool state, never source,
  *  and often on your machine only, so the count matches what fafHub reads.
- *  Names match in any case. */
+ *  Names match exactly (Vendors/ or Target/ can be source); set-aside names
+ *  below match in any case. */
 const SKIP = new Set([
   'node_modules',
   'bower_components',
@@ -125,9 +126,9 @@ const SKIP = new Set([
   'htmlcov',
   '__pycache__',
   'site-packages',
-  'pods',
-  'carthage',
-  'deriveddata',
+  'Pods',
+  'Carthage',
+  'DerivedData',
 ]);
 
 /** Folders whose code is set aside, at any depth: test data and built docs.
@@ -246,7 +247,7 @@ export function languageCount(dir: string): LanguageCount {
       const child = join(abs, e.name);
       if (e.isDirectory()) {
         const name = e.name.toLowerCase();
-        if (!SKIP.has(name)) {
+        if (!SKIP.has(e.name)) {
           walk(child, depth + 1, aside || ASIDE.has(name) || (depth === 0 && ASIDE_AT_ROOT.has(name)));
         }
         continue;
@@ -266,12 +267,13 @@ export function languageCount(dir: string): LanguageCount {
       } catch {
         continue;
       }
-      if (aside) {
+      if (ext === '.ipynb') {
+        // Notebooks back a Python manifest wherever they sit, and never win.
+        notebooks += size;
+      } else if (aside) {
         if (lang) {
           asideTotals.set(lang, (asideTotals.get(lang) ?? 0) + size);
         }
-      } else if (ext === '.ipynb') {
-        notebooks += size;
       } else if (ext === '.h') {
         headers += size;
       } else {
@@ -366,7 +368,7 @@ export function mainLanguageFromBytes(fromManifest: string, count: LanguageCount
     // The family stands; within it, the bytes pick the member only by a clear
     // margin (a repo typed with Flow or JSDoc is JavaScript though a tsconfig
     // is there; a committed bundle is not).
-    const own = bytes.find(([l]) => l === fromManifest)?.[1] ?? 0;
+    const own = (bytes.find(([l]) => l === fromManifest)?.[1] ?? 0) + ((count.aside ?? []).find(([l]) => l === fromManifest)?.[1] ?? 0);
     const lead = inFamily[0];
     if (lead && lead[0] !== fromManifest && FAMILY[fromManifest] && lead[1] >= MEMBER_MARGIN * own) {
       return {

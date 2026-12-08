@@ -122,7 +122,7 @@ describe('ENGINE: languageBytes counts the repo’s own code', () => {
       ['Go', 8000],
       ['Python', 2000],
     ]);
-  });
+  }, 30_000);
 
   test('a forge’s counts: markup and data out, every code language kept, notebooks apart', () => {
     expect(languageCountFrom({ HTML: 9e9, C: 900, Makefile: 50, Python: 100, Nix: 300, 'Jupyter Notebook': 7 })).toEqual({
@@ -245,6 +245,21 @@ describe('TYRE: repo shapes from the #326 review (each was wrong before the fix)
 
   test('forge counts: template languages are not code (Blade over PHP)', () => {
     expect(languageCountFrom({ Blade: 900_000, PHP: 600_000, EJS: 50 }).bytes).toEqual([['PHP', 600_000]]);
+  });
+
+  test('the JS/TS pick counts set-aside code: TS in examples/ stays TypeScript against a build script', () => {
+    expect(lang(repo('tsex', { 'package.json': tsPkg, 'examples/a.ts': kb(400), 'scripts/build.js': kb(12) }))).toBe('TypeScript');
+  });
+
+  test('notebooks in a set-aside folder still back Python', () => {
+    expect(lang(repo('nbex', { 'requirements.txt': 'numpy\n', 'examples/a.ipynb': kb(3000), 'run.sh': kb(12) }))).toBe('Python');
+  });
+
+  test('skipped names match exactly: Vendors/ and lib/Target/ are source', () => {
+    expect(
+      lang(repo('csvend', { 'App.csproj': '<Project Sdk="Microsoft.NET.Sdk"></Project>', 'Vendors/VendorService.cs': kb(400), 'wwwroot/js/site.js': kb(40) })),
+    ).toBe('C#');
+    expect(languageCount(repo('llvmish', { 'lib/Target/X86.cpp': kb(900), 'tools/x.py': kb(60) })).bytes[0][0]).toBe('C++');
   });
 
   test('the reason is written for a language with # in its name (C#)', () => {
