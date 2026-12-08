@@ -1,9 +1,9 @@
 import { join } from 'path';
-import { mainCrate, crateHasBin, crateIsLib, crateSource } from './cargo.js';
+import { mainCrate, crateBinary, crateWebFramework, crateIsLib, crateSource } from './cargo.js';
 import { readRepoDir, readRepoFile, repoExists, withRepoRoot } from '../core/safe-write.js';
 import type { DetectedFramework, Signal } from '../core/types.js';
 import { NO_CLASSIFYING_SIGNALS } from '../core/slots.js';
-import { languageBacked, languageCount, type LanguageCount } from './language-bytes.js';
+import { languageBacked, languageCount, MIN_CODE_BYTES, type LanguageCount } from './language-bytes.js';
 import { FRAMEWORKS } from './frameworks.js';
 import { detectDartProject } from './dart.js';
 import { detectGoProject } from './go.js';
@@ -235,7 +235,20 @@ function detectMonorepoRootSignal(dir: string, pkg: PackageJson | null): string 
   if (!pkg?.private) {return null;}
   const hasWorkspaces = !!pkg.workspaces || repoExists(dir, 'pnpm-workspace.yaml');
   if (!hasWorkspaces) {return null;}
-  return 'private workspace + multi-package';
+  const tool = monorepoTool(dir);
+  return `private workspace + multi-package${tool ? ` (${tool})` : ''}; fafb scores a monorepo in full`;
+}
+
+/** The monorepo tool a workspace names by its config file, or null. */
+function monorepoTool(dir: string): string | null {
+  const tools: Array<[string, string]> = [
+    ['turbo.json', 'Turborepo'],
+    ['nx.json', 'Nx'],
+    ['lerna.json', 'Lerna'],
+    ['rush.json', 'Rush'],
+    ['pnpm-workspace.yaml', 'pnpm workspaces'],
+  ];
+  return tools.find(([file]) => repoExists(dir, file))?.[1] ?? null;
 }
 
 /** Top-level dirs that never hold an app component. */
@@ -266,6 +279,21 @@ export interface SubdirStack {
 
 /** Framework categories that describe the app's own stack (not infra/tooling). */
 const STACK_FW_CATEGORIES = new Set(['frontend', 'backend', 'database', 'css', 'ui', 'state']);
+
+/** Links a README must list to be a list of links (an awesome-list). */
+const LINK_LIST_MIN = 30;
+
+/** A list of links: no language manifest or package.json, a README with at
+ *  least LINK_LIST_MIN list items that link out, and under MIN_CODE_BYTES of
+ *  code (`code()` counts the repo's bytes of code, only when the rest fits). */
+function detectLinkListSignal(dir: string, code: () => number): string | null {
+  if (hasLanguageManifest(dir) || repoExists(dir, 'package.json')) {return null;}
+  const readme = ['README.md', 'readme.md', 'Readme.md'].map(f => readRepoFile(dir, f)).find(t => t !== null);
+  if (!readme) {return null;}
+  const links = readme.split('\n').filter(l => /^\s*[-*]\s+\[[^\]]+\]\(https?:\/\//.test(l)).length;
+  if (links < LINK_LIST_MIN || code() >= MIN_CODE_BYTES) {return null;}
+  return `README.md lists ${links} links, no code (a list of links)`;
+}
 
 /** A directory carries a real language manifest (not just tooling/config). */
 function hasLanguageManifest(d: string): boolean {
@@ -708,9 +736,19 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
     found.push('package.json bin');
     return { type: 'cli', found };
   }
+  // The app crate (a single crate, or the workspace member named like the
+  // repo) builds a program: a server when it depends on a web framework
+  // (vaultwarden on rocket), else a CLI (deno, uv, turborepo's turbo).
   const crate = mainCrate(dir);
-  if (crate && crateHasBin(crate) && twin('Rust', crate.rel ? `${crateSource(crate)} [[bin]]` : 'Cargo.toml [[bin]]')) {
-    found.push(crate.rel ? `${crateSource(crate)} [[bin]]` : 'Cargo.toml [[bin]]');
+  const binary = crate ? crateBinary(dir, crate) : null;
+  const binSignal = crate && binary ? `${crateSource(crate)} ${binary}` : '';
+  if (crate && binary && twin('Rust', binSignal)) {
+    const web = crateWebFramework(crate);
+    if (web) {
+      found.push(`${binSignal} + ${web} (Rust server)`);
+      return { type: 'backend', found };
+    }
+    found.push(binSignal);
     return { type: 'cli', found };
   }
 
@@ -856,6 +894,17 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
   if (skills) {
     found.push(...skills.found);
     return { type: skills.type, found };
+  }
+
+  // ─── 22. documentation — a list of links (an awesome-list): a README of
+  //         links and almost no code. Last, so any code signal wins. ───────
+  const linkList = detectLinkListSignal(dir, () => {
+    count ??= languageCount(dir);
+    return count.bytes.reduce((n, [, b]) => n + b, 0);
+  });
+  if (linkList) {
+    found.push(linkList);
+    return { type: 'documentation', found };
   }
 
   // Default — bare repo with no classifying signals. The type is a

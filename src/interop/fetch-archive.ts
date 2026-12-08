@@ -24,6 +24,7 @@
 import { join } from 'path';
 import { makeDirInside, makeTempDir, removeTempDir, safeWriteFile } from '../core/safe-write.js';
 import { githubRepoOf, normalizeGitUrl } from '../detect/git-url.js';
+import { repoFolderName } from './repo-folder.js';
 
 /** Why an archive fetch failed: `url` (not a GitHub repo URL, or a bad ref),
  *  `not-found` (private, renamed, empty or no such ref), `download` (GitHub
@@ -179,9 +180,10 @@ export async function fetchRepoArchive(url: string, options: FetchArchiveOptions
   }
 
   // A fresh temp folder of faf's own (makeTempDir, with faf's marker file);
-  // the repo goes in a subfolder beside the marker, as fetchRepo's clone does.
+  // the repo goes in a subfolder beside the marker, named for the repo, as
+  // fetchRepo's clone does.
   const tmp = makeTempDir('faf-archive-');
-  const dir = makeDirInside(tmp, 'repo');
+  const dir = makeDirInside(tmp, repoFolderName(slug));
   let cleaned = false;
   const cleanup = (): void => {
     if (cleaned) {

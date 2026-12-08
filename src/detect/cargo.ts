@@ -107,14 +107,16 @@ function workspaceCrates(dir: string, root: string): CargoCrate[] {
   return members;
 }
 
-/** The member named like the folder, else the only one, else the one the
- *  common prefix names. */
+/** The member named like the folder, else the one in a folder named like it
+ *  (turborepo's crates/turborepo, crate `turbo`), else the only one, else the
+ *  one the common prefix names. */
 function pickMember(dir: string, members: CargoCrate[]): CargoCrate | null {
   const named = members.filter(m => m.name);
   if (named.length === 0) {return null;}
   const folder = basename(dir);
   const prefix = commonPrefix(named.map(n => n.name as string));
   return named.find(m => m.name === folder)
+    ?? named.find(m => basename(m.rel) === folder)
     ?? (named.length === 1 ? named[0] : named.find(m => m.name === prefix))
     ?? null;
 }
@@ -138,6 +140,27 @@ export function crateSource(crate: CargoCrate): string {
 /** The crate declares a `[[bin]]`. */
 export function crateHasBin(crate: CargoCrate): boolean {
   return /^\s*\[\[bin\]\]/m.test(crate.content);
+}
+
+/** The crate builds a program: a `[[bin]]` table, or `src/main.rs` (Cargo's
+ *  default binary) unless `autobins = false` turns that off. Returns what
+ *  says so, or null. */
+export function crateBinary(dir: string, crate: CargoCrate): string | null {
+  if (crateHasBin(crate)) {return '[[bin]]';}
+  if (/^\s*autobins\s*=\s*false/m.test(crate.content)) {return null;}
+  return repoExists(dir, join(crate.rel, 'src/main.rs')) ? 'src/main.rs' : null;
+}
+
+/** Rust web frameworks: a program that depends on one is a server. */
+const RUST_WEB = ['axum', 'actix-web', 'rocket', 'warp', 'poem', 'salvo', 'tide', 'loco-rs'];
+
+/** The web framework among the crate's `[dependencies]`, or null. */
+export function crateWebFramework(crate: CargoCrate): string | null {
+  const deps = tableText(crate.content, 'dependencies') ?? '';
+  for (const fw of RUST_WEB) {
+    if (new RegExp(`^\\s*${fw.replace('-', '[-_]')}\\s*=`, 'm').test(deps)) {return fw;}
+  }
+  return null;
 }
 
 /** The crate is a library: `src/lib.rs` or a `[lib]` table. */

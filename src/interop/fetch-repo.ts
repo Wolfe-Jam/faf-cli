@@ -12,6 +12,7 @@ import { join } from 'path';
 import { promisify } from 'util';
 import { makeTempDir, readBytesIfPresent, removeTempDir, safeUnlink } from '../core/safe-write.js';
 import { githubRepoOf, normalizeGitUrl } from '../detect/git-url.js';
+import { repoFolderName } from './repo-folder.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -114,7 +115,7 @@ export async function fetchRepo(url: string, options: FetchRepoOptions = {}): Pr
   // The clone goes in a subfolder beside the marker (git clones only into an
   // empty folder).
   const tmpDir = makeTempDir('faf-git-');
-  const dir = join(tmpDir, 'repo');
+  const dir = join(tmpDir, repoFolderName(repoUrl));
   let cleaned = false;
   const cleanup = (): void => {
     if (cleaned) {return;}
