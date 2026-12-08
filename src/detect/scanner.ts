@@ -3,6 +3,7 @@ import { mainCrate, crateHasBin, crateIsLib, crateSource } from './cargo.js';
 import { readRepoDir, readRepoFile, repoExists, withRepoRoot } from '../core/safe-write.js';
 import type { DetectedFramework, Signal } from '../core/types.js';
 import { NO_CLASSIFYING_SIGNALS } from '../core/slots.js';
+import { languageBacked, languageCount, type LanguageCount } from './language-bytes.js';
 import { FRAMEWORKS } from './frameworks.js';
 import { detectDartProject } from './dart.js';
 import { detectGoProject } from './go.js';
@@ -547,10 +548,28 @@ export function detectSkillsFormat(dir: string): string {
  *  Priority order per v6.6.md doctrine (most-specific first). About is a
  *  repo role (`about.represents`), not an app_type — never matches here.
  *  Rule: SDK keyword takes priority (sdk wins over library/cli/wasm). */
-export function detectProjectTypeWithRationale(dir: string): ProjectTypeDetection {
+export function detectProjectTypeWithRationale(dir: string, languages?: LanguageCount): ProjectTypeDetection {
   const pkg = readPackageJson(dir);
   const frameworks = detectFrameworks(dir);
   const found: string[] = [];
+
+  // The twin rule: a manifest or build file sets the type only when the
+  // repo's code backs its language (a build.zig in a Vim Script + C + Lua repo,
+  // a Gemfile beside a TypeScript app, are stray files). One that doesn't is
+  // kept in `found` as a hint, once per language, and the ladder goes on. The
+  // count is made only when a language-specific signal fires.
+  let count = languages;
+  const unbacked = new Set<string>();
+  const twin = (language: string, signal: string): boolean => {
+    if (unbacked.has(language)) {return false;} // said once already
+    count ??= languageCount(dir);
+    const { backed, hint } = languageBacked(language, count);
+    if (!backed) {
+      unbacked.add(language);
+      found.push(`${signal}: a hint, ${hint}`);
+    }
+    return backed;
+  };
 
   // ─── 1. documentation — spec-only / docs-only repos ─────────────────────
   const docSignal = detectDocumentationSignal(dir, pkg);
@@ -596,7 +615,10 @@ export function detectProjectTypeWithRationale(dir: string): ProjectTypeDetectio
 
   // ─── 6. wasm — WASM target in build config ──────────────────────────────
   const wasmSignal = detectWasmSignal(dir, pkg);
-  if (wasmSignal) {
+  // A Cargo or build.zig target names its language; a package.json keyword
+  // names none (it sits on C, C++ or Rust compiled to wasm), so it is not checked.
+  const wasmLanguage = wasmSignal?.startsWith('Cargo') ? 'Rust' : wasmSignal?.startsWith('build.zig') ? 'Zig' : null;
+  if (wasmSignal && (wasmLanguage === null || twin(wasmLanguage, wasmSignal))) {
     found.push(wasmSignal);
     return { type: 'wasm', found };
   }
@@ -606,7 +628,7 @@ export function detectProjectTypeWithRationale(dir: string): ProjectTypeDetectio
   //        servers — branch by deps (Flutter→mobile, Dart MCP→mcp, Dart
   //        server→backend, CLI→cli, package→library). Unambiguous Dart. ──────
   const dart = detectDartProject(dir);
-  if (dart) {
+  if (dart && twin('Dart', dart.found)) {
     found.push(dart.found);
     return { type: dart.appType, found };
   }
@@ -614,7 +636,7 @@ export function detectProjectTypeWithRationale(dir: string): ProjectTypeDetectio
   // ─── 7a. go — content-aware go.mod classification (same composition as Dart).
   //        go.mod alone ≠ backend: MCP · Gin/Echo/… · Cobra/cmd · library. ───
   const go = detectGoProject(dir);
-  if (go) {
+  if (go && twin('Go', go.found)) {
     found.push(go.found);
     return { type: go.appType, found };
   }
@@ -622,7 +644,7 @@ export function detectProjectTypeWithRationale(dir: string): ProjectTypeDetectio
   // ─── 7a2. csharp — content-aware .csproj classification.
   //        .csproj alone ≠ type: Sdk first · MCP · web/worker · CLI · library. ─
   const csharp = detectCsharpProject(dir);
-  if (csharp) {
+  if (csharp && twin('C#', csharp.found)) {
     found.push(csharp.found);
     return { type: csharp.appType, found };
   }
@@ -630,7 +652,7 @@ export function detectProjectTypeWithRationale(dir: string): ProjectTypeDetectio
   // ─── 7a3. jvm — content-aware pom/gradle classification.
   //        pom/gradle alone ≠ type: plugins · parents · catalogs · MCP · Android/KMP. ─
   const jvm = detectJvmProject(dir);
-  if (jvm) {
+  if (jvm && twin('Java', jvm.found)) {
     found.push(jvm.found);
     return { type: jvm.appType, found };
   }
@@ -638,7 +660,7 @@ export function detectProjectTypeWithRationale(dir: string): ProjectTypeDetectio
   // ─── 7a4. ruby — content-aware Gemfile classification.
   //        Gemfile alone ≠ Rails: gem names · layout · MCP · CLI · library. ─
   const ruby = detectRubyProject(dir);
-  if (ruby) {
+  if (ruby && twin('Ruby', ruby.found)) {
     found.push(ruby.found);
     return { type: ruby.appType, found };
   }
@@ -646,7 +668,7 @@ export function detectProjectTypeWithRationale(dir: string): ProjectTypeDetectio
   // ─── 7a5. swift — content-aware Package.swift / Xcode classification.
   //        Package.swift alone ≠ app: products · deps · MCP · Vapor · CLI · library. ─
   const swift = detectSwiftProject(dir);
-  if (swift) {
+  if (swift && twin('Swift', swift.found)) {
     found.push(swift.found);
     return { type: swift.appType, found };
   }
@@ -662,7 +684,7 @@ export function detectProjectTypeWithRationale(dir: string): ProjectTypeDetectio
   const skillsBeside = python?.appType === 'library' && detectSkillsSignal(dir) !== null;
   // A Python root with sibling app folders in other languages is a polyglot
   // repo (step 19b), as before
-  if (python?.appType && !skillsBeside && !detectPolyglotSignal(dir, pkg)) {
+  if (python?.appType && !skillsBeside && !detectPolyglotSignal(dir, pkg) && twin('Python', python.found)) {
     found.push(python.found);
     return { type: python.appType, found };
   }
@@ -687,7 +709,7 @@ export function detectProjectTypeWithRationale(dir: string): ProjectTypeDetectio
     return { type: 'cli', found };
   }
   const crate = mainCrate(dir);
-  if (crate && crateHasBin(crate)) {
+  if (crate && crateHasBin(crate) && twin('Rust', crate.rel ? `${crateSource(crate)} [[bin]]` : 'Cargo.toml [[bin]]')) {
     found.push(crate.rel ? `${crateSource(crate)} [[bin]]` : 'Cargo.toml [[bin]]');
     return { type: 'cli', found };
   }
@@ -695,7 +717,7 @@ export function detectProjectTypeWithRationale(dir: string): ProjectTypeDetectio
   // Zig project-type detection — build.zig + entry-file convention.
   // src/main.zig → cli (executable); src/root.zig → library.
   // main.zig wins when both exist (typical: cli with internal lib exports).
-  if (repoExists(dir, 'build.zig')) {
+  if (repoExists(dir, 'build.zig') && twin('Zig', 'build.zig')) {
     found.push('build.zig');
     if (repoExists(dir, 'src/main.zig')) {
       found.push('src/main.zig');
@@ -779,7 +801,7 @@ export function detectProjectTypeWithRationale(dir: string): ProjectTypeDetectio
 
   // ─── 18. data-science — Python DS deps (numpy/pandas/jupyter/sklearn) ───
   const dsSignal = detectDataScienceSignal(dir);
-  if (dsSignal) {
+  if (dsSignal && twin('Python', dsSignal)) {
     found.push(dsSignal);
     return { type: 'data-science', found };
   }

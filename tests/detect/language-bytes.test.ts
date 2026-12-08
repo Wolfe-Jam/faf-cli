@@ -7,13 +7,37 @@ import { describe, test, expect, beforeAll, afterAll } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { languageBytes, languageCount, languageCountFrom, mainLanguageFromBytes, MIN_CODE_BYTES, type LanguageCount } from '../../src/detect/language-bytes.js';
+import { languageBacked, languageBytes, languageCount, languageCountFrom, mainLanguageFromBytes, MIN_CODE_BYTES, type LanguageCount } from '../../src/detect/language-bytes.js';
 import { authorFafFromRepo, serializeFaf } from '../../src/index.js';
 
 const kb = (n: number): number => n * 1024;
 const c = (bytes: Array<[string, number]>, notebooks = 0): LanguageCount => ({ bytes, notebooks, aside: [], partial: false });
 
 describe('BRAKE: the manifest stands only when the bytes back it', () => {
+  test('a Python manifest stays Python though Cython has most of the code', () => {
+    const r = mainLanguageFromBytes(
+      'Python',
+      c([
+        ['Cython', kb(700)],
+        ['Python', kb(300)],
+      ]),
+    );
+    expect(r.language).toBe('Python');
+    expect(r.why).toBeNull();
+  });
+
+  test('a JVM hint names Java/Kotlin', () => {
+    const r = languageBacked(
+      'Kotlin',
+      c([
+        ['Go', kb(3000)],
+        ['Java', kb(30)],
+      ]),
+    );
+    expect(r.backed).toBe(false);
+    expect(r.hint).toContain('Java/Kotlin is');
+  });
+
   test('a stray manifest is overruled: build.zig in a Vim Script + C + Lua repo', () => {
     const r = mainLanguageFromBytes(
       'Zig',
