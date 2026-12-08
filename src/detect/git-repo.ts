@@ -14,7 +14,8 @@ import { manifestIdentity } from './identity.js';
 import { primaryPython } from './python.js';
 import type { FafData } from '../core/types.js';
 import { assembleFreshFaf } from './assemble.js';
-import { readPackageJson } from './scanner.js';
+import { detectLanguage, readPackageJson } from './scanner.js';
+import { languageCountFrom, mainLanguageFromBytes } from './language-bytes.js';
 import { repoNameFromUrl } from './git-url.js';
 
 // The URL gate and repo name live in git-url.ts (no imports), so the fetch
@@ -27,6 +28,11 @@ export interface AuthorFafFromRepoOptions {
    *  package.json name), the project is named after the repo instead of the
    *  folder it was fetched into. */
   repoUrl?: string;
+  /** Bytes per language as the forge counts them (GitHub's /languages), for a
+   *  folder that holds only part of the repo (an archive read past its
+   *  budget). The main language then comes from these counts by the same
+   *  rule; without them, from the files in the folder. */
+  languages?: Record<string, number>;
 }
 
 /**
@@ -48,6 +54,19 @@ export function authorFafFromRepo(dir: string, opts: AuthorFafFromRepoOptions = 
   if (opts.repoUrl && data.project && !readPackageJson(dir)?.name && !primaryPython(dir)?.name) {
     const repoName = repoNameFromUrl(opts.repoUrl);
     data.project.name = manifestIdentity(dir, { repoName })?.name ?? repoName;
+  }
+  const meta = (data as FafData & { _meta?: { found?: string[]; language?: string } })._meta;
+  const polyglot = meta?.found?.some((f) => f.startsWith('polyglot:')) ?? false;
+  if (opts.languages && data.project && !polyglot) {
+    const picked = mainLanguageFromBytes(detectLanguage(dir), languageCountFrom(opts.languages));
+    data.project.main_language = picked.language;
+    if (meta) {
+      if (picked.why) {
+        meta.language = `${picked.why}, by the forge's count`;
+      } else {
+        delete meta.language;
+      }
+    }
   }
   return data;
 }
