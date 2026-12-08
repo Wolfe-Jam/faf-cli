@@ -337,6 +337,10 @@ export const MANIFEST_MIN_SHARE = 0.2;
  *  vendored .cjs is not a repo written in JavaScript). */
 export const MEMBER_MARGIN = 2;
 
+/** Families whose members may take the call from one another. A Python
+ *  manifest stays Python however much Cython it builds. */
+const MEMBER_SWITCH = new Set(['js', 'c', 'jvm', 'apple']);
+
 /**
  * The twin check for main_language: the manifest's answer stands when the
  * repo's bytes back it (its language family has at least MANIFEST_MIN_SHARE
@@ -368,7 +372,7 @@ export function mainLanguageFromBytes(fromManifest: string, count: LanguageCount
     // is there; a committed bundle is not).
     const own = (bytes.find(([l]) => l === fromManifest)?.[1] ?? 0) + ((count.aside ?? []).find(([l]) => l === fromManifest)?.[1] ?? 0);
     const lead = inFamily[0];
-    if (lead && lead[0] !== fromManifest && FAMILY[fromManifest] && lead[1] >= MEMBER_MARGIN * own) {
+    if (lead && lead[0] !== fromManifest && MEMBER_SWITCH.has(fam) && lead[1] >= MEMBER_MARGIN * own) {
       return {
         language: lead[0],
         why: `${lead[0]} has ${own ? `${Math.round(lead[1] / own)}× the code of` : 'the code, not'} ${fromManifest} (${pct(lead[1], code)}${part})`,
@@ -409,7 +413,7 @@ const FAMILY_LABEL: Record<string, string> = {
   c: 'C/C++',
   apple: 'Swift/Objective-C',
   python: 'Python',
-  jvm: 'JVM languages',
+  jvm: 'Java/Kotlin',
 };
 
 /**
