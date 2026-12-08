@@ -41,6 +41,7 @@ export { isNonProjectRoot } from './core/cwd-guard.js';
 // --json`. Pure; programmatic consumers (the VS Code extension) call
 // `computeDrift(fafPath, workspaceRoot)` directly instead of shelling out.
 export { computeDrift } from './core/drift.js';
+export { factsHash, factsOf, FACTS_HASH_VERSION } from './core/facts-hash.js';
 export type { DriftReport, DriftTarget, DriftStatus } from './core/drift.js';
 // Single-source project.html renderer — consumers (faf-mcp etc.) MUST use
 // this, never reimplement, never copy (kills the divergent old display).

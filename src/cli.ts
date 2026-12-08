@@ -25,6 +25,7 @@ import { clearCommand } from './commands/clear.js';
 import { convertCommand } from './commands/convert.js';
 import { contextCommand } from './commands/context.js';
 import { driftCommand } from './commands/drift.js';
+import { hashCommand } from './commands/hash.js';
 import { editCommand } from './commands/edit.js';
 import { migrateCommand } from './commands/migrate.js';
 import { proCommand } from './commands/pro.js';
@@ -304,6 +305,12 @@ program
   .description('Re-ground on the live .faf — re-score, measure drift vs the DNA baseline, keep .fafb current')
   .option('--json', 'Output as JSON')
   .action((options) => refreshCommand(options));
+
+program
+  .command('hash [file]')
+  .description('Facts hash of a .faf: the value fafHub keeps per version (same facts, same hash)')
+  .option('--json', 'Output file, version and hash as JSON')
+  .action((file, options) => hashCommand(file, options));
 
 program
   .command('drift')

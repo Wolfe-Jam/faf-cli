@@ -1,0 +1,142 @@
+[
+  {
+    "name": "plain mapping",
+    "text": "project:\n  name: demo\n  goal: A demo\n",
+    "hash": "v1:e34b73aef39d93fbd87e4b71e927618fef2fbff1d754318bdab34083e60b127a"
+  },
+  {
+    "name": "crlf mapping",
+    "text": "project:\r\n  name: demo\r\n  goal: A demo\r\n",
+    "hash": "v1:e34b73aef39d93fbd87e4b71e927618fef2fbff1d754318bdab34083e60b127a"
+  },
+  {
+    "name": "bom mapping",
+    "text": "﻿project:\n  name: demo\n",
+    "hash": "v1:028d2d29ad85f1dd5da3c770043241fa5979cc1a8b0c9653243bf62ca129391e"
+  },
+  {
+    "name": "duplicate key (text fallback)",
+    "text": "a: 1\na: 2\n",
+    "hash": "v1:db2e99c8225d56560ecdf70a39e6d1e7623b17e52679454c71914b7341d31045"
+  },
+  {
+    "name": "merge key",
+    "text": "base: &b {x: 1}\nchild:\n  <<: *b\n  y: 2\n",
+    "hash": "v1:90b8ec3460297c6c38a25e96c85e6975090f0fa4a913063c18f94ddea90591cb"
+  },
+  {
+    "name": "alias",
+    "text": "a: &v hello\nb: *v\n",
+    "hash": "v1:7503a1a713574bdd939b47b56cc23fd25b87642de2ca98c0f5781eb2e46627e9"
+  },
+  {
+    "name": "tags",
+    "text": "a: !!str 123\nb: !!int \"7\"\n",
+    "hash": "v1:cb6a68fd346ecabf7e78460ae70112b6bf08a7f8f233a40817bf430ce5d293b4"
+  },
+  {
+    "name": "number forms",
+    "text": "a: 0x1F\nb: 1e3\nc: 0o17\nd: +12\ne: .5\n",
+    "hash": "v1:f8ba988e0a5568f62a332e47341b38bf58e3bb17bac33f168a62c3577aea2a7b"
+  },
+  {
+    "name": "inf nan null",
+    "text": "a: .inf\nb: .nan\nc: null\nd: ~\n",
+    "hash": "v1:fe4ef3569db8441db2b3ebcbc56f1f836c48c2ce0ff69938d59df7c8dc067abf"
+  },
+  {
+    "name": "big integer",
+    "text": "a: 9007199254740993\n",
+    "hash": "v1:65c07d758377f303542fde97a8fe78f29a66c1e062b8f80fed3106a6d106d88b"
+  },
+  {
+    "name": "booleans 1.2",
+    "text": "a: yes\nb: true\nc: off\n",
+    "hash": "v1:451f4ebefa72b14aad8ca7bf7c53f675cfe68d17e80a7663375e2e3b8601b5d9"
+  },
+  {
+    "name": "yaml 1.1 directive",
+    "text": "%YAML 1.1\n---\na: yes\n",
+    "hash": "v1:5daa0644c4a1c43ea018f7f1ef2944b90e0165ef1f2d5669ca89e5d4f69ac597"
+  },
+  {
+    "name": "multi-doc (text fallback)",
+    "text": "a: 1\n---\nb: 2\n",
+    "hash": "v1:5a6966b762fc6b18b02928a0f863c72bcb6f172ab33ec28ebcda905f748a0474"
+  },
+  {
+    "name": "top-level list (text fallback)",
+    "text": "- a\n- b\n",
+    "hash": "v1:25f2bb669e33041967c7ff7343c260b3e288bef9147ef86237d32a7bd7fd8ade"
+  },
+  {
+    "name": "scalar doc (text fallback)",
+    "text": "just text\n",
+    "hash": "v1:e6c4d6609612f4b790faec9068ae5d1f1c22632945ce047b71da32bdb5bb0ed3"
+  },
+  {
+    "name": "empty",
+    "text": "",
+    "hash": "v1:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "name": "proto key",
+    "text": "__proto__: {x: 1}\na: 1\n",
+    "hash": "v1:16f0a6f5823c7470398e5edfba59dfbde97abf692bcffed62a946ee9587d1271"
+  },
+  {
+    "name": "complex key",
+    "text": "? [a, b]\n: 1\n",
+    "hash": "v1:fd1f2f180c5170789e55c0832c7e077750909e9b2cd45f109a511ed2be543f37"
+  },
+  {
+    "name": "block scalars",
+    "text": "a: |\n  line1\n  line2\nb: >\n  folded\n  text\n",
+    "hash": "v1:3934157632d733f0f84509a8b4c70626a44145a1365a89baba9708b6039d864f"
+  },
+  {
+    "name": "unicode",
+    "text": "name: \"Ünïcødé ✪\"\nemoji: 🍊\n",
+    "hash": "v1:1207addd881bcf3276613290fe3f889c5dacbbf24b052ec275ad98a964f1d92e"
+  },
+  {
+    "name": "languages list",
+    "text": "metadata:\n  languages: [\"Go (80.1%)\", \"C (19.9%)\"]\n",
+    "hash": "v1:757a8058f55de672256488d51481dd9cad62dd085df1596dd59d2c25876a3967"
+  },
+  {
+    "name": "languages map",
+    "text": "metadata:\n  languages: {Go: 80, C: 20}\n",
+    "hash": "v1:757a8058f55de672256488d51481dd9cad62dd085df1596dd59d2c25876a3967"
+  },
+  {
+    "name": "volatile fields",
+    "text": "metadata:\n  stars: 5\n  forks: 2\n  last_updated: x\ngenerated_by:\n  tool: t\n  generated: now\ngenerated: then\n",
+    "hash": "v1:2da503a3e5986b9491d2684c2614d5b46210dc80fba9e38dcd1da267f582b68b"
+  },
+  {
+    "name": "comments only differ",
+    "text": "# c1\na: 1 # c2\n",
+    "hash": "v1:015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862"
+  },
+  {
+    "name": "tabs in value",
+    "text": "a: \"x\\ty\"\n",
+    "hash": "v1:fc1eb47bdf1f8a20e052a3c5c816963f48b3e12288c961b6a1534ccf833595bf"
+  },
+  {
+    "name": "timestamp",
+    "text": "a: 2026-12-07T10:00:00Z\nb: 2026-12-07\n",
+    "hash": "v1:eb7acdd5b11295477d3f5a397866299ac39bfaabceb2da033533dbf1811c4e3a"
+  },
+  {
+    "name": "set",
+    "text": "a: !!set {x, y}\n",
+    "hash": "v1:5d8171b9fc362e385a79ccd9d7992c96bcb4afca51d6278068bd1df49863b3a7"
+  },
+  {
+    "name": "invalid yaml",
+    "text": "a: [unclosed\n",
+    "hash": "v1:c6805db000294063f88b41c3aad67635747d4723073c43a74a09f1f42a3b4992"
+  }
+]
