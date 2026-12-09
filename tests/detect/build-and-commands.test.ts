@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { buildToolOfScript, detectBuildTool, detectCommands } from '../../src/detect/scanner.js';
+import { enrichFromRepo } from '../../src/detect/enrich.js';
 import { detectStack } from '../../src/detect/stack.js';
 import { authorFafFromRepo } from '../../src/index.js';
 
@@ -27,19 +28,19 @@ const repo = (name: string, files: Record<string, string | number>): string => {
 const pkg = (scripts: Record<string, string>, devDependencies: Record<string, string> = {}) => ({ name: 'x', scripts, devDependencies });
 
 describe('BRAKE: an installed tool is not the build tool (#322)', () => {
-  test('hono: esbuild installed, the build script runs vp pack → no build tool', () => {
+  test('hono: esbuild installed, the build script runs vp pack → Vite+, not esbuild', () => {
     const dir = repo('honoish', {
       'package.json': JSON.stringify(
         pkg({ build: 'pnpm run remove-dist && vp pack && pnpm run copy:package.cjs.json && publint', 'remove-dist': 'rimraf dist' }, { esbuild: '^0.25' }),
       ),
     });
-    expect(detectBuildTool(dir)).toBeNull();
-    expect(detectStack(dir).stack?.build).toBe('');
+    expect(detectBuildTool(dir)).toBe('Vite+');
+    expect(detectStack(dir).stack?.build).toBe('Vite+');
   });
 
-  test('hono: a bunfig.toml does not make Bun the build tool', () => {
+  test('a bunfig.toml does not make Bun the build tool', () => {
     const dir = repo('honobun', {
-      'package.json': JSON.stringify(pkg({ build: 'pnpm run remove-dist && vp pack && publint', 'remove-dist': 'rm -rf dist' }, { esbuild: '^0.25' })),
+      'package.json': JSON.stringify(pkg({ build: 'pnpm run remove-dist && publint', 'remove-dist': 'rm -rf dist' }, { esbuild: '^0.25' })),
       'bunfig.toml': '[test]\nroot = "./src"\n',
     });
     const faf = authorFafFromRepo(dir) as { stack?: { build?: string } };
@@ -108,5 +109,102 @@ describe('BRAKE: package.json scripts fill commands only in a JS project (#323)'
   test('no main language given: as before', () => {
     const dir = repo('nolang', { 'pyproject.toml': '[project]\nname = "x"\n' });
     expect(detectCommands(dir, pkg({ test: 'jest' })).test).toBe('npm run test');
+  });
+});
+
+describe('BRAKE: shapes from the #330 review (each was wrong before the fix)', () => {
+  const tool = (scripts: Record<string, string>, devDependencies: Record<string, string> = {}, name = 'build') =>
+    buildToolOfScript(pkg(scripts, devDependencies), name);
+
+  test('a type-check before the bundler: the bundler builds (create-vite, obsidian plugin)', () => {
+    expect(tool({ build: 'tsc -b && vite build' }, { vite: '^8' })).toBe('Vite 8');
+    expect(tool({ build: 'tsc -noEmit -skipLibCheck && node esbuild.config.mjs production' }, { esbuild: '^0.25' })).toBe('esbuild');
+    expect(tool({ build: 'tsc --noEmit && next build' })).toBe('Next.js');
+    expect(tool({ build: 'npm run prebuild && vite build', prebuild: 'tsc' }, { vite: '^6' })).toBe('Vite 6');
+    expect(tool({ build: 'tsc -p tsconfig.build.json' })).toBe('TypeScript (tsc)');
+  });
+
+  test('a package manager or launcher in front of the tool', () => {
+    expect(tool({ build: 'yarn tsc -p tsconfig.json' })).toBe('TypeScript (tsc)');
+    expect(tool({ build: 'pnpm vite build' })).toBe('Vite');
+    expect(tool({ build: 'yarn rollup -c' })).toBe('Rollup');
+    expect(tool({ build: 'bunx --bun vite build' })).toBe('Vite');
+    expect(tool({ build: 'npx -y tsup' })).toBe('tsup');
+    expect(tool({ build: 'dotenv -e .env.production -- vite build' })).toBe('Vite');
+    expect(tool({ build: 'cross-env-shell NODE_ENV=production webpack' })).toBe('webpack');
+    expect(tool({ build: './node_modules/.bin/webpack --mode production' })).toBe('webpack');
+    expect(tool({ build: 'NODE_OPTIONS="--a --b" webpack' })).toBe('webpack');
+    expect(tool({ build: 'npm run -s build:js', 'build:js': 'rollup -c' })).toBe('Rollup');
+    expect(tool({ build: 'rimraf dist\nvite build' })).toBe('Vite');
+    expect(tool({ build: 'if [ -n "$CI" ]; then vite build; fi' })).toBe('Vite');
+    expect(tool({ build: 'concurrently "vite build" "tsc -w"' })).toBe('Vite');
+  });
+
+  test('bun build inside another script is Bun, not the build script', () => {
+    expect(tool({ build: 'npm run clean && npm run bundle', clean: 'rm -rf dist', bundle: 'bun build src/index.ts --outdir dist' })).toBe('Bun');
+    expect(tool({ build: 'bun run compile', compile: 'bun build src/cli.ts --compile' })).toBe('Bun');
+  });
+
+  test('run-p, run-s and npm-run-all are followed (create-vue)', () => {
+    expect(tool({ build: 'run-p type-check "build-only {@}" --', 'build-only': 'vite build', 'type-check': 'vue-tsc --build' }, { vite: '^7' })).toBe('Vite 7');
+    expect(tool({ build: 'run-s clean build:*', clean: 'rm -rf dist', 'build:js': 'rollup -c' })).toBe('Rollup');
+    expect(tool({ build: 'npm-run-all -s clean bundle', clean: 'rm -rf dist', bundle: 'esbuild src/a.ts' })).toBe('esbuild');
+  });
+
+  test('node <file> names an installed tool; an uninstalled one is not guessed', () => {
+    expect(tool({ build: 'node esbuild.js --production' }, { esbuild: '^0.25' })).toBe('esbuild');
+    expect(tool({ build: 'node esbuild.js --production' })).toBeNull();
+    expect(tool({ build: 'node scripts/build.js' }, { webpack: '^5' })).toBeNull();
+  });
+
+  test('no build script: build:*, compile, bundle or prepare', () => {
+    expect(detectBuildTool(repo('buildprod', { 'package.json': JSON.stringify(pkg({ dev: 'vite', 'build:prod': 'vite build' }, { vite: '^6' })) }))).toBe('Vite 6');
+    expect(detectBuildTool(repo('compileonly', { 'package.json': JSON.stringify(pkg({ compile: 'tsc -p .' })) }))).toBe('TypeScript (tsc)');
+    expect(detectBuildTool(repo('prepareonly', { 'package.json': JSON.stringify(pkg({ prepare: 'tsc' })) }))).toBe('TypeScript (tsc)');
+  });
+
+  test('a vite.config.ts kept for tests does not refill the build slot; a tsc build stays tsc', () => {
+    const hono = repo('honovite', {
+      'package.json': JSON.stringify(pkg({ build: 'pnpm run remove-dist && publint', 'remove-dist': 'rm -rf dist' }, { esbuild: '^0.25', vite: '^7' })),
+      'vite.config.ts': 'export default {}',
+    });
+    expect((authorFafFromRepo(hono) as { stack?: { build?: string } }).stack?.build ?? '').toBe('');
+    const lib = repo('tsclib', { 'package.json': JSON.stringify(pkg({ build: 'pnpm tsc -p tsconfig.build.json', test: 'vitest' }, { vite: '^7' })), 'vite.config.ts': '' });
+    expect((authorFafFromRepo(lib) as { stack?: { build?: string } }).stack?.build).toBe('TypeScript (tsc)');
+  });
+
+  test('no build script: a config file still fills the build slot', () => {
+    const dir = repo('viteconfig', { 'package.json': JSON.stringify(pkg({ dev: 'vite' })), 'vite.config.ts': 'export default {}' });
+    expect((authorFafFromRepo(dir) as { stack?: { build?: string } }).stack?.build).toBe('Vite');
+  });
+
+  test('Laravel builds with Vite+ (vp build)', () => {
+    expect(buildToolOfScript(pkg({ build: 'vp build', dev: 'vp dev' }), 'build')).toBe('Vite+');
+  });
+
+  test('Laravel: PHP with a package.json asset pipeline keeps npm build and dev', () => {
+    const dir = repo('laravelish', { 'composer.json': '{"name":"acme/app"}', 'package.json': JSON.stringify(pkg({ build: 'vite build', dev: 'vite' })) });
+    expect(detectCommands(dir, pkg({ build: 'vite build', dev: 'vite' }), 'PHP')).toEqual({ build: 'npm run build', dev: 'npm run dev' });
+  });
+
+  test('a non-JS repo: package.json never fills test or lint, and the stack comes first', () => {
+    const dir = repo('goui', { 'go.mod': 'module example.com/x\n', 'package.json': '{}' });
+    const scripts = pkg({ build: 'vite build', dev: 'vite', lint: 'eslint .', test: 'vitest' });
+    expect(detectCommands(dir, scripts, 'Go')).toEqual({ build: 'go build ./...', test: 'go test ./...', dev: 'npm run dev' });
+  });
+
+  test('a polyglot root whose combined language names JavaScript keeps its scripts', () => {
+    const dir = repo('polyroot', { 'requirements.txt': 'flask\n', 'package.json': '{}' });
+    const scripts = pkg({ build: 'npm run build:web', test: 'npm run test:all', dev: 'concurrently "x" "y"' });
+    expect(detectCommands(dir, scripts, 'Python (backend); JavaScript (React · frontend)')).toMatchObject({ build: 'npm run build', test: 'npm run test' });
+  });
+
+  test('faf export path: enrichFromRepo passes the main language (django)', () => {
+    const dir = repo('djangoexport', {
+      'pyproject.toml': '[project]\nname = "djangoexport"\n',
+      'package.json': JSON.stringify(pkg({ test: 'grunt test' })),
+    });
+    const out = enrichFromRepo(dir, { project: { name: 'djangoexport', main_language: 'Python' } } as never) as { commands?: Record<string, string> };
+    expect(out.commands?.test).toBeUndefined();
   });
 });

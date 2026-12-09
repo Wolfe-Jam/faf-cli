@@ -1088,52 +1088,131 @@ export function viteLabel(pkg: PackageJson | null): string {
 }
 
 /** Build tools a build script runs, by the command's first word (a second
- *  word where the tool needs one: `next build`, `bun build`). */
-const BUILD_TOOLS: Array<[RegExp, (pkg: PackageJson) => string]> = [
-  [/^next build(?=\s|$)/, () => 'Next.js'],
-  [/^vite(\s+build)?(?=\s|$)/, pkg => viteLabel(pkg)],
-  [/^webpack(?=\s|$)/, () => 'webpack'],
-  [/^rspack(?=\s|$)/, () => 'Rspack'],
-  [/^rollup(?=\s|$)/, () => 'Rollup'],
-  [/^rolldown(?=\s|$)/, () => 'Rolldown'],
-  [/^esbuild(?=\s|$)/, () => 'esbuild'],
-  [/^tsup(?=\s|$)/, () => 'tsup'],
-  [/^tsdown(?=\s|$)/, () => 'tsdown'],
-  [/^unbuild(?=\s|$)/, () => 'unbuild'],
-  [/^parcel(?=\s|$)/, () => 'Parcel'],
-  [/^turbo(?=\s|$)/, () => 'Turborepo'],
-  [/^bun build(?=\s|$)/, () => 'Bun'],
-  [/^tsc(?=\s|$)/, () => 'TypeScript (tsc)'],
+ *  word where the tool needs one: `next build`, `bun build`), with a rank: a
+ *  framework or bundler makes the artefact and beats an orchestrator, which
+ *  beats a type-check (`tsc -b && vite build` builds with Vite). */
+const BUILD_TOOLS: Array<[RegExp, (pkg: PackageJson) => string, number]> = [
+  [/^next build(?=\s|$)/, () => 'Next.js', 3],
+  [/^nuxi? build(?=\s|$)/, () => 'Nuxt', 3],
+  [/^vite(\s+build)?(?=\s|$)/, pkg => viteLabel(pkg), 2],
+  [/^vp (?:build|pack)(?=\s|$)/, () => 'Vite+', 2],
+  [/^webpack(?=\s|$)/, () => 'webpack', 2],
+  [/^rspack(?=\s|$)/, () => 'Rspack', 2],
+  [/^rollup(?=\s|$)/, () => 'Rollup', 2],
+  [/^rolldown(?=\s|$)/, () => 'Rolldown', 2],
+  [/^esbuild(?=\s|$)/, () => 'esbuild', 2],
+  [/^tsup(?=\s|$)/, () => 'tsup', 2],
+  [/^tsdown(?=\s|$)/, () => 'tsdown', 2],
+  [/^unbuild(?=\s|$)/, () => 'unbuild', 2],
+  [/^parcel(?=\s|$)/, () => 'Parcel', 2],
+  [/^bun build(?=\s|$)/, () => 'Bun', 2],
+  [/^turbo(?=\s|$)/, () => 'Turborepo', 1],
+  [/^tsc(?=\s|$)/, () => 'TypeScript (tsc)', 0],
 ];
 
-/** Words in front of the command that only run it: a runner, env settings. */
-const RUN_PREFIX = /^(?:(?:npx|bunx|pnpx|pnpm exec|pnpm dlx|yarn dlx|yarn exec|npm exec|bun x|cross-env|env|dotenv(?:\s+--)?)\s+|[A-Z_][A-Z0-9_]*=\S*\s+)+/;
+/** Tools `node <file>` can name by the file (`node esbuild.config.mjs`). */
+const NODE_SCRIPT_TOOLS = ['esbuild', 'webpack', 'rollup', 'rspack', 'vite', 'tsup', 'parcel'];
 
-/** The build tool a package.json script runs: the first known tool among its
- *  commands (`a && b; c`), following `npm/pnpm/yarn/bun run <script>` into
- *  that script. Null when it runs none. */
-export function buildToolOfScript(pkg: PackageJson, name: string, depth = 0): string | null {
+/** Bun's own commands: `bun build` is Bun's bundler, not the build script. */
+const BUN_BUILTINS = new Set(['build', 'test', 'install', 'add', 'remove', 'x', 'create', 'init', 'upgrade', 'pm', 'link', 'exec', 'repl']);
+
+/** Words in front of the command that only launch it: env settings, npx and
+ *  the like, dotenv up to its `--`, node_modules/.bin, shell keywords. */
+const LAUNCHER = new RegExp(
+  [
+    String.raw`[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\S*)\s+`,
+    String.raw`(?:npx|pnpx)(?:\s+(?:-y|--yes|-p\s+\S+|--package(?:=|\s+)\S+))*\s+`,
+    String.raw`bunx(?:\s+--bun)?\s+`,
+    String.raw`(?:pnpm (?:exec|dlx)|yarn (?:dlx|exec)|npm exec|bun x)(?:\s+--)?\s+`,
+    String.raw`(?:cross-env-shell|cross-env|env)\s+`,
+    String.raw`dotenv\b[^\n]*?\s--\s+`,
+    String.raw`(?:\./)?node_modules/\.bin/`,
+    String.raw`(?:then|else|do)\s+`,
+  ].map(x => `(?:${x})`).join('|'),
+);
+
+/** The tools a package.json script runs, following the scripts it runs
+ *  (npm/pnpm/yarn/bun run, run-p/run-s/npm-run-all, concurrently). */
+function scriptTools(pkg: PackageJson, name: string, seen: Set<string>): Array<[string, number]> {
   const script = pkg.scripts?.[name];
-  if (!script || depth > 3) {return null;}
-  for (const raw of script.split(/&&|\|\||;|\|/)) {
-    const cmd = raw.trim().replace(RUN_PREFIX, '');
-    const run = cmd.match(/^(?:npm|pnpm|bun|yarn)(?:\s+run)?\s+([\w:.-]+)/);
-    if (run && pkg.scripts?.[run[1]] !== undefined && run[1] !== name) {
-      const inner = buildToolOfScript(pkg, run[1], depth + 1);
-      if (inner) {return inner;}
-      continue;
-    }
-    const tool = BUILD_TOOLS.find(([re]) => re.test(cmd));
-    if (tool) {return tool[1](pkg);}
-  }
-  return null;
+  if (script === undefined || seen.has(name) || seen.size > 12) {return [];}
+  seen.add(name);
+  return script.split(/&&|\|\||[;|&\n]/).flatMap(raw => commandTools(pkg, raw, seen));
 }
 
-/** Detect build tool: the tool `scripts.build` runs (#322: a dependency that
+/** The tools one command runs. */
+function commandTools(pkg: PackageJson, raw: string, seen: Set<string>): Array<[string, number]> {
+  let cmd = raw.trim();
+  for (let prev = ''; prev !== cmd; ) {
+    prev = cmd;
+    cmd = cmd.replace(new RegExp(`^(?:${LAUNCHER.source})`), '').trim();
+  }
+  const scripts = pkg.scripts ?? {};
+  const isScript = (n: string): boolean => scripts[n] !== undefined;
+  // concurrently "a" "b": each quoted argument is a command
+  if (/^concurrently\s/.test(cmd)) {
+    return [...cmd.matchAll(/"([^"]+)"|'([^']+)'/g)].flatMap(m => commandTools(pkg, m[1] ?? m[2], seen));
+  }
+  // run-p / run-s / npm-run-all: each argument names scripts (a `*` is a pattern)
+  if (/^(?:run-p|run-s|npm-run-all)\s/.test(cmd)) {
+    const names = cmd.split(/\s+/).slice(1).map(t => t.replace(/^["']|["']$/g, '')).filter(t => t && !t.startsWith('-') && !t.startsWith('{'));
+    return names.flatMap(n => {
+      const re = new RegExp(`^${n.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`);
+      return Object.keys(scripts).filter(k => re.test(k)).flatMap(k => scriptTools(pkg, k, seen));
+    });
+  }
+  // A package manager runs a script by name, or else the installed tool
+  const pm = cmd.match(/^(npm|pnpm|yarn|bun)\s+(?:run(?:-script)?\s+)?((?:-{1,2}[\w-]+\s+)*)(\S+)(.*)$/);
+  if (pm) {
+    const [, manager, , target, rest] = pm;
+    const explicitRun = /^\S+\s+run/.test(cmd);
+    if (manager === 'bun' && !explicitRun && BUN_BUILTINS.has(target)) {
+      return toolOf(pkg, cmd);
+    }
+    if (isScript(target)) {return scriptTools(pkg, target, seen);}
+    if (manager !== 'npm' || explicitRun) {return toolOf(pkg, `${target}${rest}`);}
+    return [];
+  }
+  // node <file>: a config or build file named for an installed tool
+  const node = cmd.match(/^node\s+(?:-\S+\s+)*(\S+)/);
+  if (node) {
+    const file = node[1].split('/').pop() ?? '';
+    const deps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
+    const tool = NODE_SCRIPT_TOOLS.find(t => file.startsWith(t) && deps[t] !== undefined);
+    return tool ? toolOf(pkg, tool) : [];
+  }
+  return toolOf(pkg, cmd);
+}
+
+function toolOf(pkg: PackageJson, cmd: string): Array<[string, number]> {
+  const hit = BUILD_TOOLS.find(([re]) => re.test(cmd));
+  return hit ? [[hit[1](pkg), hit[2]]] : [];
+}
+
+/** The build tool a package.json script runs: of the known tools it runs
+ *  (through the scripts it runs), the one that makes the artefact. Null when
+ *  it runs none. */
+export function buildToolOfScript(pkg: PackageJson, name: string): string | null {
+  const tools = scriptTools(pkg, name, new Set());
+  if (tools.length === 0) {return null;}
+  return tools.reduce((best, t) => (t[1] > best[1] ? t : best))[0];
+}
+
+/** The script that builds: `build`, else the first `build:*`, else
+ *  `compile`, `bundle` or `prepare`. */
+export function buildScriptName(pkg: PackageJson | null): string | null {
+  const scripts = pkg?.scripts ?? {};
+  if (scripts.build !== undefined) {return 'build';}
+  return Object.keys(scripts).find(k => /^build[:_-]/.test(k)) ?? ['compile', 'bundle', 'prepare'].find(k => scripts[k] !== undefined) ?? null;
+}
+
+/** Detect build tool: the tool the build script runs (#322: a dependency that
  *  is only installed is not the build tool), else the Python build backend. */
 export function detectBuildTool(dir: string): string | null {
   const pkg = readPackageJson(dir);
-  if (pkg?.scripts?.build) {return buildToolOfScript(pkg, 'build');}
+  const script = buildScriptName(pkg);
+  const tool = pkg && script ? buildToolOfScript(pkg, script) : null;
+  if (tool || pkg?.scripts?.build !== undefined) {return tool;}
   // The build tool makes the artefact (decision 2): the PEP 517 backend
   return primaryPython(dir)?.buildBackend || null;
 }
@@ -1183,23 +1262,33 @@ function otherStackManifest(dir: string): boolean {
     .some(f => repoExists(dir, f)) || fileExists(dir, 'build.gradle*') || fileExists(dir, 'requirements*.txt') || listRootCsprojs(dir).length > 0;
 }
 
-/** The project's commands. package.json scripts fill them only when the
- *  repo is a JavaScript project: its main language is in the JS family, or no
- *  other stack's manifest is there (#323: Django's package.json runs only its
- *  JS tooling). `mainLanguage` is the main_language faf found, if known. */
+/** A main language package.json scripts serve: a JS-family language, or a
+ *  polyglot repo's combined language that names one. */
+function isJsLanguage(language: string): boolean {
+  return JS_FAMILY.has(language) || (language.includes(';') && [...JS_FAMILY].some(l => new RegExp(`\\b${l}\\b`).test(language)));
+}
+
+/** The project's commands. In a JavaScript project (a JS-family main
+ *  language, or no other stack's manifest) package.json scripts come first.
+ *  In another stack's repo its own commands come first, and package.json
+ *  fills only an empty build, dev or start (the asset pipeline: Laravel,
+ *  Rails), never test or lint (#323: Django's package.json runs only its JS
+ *  tooling). `mainLanguage` is the main_language faf found, if known. */
 export function detectCommands(dir: string, pkg: PackageJson | null, mainLanguage?: string): Record<string, string> {
   const commands: Record<string, string> = {};
-  const jsProject = mainLanguage ? JS_FAMILY.has(mainLanguage) || !otherStackManifest(dir) : true;
-
-  // From package.json scripts (most reliable)
-  if (pkg?.scripts && jsProject) {
+  const jsProject = mainLanguage ? isJsLanguage(mainLanguage) || !otherStackManifest(dir) : true;
+  const lockfile = (): string => LOCKFILES.find(([f]) => repoExists(dir, f))?.[1] ?? (repoExists(dir, 'pnpm-workspace.yaml') ? 'pnpm' : '');
+  const fromScripts = (keys: string[]): void => {
+    if (!pkg?.scripts) {return;}
     // The runner the repo declares (packageManager), else its lockfile's, else npm
-    const lockfile = LOCKFILES.find(([f]) => repoExists(dir, f))?.[1] ?? (repoExists(dir, 'pnpm-workspace.yaml') ? 'pnpm' : '');
-    const runner = scriptRunner(declaredPackageManager(dir), lockfile);
-    for (const key of ['build', 'test', 'lint', 'dev', 'start']) {
-      if (pkg.scripts[key]) {commands[key] = `${runner} ${key}`;}
+    const runner = scriptRunner(declaredPackageManager(dir), lockfile());
+    for (const key of keys) {
+      if (pkg.scripts[key] && !commands[key]) {commands[key] = `${runner} ${key}`;}
     }
-  }
+  };
+
+  // From package.json scripts (most reliable) in a JavaScript project
+  if (jsProject) {fromScripts(['build', 'test', 'lint', 'dev', 'start']);}
 
   // Rust: cargo builds and tests every Cargo package. Clippy only when the
   // repo configures it — a Cargo.toml alone does not say the project lints with it.
@@ -1231,6 +1320,9 @@ export function detectCommands(dir: string, pkg: PackageJson | null, mainLanguag
   // pytest named by a repo Python does not lead: pytest only when the repo
   // says pytest — a pyproject.toml alone does not (unittest, nox and tox are as common)
   if (!commands.test && usesPytest(dir)) {commands.test = 'pytest';}
+
+  // Another stack's repo: package.json's asset pipeline fills what is left
+  if (!jsProject) {fromScripts(['build', 'dev', 'start']);}
 
   return commands;
 }

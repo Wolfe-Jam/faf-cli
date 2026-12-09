@@ -454,13 +454,32 @@ export function turboCatScan(projectDir: string): TurboCatResult {
 }
 
 /** Turbo-Cat slot fills shaped as a v6 .faf partial ({ project, stack }) for fillEmpties. */
+/** Build tools of other stacks, which a package.json script never decides. */
+const NATIVE_BUILD_TOOLS = new Set(['cargo', 'go build', 'swift build', 'xcodebuild', 'dotnet', 'maven', 'gradle', 'zig build', 'Make', 'CMake', 'Meson', 'Just']);
+
+/** The root package.json's scripts, or null. */
+function readPackageJsonScripts(dir: string): Record<string, string> | null {
+  const text = readRepoFile(dir, 'package.json');
+  if (text === null) {return null;}
+  try {
+    const scripts = (JSON.parse(text) as { scripts?: unknown }).scripts;
+    return scripts && typeof scripts === 'object' ? (scripts as Record<string, string>) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function turboCatSlots(projectDir: string): { project?: Record<string, string>; stack?: Record<string, string> } {
   const { slotFills } = turboCatScan(projectDir);
   const out: { project?: Record<string, string>; stack?: Record<string, string> } = {};
+  // A build script decides the JS build tool (#322): a config file
+  // (vite.config.ts kept for tests) does not refill the slot it left empty.
+  const scriptDecides = readPackageJsonScripts(projectDir)?.build !== undefined;
   for (const [key, value] of Object.entries(slotFills)) {
     const target = SLOT_MAP[key];
     if (!target || !value) {continue;}
     const [section, field] = target;
+    if (scriptDecides && section === 'stack' && field === 'build' && !NATIVE_BUILD_TOOLS.has(value)) {continue;}
     if (section === 'project') {(out.project ??= {})[field] = value;}
     else {(out.stack ??= {})[field] = value;}
   }
