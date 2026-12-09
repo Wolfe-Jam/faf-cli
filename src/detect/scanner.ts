@@ -1,6 +1,6 @@
 import { join } from 'path';
-import { mainCrate, crateBinary, crateWebFramework, crateIsLib, crateSource } from './cargo.js';
-import { readRepoDir, readRepoFile, repoExists, withRepoRoot } from '../core/safe-write.js';
+import { mainCrate, crateDependsOn, crateHasBin, crateIsLib, crateMainOnly, crateSource, crateWebFramework, RUST_DESKTOP } from './cargo.js';
+import { readRepoDir, readRepoFile, repoExists, statRepoFile, withRepoRoot } from '../core/safe-write.js';
 import type { DetectedFramework, Signal } from '../core/types.js';
 import { NO_CLASSIFYING_SIGNALS } from '../core/slots.js';
 import { languageBacked, languageCount, MIN_CODE_BYTES, type LanguageCount } from './language-bytes.js';
@@ -283,16 +283,59 @@ const STACK_FW_CATEGORIES = new Set(['frontend', 'backend', 'database', 'css', '
 /** Links a README must list to be a list of links (an awesome-list). */
 const LINK_LIST_MIN = 30;
 
+/** Bytes of files other than docs a list of links may carry (a tiny script). */
+const LINK_LIST_OTHER_MAX = 4 * 1024;
+
+/** Entries walked before a tree is too big to be a list of links. */
+const LINK_LIST_WALK_MAX = 2000;
+
+/** Files that are docs, not code or config: prose, images and their design
+ *  sources (awesome's logo.ai, .sketch), video, licence files. */
+const DOC_FILE = /\.(md|markdown|mdx|txt|rst|adoc|png|jpe?g|gif|svg|webp|avif|bmp|ico|pdf|ai|eps|psd|sketch|fig|xd|mp4|webm|mov)$|^(licen[cs]e|copying|notice|authors|contributors|code[-_]of[-_]conduct|contributing|changelog|funding)(\.[a-z]+)?$/i;
+
+/** The repo is docs only: outside dot-folders, files other than docs come to
+ *  under LINK_LIST_OTHER_MAX bytes. A tree too big to walk is not. */
+function docsOnly(dir: string): boolean {
+  let other = 0;
+  let seen = 0;
+  const walk = (rel: string): boolean => {
+    for (const e of readRepoDir(dir, rel) ?? []) {
+      if (++seen > LINK_LIST_WALK_MAX) {return false;}
+      if (e.name.startsWith('.')) {continue;}
+      const path = rel === '.' ? e.name : `${rel}/${e.name}`;
+      if (e.isDirectory()) {
+        if (!walk(path)) {return false;}
+      } else if (!DOC_FILE.test(e.name)) {
+        other += statRepoFile(dir, path)?.size ?? 0;
+        if (other >= LINK_LIST_OTHER_MAX) {return false;}
+      }
+    }
+    return true;
+  };
+  return walk('.');
+}
+
+/** A link list item: `- [name](https://…)` (any bullet), or reStructuredText
+ *  `- \`name <https://…>\`_`. */
+const LINK_ITEM = /^\s*[-*+]\s+(\[[^\]]+\]\(https?:\/\/|`[^`]+<https?:\/\/)/;
+
 /** A list of links: no language manifest or package.json, a README with at
- *  least LINK_LIST_MIN list items that link out, and under MIN_CODE_BYTES of
- *  code (`code()` counts the repo's bytes of code, only when the rest fits). */
-function detectLinkListSignal(dir: string, code: () => number): string | null {
+ *  least LINK_LIST_MIN linked list items, a docs-only tree, and a complete
+ *  count with under MIN_CODE_BYTES of code, set-aside code included
+ *  (`count()` is made only when the rest fits). */
+function detectLinkListSignal(dir: string, count: () => LanguageCount): string | null {
   if (hasLanguageManifest(dir) || repoExists(dir, 'package.json')) {return null;}
-  const readme = ['README.md', 'readme.md', 'Readme.md'].map(f => readRepoFile(dir, f)).find(t => t !== null);
-  if (!readme) {return null;}
-  const links = readme.split('\n').filter(l => /^\s*[-*]\s+\[[^\]]+\]\(https?:\/\//.test(l)).length;
-  if (links < LINK_LIST_MIN || code() >= MIN_CODE_BYTES) {return null;}
-  return `README.md lists ${links} links, no code (a list of links)`;
+  // The name as the folder lists it (a case-blind disk would answer README.md
+  // for readme.md).
+  const file = (readRepoDir(dir) ?? []).find(e => e.isFile() && /^readme(\.(md|markdown|rst))?$/i.test(e.name))?.name;
+  const readme = file ? readRepoFile(dir, file) : null;
+  if (!file || !readme) {return null;}
+  const links = readme.split('\n').filter(l => LINK_ITEM.test(l)).length;
+  if (links < LINK_LIST_MIN || !docsOnly(dir)) {return null;}
+  const c = count();
+  const code = [...c.bytes, ...(c.aside ?? [])].reduce((n, [, b]) => n + b, 0) + c.notebooks;
+  if (c.partial || code >= MIN_CODE_BYTES) {return null;}
+  return `${file} lists ${links} links, no code (a list of links)`;
 }
 
 /** A directory carries a real language manifest (not just tooling/config). */
@@ -737,19 +780,15 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
     return { type: 'cli', found };
   }
   // The app crate (a single crate, or the workspace member named like the
-  // repo) builds a program: a server when it depends on a web framework
-  // (vaultwarden on rocket), else a CLI (deno, uv, turborepo's turbo).
+  // repo) declares a [[bin]]: a server when it serves with a web framework
+  // (and no CLI framework), else a CLI (deno, uv, ripgrep). A crate with only
+  // src/main.rs is read later (step 17b), after the app's own frameworks.
   const crate = mainCrate(dir);
-  const binary = crate ? crateBinary(dir, crate) : null;
-  const binSignal = crate && binary ? `${crateSource(crate)} ${binary}` : '';
-  if (crate && binary && twin('Rust', binSignal)) {
+  const binSignal = crate ? `${crateSource(crate)} [[bin]]` : '';
+  if (crate && crateHasBin(crate) && !crateDependsOn(crate, RUST_DESKTOP) && twin('Rust', binSignal)) {
     const web = crateWebFramework(crate);
-    if (web) {
-      found.push(`${binSignal} + ${web} (Rust server)`);
-      return { type: 'backend', found };
-    }
-    found.push(binSignal);
-    return { type: 'cli', found };
+    found.push(web ? `${binSignal} + ${web} (Rust server)` : binSignal);
+    return { type: web ? 'backend' : 'cli', found };
   }
 
   // Zig project-type detection — build.zig + entry-file convention.
@@ -837,6 +876,19 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
     return { type: 'backend', found };
   }
 
+  // ─── 17b. a Rust program — the app crate has src/main.rs and no library
+  //          (vaultwarden on rocket → backend; turborepo's turbo → cli). After
+  //          the frameworks and monorepos, so a Tauri or web app with a Rust
+  //          crate keeps its type; a desktop shell (tauri) is not claimed. ──
+  if (crate && crateMainOnly(dir, crate) && !crateDependsOn(crate, RUST_DESKTOP)) {
+    const mainSignal = `${crateSource(crate)} src/main.rs`;
+    if (twin('Rust', mainSignal)) {
+      const web = crateWebFramework(crate);
+      found.push(web ? `${mainSignal} + ${web} (Rust server)` : mainSignal);
+      return { type: web ? 'backend' : 'cli', found };
+    }
+  }
+
   // ─── 18. data-science — Python DS deps (numpy/pandas/jupyter/sklearn) ───
   const dsSignal = detectDataScienceSignal(dir);
   if (dsSignal && twin('Python', dsSignal)) {
@@ -898,10 +950,7 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
 
   // ─── 22. documentation — a list of links (an awesome-list): a README of
   //         links and almost no code. Last, so any code signal wins. ───────
-  const linkList = detectLinkListSignal(dir, () => {
-    count ??= languageCount(dir);
-    return count.bytes.reduce((n, [, b]) => n + b, 0);
-  });
+  const linkList = detectLinkListSignal(dir, () => (count ??= languageCount(dir)));
   if (linkList) {
     found.push(linkList);
     return { type: 'documentation', found };

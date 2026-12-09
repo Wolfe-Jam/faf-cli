@@ -152,7 +152,16 @@ describe('AERO: a monorepo names its tool', () => {
 
 describe('TYRE: a list of links is documentation (awesome)', () => {
   test('a README of 40 links and no code', () => {
-    const d = detectProjectTypeWithRationale(repo('awesome-things', { 'README.md': `# Awesome\n\n${links(40)}\n`, 'contributing.md': 'Be nice.' }));
+    const d = detectProjectTypeWithRationale(
+      repo('awesome-things', {
+        'README.md': `# Awesome\n\n${links(40)}\n`,
+        'contributing.md': 'Be nice.',
+        license: 'CC0',
+        'media/logo.ai': kb(80),
+        'media/badge.sketch': kb(20),
+        '.github/workflows/lint.sh': kb(1),
+      }),
+    );
     expect(d.type).toBe('documentation');
     expect(d.found).toEqual(['README.md lists 40 links, no code (a list of links)']);
   });
@@ -170,5 +179,140 @@ describe('TYRE: a list of links is documentation (awesome)', () => {
   test('a manifest wins: a Python package with a README of links', () => {
     const d = detectProjectTypeWithRationale(repo('pylinks', { 'README.md': links(40), 'pyproject.toml': '[project]\nname = "pylinks"\n' }));
     expect(d.type).not.toBe('documentation');
+  });
+});
+
+describe('BRAKE: shapes from the #328 review (each was wrong before the fix)', () => {
+  test('mdBook: [[bin]] + clap + an optional axum for serve stays a CLI', () => {
+    const d = detectProjectTypeWithRationale(
+      repo('booklike', {
+        'Cargo.toml':
+          '[package]\nname = "booklike"\n\n[[bin]]\nname = "booklike"\npath = "src/main.rs"\n\n[dependencies]\nclap = { workspace = true }\naxum = { workspace = true, features = ["ws"], optional = true }\n',
+        'src/main.rs': kb(30),
+      }),
+    );
+    expect(d.type).toBe('cli');
+    expect(d.found).toEqual(['Cargo.toml [[bin]]']);
+  });
+
+  test('trunk: a build tool with clap and a dev server on axum stays a CLI', () => {
+    const d = detectProjectTypeWithRationale(
+      repo('trunklike', { 'Cargo.toml': '[package]\nname = "trunklike"\n\n[dependencies]\naxum = "0.7"\nclap = { version = "4", features = ["derive"] }\n', 'src/main.rs': kb(30) }),
+    );
+    expect(d.type).toBe('cli');
+  });
+
+  test('a Tauri app (workspace member src-tauri, React frontend) keeps frontend', () => {
+    const d = detectProjectTypeWithRationale(
+      repo('chatlike', {
+        'Cargo.toml': '[workspace]\nmembers = ["src-tauri"]\n',
+        'src-tauri/Cargo.toml': '[package]\nname = "chatlike"\n\n[dependencies]\ntauri = "2"\n',
+        'src-tauri/src/main.rs': kb(20),
+        'package.json': JSON.stringify({ name: 'chatlike', dependencies: { react: '^18', 'react-dom': '^18' } }),
+        'src/App.tsx': kb(20),
+      }),
+    );
+    expect(d.type).toBe('frontend');
+  });
+
+  test('a Tauri shell with no frontend framework is not claimed as a CLI', () => {
+    const d = detectProjectTypeWithRationale(
+      repo('shelllike', { 'Cargo.toml': '[package]\nname = "shelllike"\n\n[dependencies]\ntauri = "2"\n', 'src/main.rs': kb(20) }),
+    );
+    expect(d.type).not.toBe('cli');
+  });
+
+  test('a root crate with src/main.rs beside Next.js stays fullstack', () => {
+    const d = detectProjectTypeWithRationale(
+      repo('nextrs', {
+        'Cargo.toml': '[package]\nname = "nextrs"\n',
+        'src/main.rs': kb(20),
+        'package.json': JSON.stringify({ name: 'nextrs', dependencies: { next: '^15', react: '^19' } }),
+      }),
+    );
+    expect(d.type).toBe('fullstack');
+  });
+
+  test('a Turborepo workspace with a small Rust codegen tool stays monorepo-root', () => {
+    const d = detectProjectTypeWithRationale(
+      repo('monotool', {
+        'package.json': JSON.stringify({ name: 'monotool', private: true }),
+        'pnpm-workspace.yaml': 'packages:\n  - apps/*\n',
+        'turbo.json': '{}',
+        'Cargo.toml': '[workspace]\nmembers = ["tools/codegen"]\n',
+        'tools/codegen/Cargo.toml': '[package]\nname = "codegen"\n',
+        'tools/codegen/src/main.rs': kb(5),
+      }),
+    );
+    expect(d.type).toBe('monorepo-root');
+  });
+
+  test('a library with a small demo src/main.rs stays a library', () => {
+    const d = detectProjectTypeWithRationale(repo('libdemo', { 'Cargo.toml': '[package]\nname = "libdemo"\n', 'src/lib.rs': kb(80), 'src/main.rs': kb(1) }));
+    expect(d.type).toBe('library');
+  });
+
+  test('the common-prefix member wins over a helper in a folder named like the repo', () => {
+    const d = detectProjectTypeWithRationale(
+      repo('jprec-repo', {
+        'Cargo.toml': '[workspace]\nmembers = ["jprec", "jprec-derive", "tools/jprec-repo"]\n',
+        'jprec/Cargo.toml': '[package]\nname = "jprec"\n',
+        'jprec/src/lib.rs': kb(60),
+        'jprec-derive/Cargo.toml': '[package]\nname = "jprec-derive"\n',
+        'jprec-derive/src/lib.rs': kb(10),
+        'tools/jprec-repo/Cargo.toml': '[package]\nname = "helper"\n',
+        'tools/jprec-repo/src/main.rs': kb(2),
+      }),
+    );
+    expect(d.type).toBe('library');
+  });
+
+  test('the folder name matches the crate in any case', () => {
+    const d = detectProjectTypeWithRationale(
+      repo('MixedCase', {
+        'Cargo.toml': '[workspace]\nmembers = ["app", "core-a", "zz"]\n',
+        'app/Cargo.toml': '[package]\nname = "mixedcase"\n\n[[bin]]\nname = "mixedcase"\n',
+        'app/src/main.rs': kb(20),
+        'core-a/Cargo.toml': '[package]\nname = "core-a"\n',
+        'zz/Cargo.toml': '[package]\nname = "zz"\n',
+      }),
+    );
+    expect(d.type).toBe('cli');
+  });
+
+  test('axum.workspace = true and [dependencies.axum] are both a server', () => {
+    const a = detectProjectTypeWithRationale(repo('srv-a', { 'Cargo.toml': '[package]\nname = "srv-a"\n\n[dependencies]\naxum.workspace = true\n', 'src/main.rs': kb(20) }));
+    const b = detectProjectTypeWithRationale(
+      repo('srv-b', { 'Cargo.toml': '[package]\nname = "srv-b"\n\n[dependencies.axum]\nversion = "0.7"\n', 'src/main.rs': kb(20) }),
+    );
+    expect([a.type, b.type]).toEqual(['backend', 'backend']);
+  });
+
+  test('sigma: a README of links over YAML rules and set-aside Python is not documentation', () => {
+    const d = detectProjectTypeWithRationale(
+      repo('rules-repo', { 'README.md': links(50), 'rules/a.yml': kb(60), 'tests/test_rules.py': kb(31) }),
+    );
+    expect(d.type).not.toBe('documentation');
+  });
+
+  test('a Helm chart, a Terraform module, a Nix flake, a shell tool with a README of links are not documentation', () => {
+    const shapes: Array<[string, Record<string, number | string>]> = [
+      ['helm-links', { 'Chart.yaml': 'name: x\n', 'templates/deploy.yaml': kb(30) }],
+      ['tf-links', { 'main.tf': kb(40) }],
+      ['nix-links', { 'flake.nix': kb(40) }],
+      ['sh-links', { 'install.sh': kb(8) }],
+    ];
+    for (const [name, files] of shapes) {
+      expect(detectProjectTypeWithRationale(repo(name, { 'README.md': links(35), ...files })).type).not.toBe('documentation');
+    }
+  });
+
+  test('+ bullets and README.rst lists count, and the found line names the file', () => {
+    const plus = detectProjectTypeWithRationale(repo('plus-list', { 'README.md': links(35).replace(/^- /gm, '+ ') }));
+    expect(plus.type).toBe('documentation');
+    const rst = Array.from({ length: 35 }, (_, i) => `* \`Item ${i} <https://example.com/${i}>\`_`).join('\n');
+    const r = detectProjectTypeWithRationale(repo('rst-list', { 'README.rst': rst, LICENSE: 'MIT' }));
+    expect(r.type).toBe('documentation');
+    expect(r.found).toEqual(['README.rst lists 35 links, no code (a list of links)']);
   });
 });
