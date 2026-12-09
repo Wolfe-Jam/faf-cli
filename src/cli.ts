@@ -41,7 +41,7 @@ import { benchCommand } from './commands/bench.js';
 import { refreshCommand } from './commands/refresh.js';
 import { memoryCommand } from './commands/memory.js';
 import { isOneLineError, oneLine } from './core/refusal.js';
-import { plainOnStderr } from './ui/colors.js';
+import { orange, plainOnStderr } from './ui/colors.js';
 
 const { version: VERSION } = require('../package.json');
 
@@ -69,6 +69,20 @@ program
   .option('--force', 'Same as --new: replace project.faf; .faf-dna is kept (a birth certificate is written once)')
   .option('--output <path>', 'Output path')
   .action((options) => initCommand(options));
+
+// faf innit: init for Londoners (back from 2025-10). The same command, a nod
+// first; hidden from --help.
+program
+  .command('innit', { hidden: true })
+  .addOption(new Option('--yolo').hideHelp())
+  .addOption(new Option('--quick').hideHelp())
+  .option('--new', 'Replace project.faf with a fresh one; .faf-dna is kept as it is')
+  .option('--force', 'Same as --new')
+  .option('--output <path>', 'Output path')
+  .action((options) => {
+    console.log(orange('🇬🇧 doing it now, bruv'));
+    return initCommand(options);
+  });
 
 program
   .command('dna')
