@@ -216,13 +216,13 @@ describe('AERO: WJTTC — Next.js Edge Cases', () => {
     });
 
     test('TypeScript build detected', () => {
-      writePkg({}, { typescript: '^5.0.0' });
+      writePkg({}, { typescript: '^5.0.0' }, { scripts: { build: 'tsc' } });
       writeFileSync(join(testDir, 'tsconfig.json'), '{}');
       expect(detectBuildTool(testDir)).toBe('TypeScript (tsc)');
     });
 
     test('Vite build detected over TypeScript', () => {
-      writePkg({}, { vite: '^5.0.0', typescript: '^5.0.0' });
+      writePkg({}, { vite: '^5.0.0', typescript: '^5.0.0' }, { scripts: { build: 'vite build && tsc --emitDeclarationOnly' } });
       expect(detectBuildTool(testDir)).toBe('Vite 5');
     });
   });

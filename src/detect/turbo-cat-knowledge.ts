@@ -2136,8 +2136,9 @@ export const KNOWLEDGE_BASE: Record<string, FormatKnowledge> = {
     frameworks: ['Bun'],
     slots: {
       runtime: 'Bun',
-      packageManager: 'Bun',
-      buildTool: 'Bun'
+      // No buildTool: bunfig.toml configures install, run and test, not a
+      // build (#322: the build tool is what the build script runs).
+      packageManager: 'Bun'
     },
     priority: 30,
     intelligence: 'high'

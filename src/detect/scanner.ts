@@ -1087,13 +1087,53 @@ export function viteLabel(pkg: PackageJson | null): string {
   return major === undefined ? 'Vite' : `Vite ${major}`;
 }
 
-/** Detect build tool */
+/** Build tools a build script runs, by the command's first word (a second
+ *  word where the tool needs one: `next build`, `bun build`). */
+const BUILD_TOOLS: Array<[RegExp, (pkg: PackageJson) => string]> = [
+  [/^next build(?=\s|$)/, () => 'Next.js'],
+  [/^vite(\s+build)?(?=\s|$)/, pkg => viteLabel(pkg)],
+  [/^webpack(?=\s|$)/, () => 'webpack'],
+  [/^rspack(?=\s|$)/, () => 'Rspack'],
+  [/^rollup(?=\s|$)/, () => 'Rollup'],
+  [/^rolldown(?=\s|$)/, () => 'Rolldown'],
+  [/^esbuild(?=\s|$)/, () => 'esbuild'],
+  [/^tsup(?=\s|$)/, () => 'tsup'],
+  [/^tsdown(?=\s|$)/, () => 'tsdown'],
+  [/^unbuild(?=\s|$)/, () => 'unbuild'],
+  [/^parcel(?=\s|$)/, () => 'Parcel'],
+  [/^turbo(?=\s|$)/, () => 'Turborepo'],
+  [/^bun build(?=\s|$)/, () => 'Bun'],
+  [/^tsc(?=\s|$)/, () => 'TypeScript (tsc)'],
+];
+
+/** Words in front of the command that only run it: a runner, env settings. */
+const RUN_PREFIX = /^(?:(?:npx|bunx|pnpx|pnpm exec|pnpm dlx|yarn dlx|yarn exec|npm exec|bun x|cross-env|env|dotenv(?:\s+--)?)\s+|[A-Z_][A-Z0-9_]*=\S*\s+)+/;
+
+/** The build tool a package.json script runs: the first known tool among its
+ *  commands (`a && b; c`), following `npm/pnpm/yarn/bun run <script>` into
+ *  that script. Null when it runs none. */
+export function buildToolOfScript(pkg: PackageJson, name: string, depth = 0): string | null {
+  const script = pkg.scripts?.[name];
+  if (!script || depth > 3) {return null;}
+  for (const raw of script.split(/&&|\|\||;|\|/)) {
+    const cmd = raw.trim().replace(RUN_PREFIX, '');
+    const run = cmd.match(/^(?:npm|pnpm|bun|yarn)(?:\s+run)?\s+([\w:.-]+)/);
+    if (run && pkg.scripts?.[run[1]] !== undefined && run[1] !== name) {
+      const inner = buildToolOfScript(pkg, run[1], depth + 1);
+      if (inner) {return inner;}
+      continue;
+    }
+    const tool = BUILD_TOOLS.find(([re]) => re.test(cmd));
+    if (tool) {return tool[1](pkg);}
+  }
+  return null;
+}
+
+/** Detect build tool: the tool `scripts.build` runs (#322: a dependency that
+ *  is only installed is not the build tool), else the Python build backend. */
 export function detectBuildTool(dir: string): string | null {
   const pkg = readPackageJson(dir);
-  if (pkg?.devDependencies?.vite || pkg?.dependencies?.vite) {return viteLabel(pkg);}
-  if (pkg?.devDependencies?.webpack || pkg?.dependencies?.webpack) {return 'webpack';}
-  if (pkg?.devDependencies?.esbuild || pkg?.dependencies?.esbuild) {return 'esbuild';}
-  if (repoExists(dir, 'tsconfig.json') && pkg?.devDependencies?.typescript) {return 'TypeScript (tsc)';}
+  if (pkg?.scripts?.build) {return buildToolOfScript(pkg, 'build');}
   // The build tool makes the artefact (decision 2): the PEP 517 backend
   return primaryPython(dir)?.buildBackend || null;
 }
@@ -1134,11 +1174,25 @@ export function detectKeyFiles(dir: string): string[] {
 
 /** Detect build/test/lint commands for the `commands` chunk.
  *  Returns a Record<string, string> mapping command name → shell command. */
-export function detectCommands(dir: string, pkg: PackageJson | null): Record<string, string> {
+/** Languages whose repos package.json scripts run. */
+const JS_FAMILY = new Set(['JavaScript', 'TypeScript', 'Vue', 'Svelte', 'Astro']);
+
+/** Another stack's manifest at the root (package.json aside). */
+function otherStackManifest(dir: string): boolean {
+  return ['Cargo.toml', 'go.mod', 'pyproject.toml', 'setup.py', 'setup.cfg', 'Gemfile', 'pom.xml', 'build.zig', 'Package.swift', 'pubspec.yaml', 'mix.exs', 'composer.json']
+    .some(f => repoExists(dir, f)) || fileExists(dir, 'build.gradle*') || fileExists(dir, 'requirements*.txt') || listRootCsprojs(dir).length > 0;
+}
+
+/** The project's commands. package.json scripts fill them only when the
+ *  repo is a JavaScript project: its main language is in the JS family, or no
+ *  other stack's manifest is there (#323: Django's package.json runs only its
+ *  JS tooling). `mainLanguage` is the main_language faf found, if known. */
+export function detectCommands(dir: string, pkg: PackageJson | null, mainLanguage?: string): Record<string, string> {
   const commands: Record<string, string> = {};
+  const jsProject = mainLanguage ? JS_FAMILY.has(mainLanguage) || !otherStackManifest(dir) : true;
 
   // From package.json scripts (most reliable)
-  if (pkg?.scripts) {
+  if (pkg?.scripts && jsProject) {
     // The runner the repo declares (packageManager), else its lockfile's, else npm
     const lockfile = LOCKFILES.find(([f]) => repoExists(dir, f))?.[1] ?? (repoExists(dir, 'pnpm-workspace.yaml') ? 'pnpm' : '');
     const runner = scriptRunner(declaredPackageManager(dir), lockfile);
