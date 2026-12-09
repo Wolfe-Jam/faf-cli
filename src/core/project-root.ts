@@ -7,7 +7,9 @@ import { basename, dirname, join, parse, resolve } from 'path';
  * README.md in most repos, between package.json and README.md in an npm
  * project). faf creates project.faf, .faf and project.fafm only there:
  *
- *   - In a git repo: its top-level folder, never a folder inside it.
+ *   - In a git repo: its top-level folder, or a package inside it that has
+ *     its own manifest (packages/acme-api/package.json, a crate, a Python
+ *     package published on its own). Never any other folder inside it.
  *   - Not a git repo (yet): the folder itself, unless it is home, the
  *     filesystem root, or a folder of projects (~/Projects: its subfolders
  *     are repos or have their own manifests).
@@ -52,6 +54,26 @@ const PROJECT_MARKERS: readonly string[] = [
   'mix.exs', 'gleam.toml', 'CMakeLists.txt', 'Makefile', 'SKILL.md', 'project.faf',
 ];
 const MARKER_EXTENSIONS = ['.csproj', '.fsproj', '.vbproj', '.sln', '.gemspec'];
+
+/** Package manifests: a folder inside a repo that holds one of these is a
+ *  package of its own (published on its own), and a root for its project.faf. */
+const PACKAGE_MANIFESTS: readonly string[] = [
+  'package.json', 'deno.json', 'deno.jsonc', 'pyproject.toml', 'setup.py', 'setup.cfg', 'Cargo.toml', 'go.mod',
+  'pom.xml', 'build.gradle', 'build.gradle.kts', 'Gemfile', 'gems.rb', 'Package.swift', 'pubspec.yaml',
+  'build.zig.zon', 'composer.json', 'mix.exs', 'gleam.toml',
+];
+const PACKAGE_EXTENSIONS = ['.csproj', '.fsproj', '.vbproj', '.gemspec'];
+
+/** True when `dir` holds a package manifest of its own. */
+function isPackageFolder(dir: string): boolean {
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return false;
+  }
+  return names.some(n => PACKAGE_MANIFESTS.includes(n) || PACKAGE_EXTENSIONS.some(ext => n.endsWith(ext)));
+}
 
 function looksLikeProject(dir: string): boolean {
   let names: string[];
@@ -112,7 +134,8 @@ export function projectRootProblem(dir: string, name = 'project.faf'): string | 
   const top = gitTopLevel(full);
   if (top !== null) {
     if (top === full || sameDir(top, full)) {return null;}
-    return `${full} is inside the git repo ${top}, so faf did not create ${file} there. ${file} goes in the repo's root folder: ${top}`;
+    if (isPackageFolder(full)) {return null;}
+    return `${full} is inside the git repo ${top} and is not a package with its own manifest, so faf did not create ${file} there. ${file} goes in the repo's root folder: ${top}`;
   }
   const projects = projectsIn(full);
   if (projects.length > 0) {

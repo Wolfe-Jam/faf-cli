@@ -57,6 +57,15 @@ describe('ENGINE: the repo root — git top-level, or a folder that is not a fol
     expect(projectRootProblem(join(d, 'src'))).toContain(`is inside the git repo ${d}`);
   });
 
+  test('a package inside a repo, with its own manifest, is a root (a published npm package, a crate)', () => {
+    const d = repo('pkg');
+    mkdirSync(join(d, 'npm'));
+    writeFileSync(join(d, 'npm', 'package.json'), '{"name":"acme-tokens"}');
+    expect(isProjectRoot(join(d, 'npm'))).toBe(true);
+    mkdirSync(join(d, 'static', '.well-known'), { recursive: true });
+    expect(isProjectRoot(join(d, 'static', '.well-known'))).toBe(false);
+  });
+
   test('not a git repo yet: the folder itself, even empty; README.md is not needed', () => {
     expect(isProjectRoot(mk('empty'))).toBe(true);
   });
