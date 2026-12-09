@@ -28,15 +28,15 @@ describe('WJTTC — faf git (deepened) + 7.0 cohesion', () => {
       const dir = tmp('clob'); mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, 'project.faf'), 'existing context');
       try {
-        expect(() => resolveGitTarget({}, dir)).toThrow(/already exists/i);
+        expect(() => resolveGitTarget({ output: 'project.faf' }, dir)).toThrow(/already exists/i);
       } finally { rmSync(dir, { recursive: true, force: true }); }
     });
 
-    test('--force replaces it; returns the default path', () => {
+    test('--force replaces it; returns the path', () => {
       const dir = tmp('force'); mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, 'project.faf'), 'existing');
       try {
-        expect(resolveGitTarget({ force: true }, dir).outputPath).toBe(join(dir, 'project.faf'));
+        expect(resolveGitTarget({ output: 'project.faf', force: true }, dir).outputPath).toBe(join(dir, 'project.faf'));
       } finally { rmSync(dir, { recursive: true, force: true }); }
     });
 
@@ -52,19 +52,26 @@ describe('WJTTC — faf git (deepened) + 7.0 cohesion', () => {
       expect(resolveGitTarget({ stdout: true }, '/anywhere').outputPath).toBeNull();
     });
 
-    test('a clean project root → default path, no throw', () => {
+    test('no --output → null path: faf git prints, never writes your project.faf unasked', () => {
       const dir = tmp('clean'); mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, 'README.md'), '# fixture\n'); // a project root: project.faf lives beside README.md
       try {
-        expect(resolveGitTarget({}, dir).outputPath).toBe(join(dir, 'project.faf'));
+        expect(resolveGitTarget({}, dir).outputPath).toBeNull();
+        expect(existsSync(join(dir, 'project.faf'))).toBe(false);
       } finally { rmSync(dir, { recursive: true, force: true }); }
     });
 
-    test('a folder with no README.md or manifest → throws, nothing written (the golden rule)', () => {
-      const dir = tmp('bare'); mkdirSync(dir, { recursive: true });
+    test('--output project.faf in a repo root → that path', () => {
+      const dir = tmp('root'); mkdirSync(join(dir, '.git'), { recursive: true });
       try {
-        expect(() => resolveGitTarget({}, dir)).toThrow('is not a project root');
-        expect(existsSync(join(dir, 'project.faf'))).toBe(false);
+        expect(resolveGitTarget({ output: 'project.faf' }, dir).outputPath).toBe(join(dir, 'project.faf'));
+      } finally { rmSync(dir, { recursive: true, force: true }); }
+    });
+
+    test('--output project.faf inside a git repo, not its root → throws, nothing written (the golden rule)', () => {
+      const dir = tmp('sub'); mkdirSync(join(dir, '.git'), { recursive: true }); mkdirSync(join(dir, 'src'));
+      try {
+        expect(() => resolveGitTarget({ output: 'src/project.faf' }, dir)).toThrow('is inside the git repo');
+        expect(existsSync(join(dir, 'src', 'project.faf'))).toBe(false);
       } finally { rmSync(dir, { recursive: true, force: true }); }
     });
   });

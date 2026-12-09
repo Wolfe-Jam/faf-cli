@@ -160,9 +160,9 @@ program
 
 program
   .command('git <url>')
-  .description('Instant scored context from any GitHub repo (any branch/tag with --ref) — shallow-clones to a temp dir, writes ./project.faf (--stdout to print)')
+  .description('Instant scored context from any GitHub repo (any branch/tag with --ref) — shallow-clones to a temp dir and prints the .faf (--output to save it)')
   .option('--ref <ref>', 'Clone at a specific branch or tag (versioned context)')
-  .option('--output <path>', 'Write to a custom path (default: ./project.faf)')
+  .option('--output <path>', 'Save the .faf to this path (project.faf only in a repo\'s root folder)')
   .option('--force', 'Overwrite an existing project.faf')
   .option('--stdout', 'Print the .faf to stdout instead of writing a file')
   .action((url, options) => gitCommand(url, options));

@@ -1,52 +1,128 @@
-import { readdirSync } from 'fs';
-import { basename } from 'path';
+import { existsSync, readdirSync, statSync } from 'fs';
+import { homedir } from 'os';
+import { basename, dirname, join, parse, resolve } from 'path';
 
 /**
- * The golden rule: project.faf lives in the project's root folder, beside
- * README.md (in an npm project, between package.json and README.md). faf
- * creates project.faf, .faf and project.fafm only in a project root, and never in
- * home, the filesystem root, a folder of projects such as ~/Projects, or any
- * other folder. A file a developer has placed elsewhere is theirs: faf reads
- * and edits it, but never creates one there.
+ * The golden rule: project.faf goes in the repo's root folder (beside
+ * README.md in most repos, between package.json and README.md in an npm
+ * project). faf creates project.faf, .faf and project.fafm only there:
  *
- * A project root is a folder that holds README.md (any case) or a manifest
- * of a stack faf reads.
+ *   - In a git repo: its top-level folder, never a folder inside it.
+ *   - Not a git repo (yet): the folder itself, unless it is home, the
+ *     filesystem root, or a folder of projects (~/Projects: its subfolders
+ *     are repos or have their own manifests).
+ *
+ * A file a developer has placed elsewhere is theirs: faf reads and edits it,
+ * but never creates one there. README.md is a guide, not the test.
  */
-export const PROJECT_ROOT_MANIFESTS: readonly string[] = [
-  'package.json', 'deno.json', 'deno.jsonc', 'bun.lockb',
-  'pyproject.toml', 'setup.py', 'setup.cfg', 'requirements.txt', 'Pipfile',
-  'Cargo.toml', 'go.mod',
-  'pom.xml', 'build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts',
-  'Gemfile', 'Package.swift', 'pubspec.yaml',
-  'build.zig', 'build.zig.zon', 'composer.json', 'mix.exs',
-];
 
-/** Manifests named by their extension: a .NET project or solution, a gem spec. */
-const MANIFEST_EXTENSIONS = ['.csproj', '.fsproj', '.vbproj', '.sln', '.gemspec'];
-
-/** The file names faf creates only in a project root: the project's context
- *  (project.faf, or the legacy .faf) and its memory (project.fafm). A soul
- *  (soul.fafm) is personal and is written where its owner says. */
-export function isRootOnlyFafName(name: string): boolean {
-  const n = basename(name);
-  return n === 'project.faf' || n === '.faf' || n === 'project.fafm';
+/** Same directory on disk, however it is spelled: device + inode, not the path
+ *  string. Catches a case-variant spelling of home on case-insensitive
+ *  APFS, a symlink to home, and the macOS Data-volume firmlink of the home
+ *  folder. An unreadable path, or a filesystem that reports no inode (0),
+ *  is never "the same". */
+export function sameDir(a: string, b: string): boolean {
+  try {
+    const sa = statSync(a, { bigint: true });
+    const sb = statSync(b, { bigint: true });
+    return sa.isDirectory() && sa.ino !== 0n && sa.dev === sb.dev && sa.ino === sb.ino;
+  } catch {
+    return false;
+  }
 }
 
-/** True when `dir` holds README.md (any case) or a stack manifest. An
- *  unreadable or missing folder is not a project root. */
-export function isProjectRoot(dir: string): boolean {
+/** Which non-project folder `dir` is — home, the filesystem root — or null. */
+export function homeOrRootKind(dir: string): 'home' | 'root' | null {
+  const resolved = resolve(dir);
+  const home = resolve(homedir());
+  const root = parse(resolved).root; // '/' on POSIX, 'C:\' on Windows
+  if (resolved === home) {return 'home';}
+  if (resolved === root || resolved === '/' || /^[A-Za-z]:[\\/]?$/.test(resolved)) {return 'root';}
+  if (sameDir(resolved, home)) {return 'home';}
+  if (sameDir(resolved, root)) {return 'root';}
+  return null;
+}
+
+/** Files that mark a project on their own (a folder of projects is told
+ *  apart by its subfolders holding these). */
+const PROJECT_MARKERS: readonly string[] = [
+  '.git', 'package.json', 'deno.json', 'deno.jsonc', 'pyproject.toml', 'setup.py', 'setup.cfg',
+  'requirements.txt', 'Pipfile', 'Cargo.toml', 'go.mod', 'pom.xml', 'build.gradle', 'build.gradle.kts',
+  'Gemfile', 'gems.rb', 'Package.swift', 'pubspec.yaml', 'build.zig', 'build.zig.zon', 'composer.json',
+  'mix.exs', 'gleam.toml', 'CMakeLists.txt', 'Makefile', 'SKILL.md', 'project.faf',
+];
+const MARKER_EXTENSIONS = ['.csproj', '.fsproj', '.vbproj', '.sln', '.gemspec'];
+
+function looksLikeProject(dir: string): boolean {
   let names: string[];
   try {
     names = readdirSync(dir);
   } catch {
     return false;
   }
-  return names.some(n => /^readme\.md$/i.test(n)
-    || PROJECT_ROOT_MANIFESTS.includes(n)
-    || MANIFEST_EXTENSIONS.some(ext => n.endsWith(ext)));
+  return names.some(n => PROJECT_MARKERS.includes(n) || /^readme(\.[a-z]+)?$/i.test(n) || MARKER_EXTENSIONS.some(ext => n.endsWith(ext)));
 }
 
-/** The one refusal, in the same words everywhere. */
-export function notProjectRootMessage(dir: string, name = 'project.faf'): string {
-  return `${dir} is not a project root (no README.md or manifest such as package.json), so faf did not create ${basename(name)} there. project.faf lives in the project's root folder, beside README.md.`;
+/** The top-level folder of the git repo `dir` is in, or null. A repo at
+ *  home or above (a dotfiles repo in ~) is not a project's repo. */
+export function gitTopLevel(dir: string): string | null {
+  let cur = resolve(dir);
+  for (;;) {
+    if (homeOrRootKind(cur) !== null) {return null;}
+    if (existsSync(join(cur, '.git'))) {return cur;}
+    const up = dirname(cur);
+    if (up === cur) {return null;}
+    cur = up;
+  }
+}
+
+/** The subfolders of `dir` that are projects of their own, when `dir` itself
+ *  is not one: a folder of projects such as ~/Projects. */
+function projectsIn(dir: string): string[] {
+  if (looksLikeProject(dir)) {return [];}
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return entries.filter(e => e.isDirectory() && looksLikeProject(join(dir, e.name))).map(e => e.name).sort();
+}
+
+/** The file names faf creates only in a repo's root folder: the project's
+ *  context (project.faf, or the legacy .faf) and its memory (project.fafm),
+ *  in any letter case (a case-insensitive disk reads Project.faf as
+ *  project.faf). A soul (soul.fafm) is personal and is written where its
+ *  owner says, as is a .faf the developer names (x.faf). */
+export function isRootOnlyFafName(name: string): boolean {
+  const n = basename(name).toLowerCase();
+  return n === 'project.faf' || n === '.faf' || n === 'project.fafm';
+}
+
+/** Why faf will not create project.faf in `dir`, or null when `dir` is a
+ *  repo's root folder. */
+export function projectRootProblem(dir: string, name = 'project.faf'): string | null {
+  const full = resolve(dir);
+  const file = basename(name);
+  const kind = homeOrRootKind(full);
+  if (kind !== null) {
+    const where = kind === 'home' ? 'your home folder' : 'the filesystem root';
+    return `${full} is ${where}, not a project, so faf did not create ${file} there. ${file} goes in the repo's root folder.`;
+  }
+  const top = gitTopLevel(full);
+  if (top !== null) {
+    if (top === full || sameDir(top, full)) {return null;}
+    return `${full} is inside the git repo ${top}, so faf did not create ${file} there. ${file} goes in the repo's root folder: ${top}`;
+  }
+  const projects = projectsIn(full);
+  if (projects.length > 0) {
+    const shown = projects.slice(0, 3).join(', ') + (projects.length > 3 ? ', …' : '');
+    return `${full} holds projects (${shown}), so faf did not create ${file} there. ${file} goes in each project's root folder.`;
+  }
+  return null;
+}
+
+/** True when `dir` is a repo's root folder, where faf may create project.faf. */
+export function isProjectRoot(dir: string): boolean {
+  return projectRootProblem(dir) === null;
 }

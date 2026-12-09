@@ -37,7 +37,7 @@ export function initCommand(options: InitOptions = {}): void {
   // The golden rule: a new project.faf only in a project root, wherever
   // --output points. An existing file, or a .faf the developer names
   // themselves (--output sub/x.faf), is theirs.
-  if (!existsSync(outputPath) && isRootOnlyFafName(outputPath)) {assertProjectRoot(dirname(resolve(outputPath)), 'faf init');}
+  if (!existsSync(outputPath) && isRootOnlyFafName(outputPath)) {assertProjectRoot(dirname(resolve(outputPath)), 'faf init', outputPath);}
 
   // Full slot-filling pipeline (shared with `faf auto` + `faf git`).
   const data = assembleFreshFaf(dir);
