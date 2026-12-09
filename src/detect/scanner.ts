@@ -1,9 +1,9 @@
 import { join } from 'path';
-import { mainCrate, crateHasBin, crateIsLib, crateSource } from './cargo.js';
-import { readRepoDir, readRepoFile, repoExists, withRepoRoot } from '../core/safe-write.js';
+import { mainCrate, crateDependsOn, crateHasBin, crateIsLib, crateMainOnly, crateSource, crateWebFramework, RUST_DESKTOP } from './cargo.js';
+import { readRepoDir, readRepoFile, repoExists, statRepoFile, withRepoRoot } from '../core/safe-write.js';
 import type { DetectedFramework, Signal } from '../core/types.js';
 import { NO_CLASSIFYING_SIGNALS } from '../core/slots.js';
-import { languageBacked, languageCount, type LanguageCount } from './language-bytes.js';
+import { languageBacked, languageCount, MIN_CODE_BYTES, type LanguageCount } from './language-bytes.js';
 import { FRAMEWORKS } from './frameworks.js';
 import { detectDartProject } from './dart.js';
 import { detectGoProject } from './go.js';
@@ -235,7 +235,20 @@ function detectMonorepoRootSignal(dir: string, pkg: PackageJson | null): string 
   if (!pkg?.private) {return null;}
   const hasWorkspaces = !!pkg.workspaces || repoExists(dir, 'pnpm-workspace.yaml');
   if (!hasWorkspaces) {return null;}
-  return 'private workspace + multi-package';
+  const tool = monorepoTool(dir);
+  return `private workspace + multi-package${tool ? ` (${tool})` : ''}; fafb scores a monorepo in full`;
+}
+
+/** The monorepo tool a workspace names by its config file, or null. */
+function monorepoTool(dir: string): string | null {
+  const tools: Array<[string, string]> = [
+    ['turbo.json', 'Turborepo'],
+    ['nx.json', 'Nx'],
+    ['lerna.json', 'Lerna'],
+    ['rush.json', 'Rush'],
+    ['pnpm-workspace.yaml', 'pnpm workspaces'],
+  ];
+  return tools.find(([file]) => repoExists(dir, file))?.[1] ?? null;
 }
 
 /** Top-level dirs that never hold an app component. */
@@ -266,6 +279,64 @@ export interface SubdirStack {
 
 /** Framework categories that describe the app's own stack (not infra/tooling). */
 const STACK_FW_CATEGORIES = new Set(['frontend', 'backend', 'database', 'css', 'ui', 'state']);
+
+/** Links a README must list to be a list of links (an awesome-list). */
+const LINK_LIST_MIN = 30;
+
+/** Bytes of files other than docs a list of links may carry (a tiny script). */
+const LINK_LIST_OTHER_MAX = 4 * 1024;
+
+/** Entries walked before a tree is too big to be a list of links. */
+const LINK_LIST_WALK_MAX = 2000;
+
+/** Files that are docs, not code or config: prose, images and their design
+ *  sources (awesome's logo.ai, .sketch), video, licence files. */
+const DOC_FILE = /\.(md|markdown|mdx|txt|rst|adoc|png|jpe?g|gif|svg|webp|avif|bmp|ico|pdf|ai|eps|psd|sketch|fig|xd|mp4|webm|mov)$|^(licen[cs]e|copying|notice|authors|contributors|code[-_]of[-_]conduct|contributing|changelog|funding)(\.[a-z]+)?$/i;
+
+/** The repo is docs only: outside dot-folders, files other than docs come to
+ *  under LINK_LIST_OTHER_MAX bytes. A tree too big to walk is not. */
+function docsOnly(dir: string): boolean {
+  let other = 0;
+  let seen = 0;
+  const walk = (rel: string): boolean => {
+    for (const e of readRepoDir(dir, rel) ?? []) {
+      if (++seen > LINK_LIST_WALK_MAX) {return false;}
+      if (e.name.startsWith('.')) {continue;}
+      const path = rel === '.' ? e.name : `${rel}/${e.name}`;
+      if (e.isDirectory()) {
+        if (!walk(path)) {return false;}
+      } else if (!DOC_FILE.test(e.name)) {
+        other += statRepoFile(dir, path)?.size ?? 0;
+        if (other >= LINK_LIST_OTHER_MAX) {return false;}
+      }
+    }
+    return true;
+  };
+  return walk('.');
+}
+
+/** A link list item: `- [name](https://…)` (any bullet), or reStructuredText
+ *  `- \`name <https://…>\`_`. */
+const LINK_ITEM = /^\s*[-*+]\s+(\[[^\]]+\]\(https?:\/\/|`[^`]+<https?:\/\/)/;
+
+/** A list of links: no language manifest or package.json, a README with at
+ *  least LINK_LIST_MIN linked list items, a docs-only tree, and a complete
+ *  count with under MIN_CODE_BYTES of code, set-aside code included
+ *  (`count()` is made only when the rest fits). */
+function detectLinkListSignal(dir: string, count: () => LanguageCount): string | null {
+  if (hasLanguageManifest(dir) || repoExists(dir, 'package.json')) {return null;}
+  // The name as the folder lists it (a case-blind disk would answer README.md
+  // for readme.md).
+  const file = (readRepoDir(dir) ?? []).find(e => e.isFile() && /^readme(\.(md|markdown|rst))?$/i.test(e.name))?.name;
+  const readme = file ? readRepoFile(dir, file) : null;
+  if (!file || !readme) {return null;}
+  const links = readme.split('\n').filter(l => LINK_ITEM.test(l)).length;
+  if (links < LINK_LIST_MIN || !docsOnly(dir)) {return null;}
+  const c = count();
+  const code = [...c.bytes, ...(c.aside ?? [])].reduce((n, [, b]) => n + b, 0) + c.notebooks;
+  if (c.partial || code >= MIN_CODE_BYTES) {return null;}
+  return `${file} lists ${links} links, no code (a list of links)`;
+}
 
 /** A directory carries a real language manifest (not just tooling/config). */
 function hasLanguageManifest(d: string): boolean {
@@ -708,10 +779,16 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
     found.push('package.json bin');
     return { type: 'cli', found };
   }
+  // The app crate (a single crate, or the workspace member named like the
+  // repo) declares a [[bin]]: a server when it serves with a web framework
+  // (and no CLI framework), else a CLI (deno, uv, ripgrep). A crate with only
+  // src/main.rs is read later (step 17b), after the app's own frameworks.
   const crate = mainCrate(dir);
-  if (crate && crateHasBin(crate) && twin('Rust', crate.rel ? `${crateSource(crate)} [[bin]]` : 'Cargo.toml [[bin]]')) {
-    found.push(crate.rel ? `${crateSource(crate)} [[bin]]` : 'Cargo.toml [[bin]]');
-    return { type: 'cli', found };
+  const binSignal = crate ? `${crateSource(crate)} [[bin]]` : '';
+  if (crate && crateHasBin(crate) && !crateDependsOn(crate, RUST_DESKTOP) && twin('Rust', binSignal)) {
+    const web = crateWebFramework(crate);
+    found.push(web ? `${binSignal} + ${web} (Rust server)` : binSignal);
+    return { type: web ? 'backend' : 'cli', found };
   }
 
   // Zig project-type detection — build.zig + entry-file convention.
@@ -799,6 +876,19 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
     return { type: 'backend', found };
   }
 
+  // ─── 17b. a Rust program — the app crate has src/main.rs and no library
+  //          (vaultwarden on rocket → backend; turborepo's turbo → cli). After
+  //          the frameworks and monorepos, so a Tauri or web app with a Rust
+  //          crate keeps its type; a desktop shell (tauri) is not claimed. ──
+  if (crate && crateMainOnly(dir, crate) && !crateDependsOn(crate, RUST_DESKTOP)) {
+    const mainSignal = `${crateSource(crate)} src/main.rs`;
+    if (twin('Rust', mainSignal)) {
+      const web = crateWebFramework(crate);
+      found.push(web ? `${mainSignal} + ${web} (Rust server)` : mainSignal);
+      return { type: web ? 'backend' : 'cli', found };
+    }
+  }
+
   // ─── 18. data-science — Python DS deps (numpy/pandas/jupyter/sklearn) ───
   const dsSignal = detectDataScienceSignal(dir);
   if (dsSignal && twin('Python', dsSignal)) {
@@ -856,6 +946,14 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
   if (skills) {
     found.push(...skills.found);
     return { type: skills.type, found };
+  }
+
+  // ─── 22. documentation — a list of links (an awesome-list): a README of
+  //         links and almost no code. Last, so any code signal wins. ───────
+  const linkList = detectLinkListSignal(dir, () => (count ??= languageCount(dir)));
+  if (linkList) {
+    found.push(linkList);
+    return { type: 'documentation', found };
   }
 
   // Default — bare repo with no classifying signals. The type is a

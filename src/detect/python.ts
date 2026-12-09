@@ -222,6 +222,20 @@ function literals(value: string | undefined): string[] {
   return [...(value ?? '').matchAll(/"([^"\n]*)"|'([^'\n]*)'/g)].map(x => x[1] ?? x[2]);
 }
 
+/** A setup() argument's text; when it is a bare name (`entry_points=entry_points`),
+ *  the text of the dicts or lists assigned to that name in the file (thefuck
+ *  sets it in both branches of an if). */
+function setupValue(setupPy: string, value: string | undefined): string | undefined {
+  const name = value?.trim();
+  if (!name || !/^[A-Za-z_]\w*$/.test(name)) {return value;}
+  const parts: string[] = [];
+  for (const m of setupPy.matchAll(new RegExp(`^[ \\t]*${name}\\s*=\\s*([[{])`, 'gm'))) {
+    const open = (m.index ?? 0) + m[0].length - 1;
+    parts.push(`${m[1]}${bracketed(setupPy, open)}${m[1] === '{' ? '}' : ']'}`);
+  }
+  return parts.length ? parts.join('\n') : value;
+}
+
 /** The console scripts in setup.py's `entry_points`: the dict form
  *  (`{"console_scripts": [...]}`) or the INI-string form. */
 function setupScripts(entryPoints: string | undefined): string[] {
@@ -364,7 +378,7 @@ function readDeclared(dir: string, rel: string): Declared | null {
     take(file, literal(args.get('name')), literal(args.get('description')));
     d.requiresPython ||= literal(args.get('python_requires'));
     depend(file, literals(args.get('install_requires')).map(requirementName));
-    d.scripts.push(...setupScripts(args.get('entry_points')));
+    d.scripts.push(...setupScripts(setupValue(setupPy, args.get('entry_points'))));
     d.classifiers.push(...literals(args.get('classifiers')));
   }
   if (pipfile) {

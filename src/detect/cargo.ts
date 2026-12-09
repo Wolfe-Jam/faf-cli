@@ -108,14 +108,20 @@ function workspaceCrates(dir: string, root: string): CargoCrate[] {
 }
 
 /** The member named like the folder, else the only one, else the one the
- *  common prefix names. */
+ *  common prefix names, else the one in a folder named like the project whose
+ *  name shares its stem (turborepo's crates/turborepo, crate `turbo`; not a
+ *  helper crate in tools/<project>). Names match in any case. */
 function pickMember(dir: string, members: CargoCrate[]): CargoCrate | null {
   const named = members.filter(m => m.name);
   if (named.length === 0) {return null;}
-  const folder = basename(dir);
+  const folder = basename(dir).toLowerCase();
   const prefix = commonPrefix(named.map(n => n.name as string));
-  return named.find(m => m.name === folder)
+  return named.find(m => (m.name as string).toLowerCase() === folder)
     ?? (named.length === 1 ? named[0] : named.find(m => m.name === prefix))
+    ?? named.find(m => {
+      const name = (m.name as string).toLowerCase();
+      return basename(m.rel).toLowerCase() === folder && (folder.startsWith(name) || name.startsWith(folder));
+    })
     ?? null;
 }
 
@@ -138,6 +144,60 @@ export function crateSource(crate: CargoCrate): string {
 /** The crate declares a `[[bin]]`. */
 export function crateHasBin(crate: CargoCrate): boolean {
   return /^\s*\[\[bin\]\]/m.test(crate.content);
+}
+
+/** The crate's default program: `src/main.rs`, when there is no `src/lib.rs`
+ *  beside it (a library's demo main is not the crate's purpose) and
+ *  `autobins = false` doesn't turn it off. A `[[bin]]` table is read by
+ *  {@link crateHasBin}. */
+export function crateMainOnly(dir: string, crate: CargoCrate): boolean {
+  if (/^\s*autobins\s*=\s*false/m.test(crate.content) || /^\s*\[lib\]/m.test(crate.content)) {return false;}
+  return repoExists(dir, join(crate.rel, 'src/main.rs')) && !repoExists(dir, join(crate.rel, 'src/lib.rs'));
+}
+
+/** The crate's `[dependencies]`, each with its text, in any form:
+ *  `axum = "0.7"`, `axum = { … }`, `axum.workspace = true`, `[dependencies.axum]`. */
+function crateDependencies(content: string): Map<string, string> {
+  const deps = new Map<string, string>();
+  const add = (name: string, text: string): void => {
+    const key = name.replace(/^["']|["']$/g, '').replace(/_/g, '-').toLowerCase();
+    deps.set(key, `${deps.get(key) ?? ''} ${text}`);
+  };
+  for (const line of (tableText(content, 'dependencies') ?? '').split('\n')) {
+    const m = line.match(/^\s*("[^"]+"|'[^']+'|[A-Za-z0-9_-]+)(\.[A-Za-z0-9_-]+)?\s*=(.*)$/);
+    if (m) {add(m[1], `${m[2] ?? ''}=${m[3]}`);}
+  }
+  for (const m of content.matchAll(/^\s*\[dependencies\.("[^"]+"|[A-Za-z0-9_-]+)\]\s*$/gm)) {
+    add(m[1], tableText(content, `dependencies.${m[1]}`) ?? '');
+  }
+  return deps;
+}
+
+/** Rust web frameworks: a program that depends on one is a server. */
+const RUST_WEB = ['axum', 'actix-web', 'rocket', 'warp', 'poem', 'salvo', 'tide', 'loco-rs'];
+
+/** Full CLI frameworks: a program built on one is a CLI first, even when it
+ *  also serves (mdBook's `serve`, trunk's dev server). */
+const RUST_CLI = ['clap', 'structopt', 'argh'];
+
+/** Desktop app shells: a program on one is an app, not a CLI or a server. */
+export const RUST_DESKTOP = ['tauri'];
+
+/** The non-optional dependency of the crate that is in `names`, or null. */
+export function crateDependsOn(crate: CargoCrate, names: string[]): string | null {
+  const deps = crateDependencies(crate.content);
+  for (const name of names) {
+    const text = deps.get(name);
+    if (text !== undefined && !/optional\s*=\s*true/.test(text)) {return name;}
+  }
+  return null;
+}
+
+/** The web framework a program serves with: a non-optional web framework
+ *  dependency and no full CLI framework. Null otherwise. */
+export function crateWebFramework(crate: CargoCrate): string | null {
+  const web = crateDependsOn(crate, RUST_WEB);
+  return web && !crateDependsOn(crate, RUST_CLI) ? web : null;
 }
 
 /** The crate is a library: `src/lib.rs` or a `[lib]` table. */
