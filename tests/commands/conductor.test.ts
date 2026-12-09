@@ -11,6 +11,7 @@ describe('TYRE: conductor command', () => {
   beforeEach(() => {
     testDir = join(tmpdir(), `faf-test-conductor-${Date.now()}`);
     mkdirSync(testDir, { recursive: true });
+    writeFileSync(join(testDir, 'README.md'), '# fixture\n'); // a project root: project.faf lives beside README.md
     originalCwd = process.cwd();
     process.chdir(testDir);
   });

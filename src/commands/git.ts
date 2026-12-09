@@ -1,5 +1,7 @@
 import { existsSync } from 'fs';
-import { join, relative, resolve } from 'path';
+import { dirname, join, relative, resolve } from 'path';
+import { isNonProjectRoot } from '../core/cwd-guard.js';
+import { isProjectRoot, isRootOnlyFafName, notProjectRootMessage } from '../core/project-root.js';
 import { FetchRepoError, cloneArgs, dropLinkPlaceholders, fetchRepo, type FetchedRepo } from '../interop/fetch-repo.js';
 import { refuseMissingOutputFolder } from '../core/refusal.js';
 import { authorFafFromRepo, normalizeGitUrl, repoNameFromUrl } from '../detect/git-repo.js';
@@ -38,6 +40,12 @@ export function resolveGitTarget(
 ): { outputPath: string | null } {
   if (options.stdout) {return { outputPath: null };}
   const outputPath = options.output ? resolve(cwd, options.output) : join(cwd, 'project.faf');
+  // The golden rule: a new project.faf only in a project root (README.md or a
+  // manifest there), never home, / or a folder of projects.
+  // A missing --output folder keeps its own one line (refuseMissingOutputFolder).
+  if (!existsSync(outputPath) && isRootOnlyFafName(outputPath) && existsSync(dirname(outputPath)) && (isNonProjectRoot(dirname(outputPath)) || !isProjectRoot(dirname(outputPath)))) {
+    throw new Error(notProjectRootMessage(dirname(outputPath)));
+  }
   if (existsSync(outputPath) && !options.force) {
     throw new Error(
       `${outputPath} already exists — refusing to overwrite your context.\n` +

@@ -22,6 +22,7 @@ let dir: string;
 beforeEach(() => {
   dir = join(tmpdir(), `faf-test-found-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'README.md'), '# fixture\n'); // a project root: project.faf lives beside README.md
 });
 
 afterEach(() => {

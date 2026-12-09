@@ -56,7 +56,7 @@ human_context:
 `;
 
   const fafPath = join(demoDir, 'project.faf');
-  safeWriteFile(fafPath, sampleYaml, { root: demoDir, expect: null });
+  safeWriteFile(fafPath, sampleYaml, { root: demoDir, expect: null, fafTempFolder: true });
 
   console.log(`  ${bold('1.')} Created sample project.faf`);
   console.log(dim(`     ${fafPath}\n`));

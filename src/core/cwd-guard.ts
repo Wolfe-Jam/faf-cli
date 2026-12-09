@@ -1,6 +1,7 @@
 import { statSync } from 'fs';
 import { homedir } from 'os';
 import { parse, resolve } from 'path';
+import { isProjectRoot, notProjectRootMessage } from './project-root.js';
 import { bold, dim, fafCyan } from '../ui/colors.js';
 
 /**
@@ -63,5 +64,23 @@ export function assertProjectCwd(dir: string = process.cwd(), command = 'faf'): 
   console.error(dim(`    ${command}`));
   console.error('');
   console.error(dim('  Home will never be a git repo for this. project.faf belongs with the code.'));
+  process.exit(1);
+}
+
+/**
+ * Exit 1 before faf creates project.faf in `dir` unless `dir` is a project
+ * root: a folder with README.md or a manifest (the golden rule, see
+ * project-root.ts). Home and the filesystem root get assertProjectCwd's
+ * message. Call it only when the file is not there yet: a file a developer
+ * placed is theirs to keep.
+ */
+export function assertProjectRoot(dir: string, command = 'faf'): void {
+  assertProjectCwd(dir, command);
+  if (isProjectRoot(dir)) {return;}
+  console.error(`${fafCyan('faf')}: ${notProjectRootMessage(resolve(dir))}`);
+  console.error('');
+  console.error(`  ${bold('cd')} into the project's root folder (where README.md or package.json is), then run again:`);
+  console.error(dim(`    cd /path/to/your-project`));
+  console.error(dim(`    ${command}`));
   process.exit(1);
 }

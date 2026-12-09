@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **project.faf is created only in a project root, beside README.md.** faf creates `project.faf`, `.faf` and `project.fafm` only in a folder with README.md or a stack manifest (package.json, pyproject.toml, Cargo.toml, go.mod, pom.xml and the rest faf reads). `faf init`, `faf auto`, `faf git` and `faf conductor import` refuse any other folder, including one named with `--output`, and say to `cd` into the project's root. Before, only home and `/` were refused, so `faf init` in `~/Projects` or `faf git` in `~` wrote a project.faf there. A file a developer placed elsewhere is still read and edited, and a `.faf` given its own name (`--output sub/x.faf`) or a soul (`soul.fafm`) is written where they say.
+- **For library users:** `safeWriteFile` and `writeFaf` refuse to create those files outside a project root (`SafePathError` `not-project-root`). `isProjectRoot`, `isRootOnlyFafName` and `notProjectRootMessage` are exported so consumers can ask first.
+
 ## [8.15.0] - 2026-12-07 — The Every Command Edition
 
 Every stack faf-cli reads now gets its build, test and lint commands from what the repo declares, run with its own tools.

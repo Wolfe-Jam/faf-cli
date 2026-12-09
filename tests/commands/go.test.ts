@@ -42,6 +42,7 @@ describe('BRAKE: go command — non-interactive branches', () => {
   beforeEach(() => {
     testDir = join(tmpdir(), `faf-test-go-${Date.now()}-${Math.random().toString(36).slice(2)}`);
     mkdirSync(testDir, { recursive: true });
+    writeFileSync(join(testDir, 'README.md'), '# fixture\n'); // a project root: project.faf lives beside README.md
     originalCwd = process.cwd();
     process.chdir(testDir);
   });
@@ -106,6 +107,7 @@ describe('TYRE: go command — session resume', () => {
   beforeEach(() => {
     testDir = join(tmpdir(), `faf-test-go-resume-${Date.now()}-${Math.random().toString(36).slice(2)}`);
     mkdirSync(testDir, { recursive: true });
+    writeFileSync(join(testDir, 'README.md'), '# fixture\n'); // a project root: project.faf lives beside README.md
     originalCwd = process.cwd();
     process.chdir(testDir);
   });

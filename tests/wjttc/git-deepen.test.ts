@@ -13,7 +13,7 @@
  */
 import { describe, test, expect } from 'bun:test';
 import { spawnSync } from 'child_process';
-import { mkdirSync, writeFileSync, rmSync } from 'fs';
+import { existsSync, mkdirSync, writeFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { resolveGitTarget, cloneArgs, repoNameFromUrl } from '../../src/commands/git.js';
@@ -52,10 +52,19 @@ describe('WJTTC — faf git (deepened) + 7.0 cohesion', () => {
       expect(resolveGitTarget({ stdout: true }, '/anywhere').outputPath).toBeNull();
     });
 
-    test('a clean dir → default path, no throw', () => {
+    test('a clean project root → default path, no throw', () => {
       const dir = tmp('clean'); mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'README.md'), '# fixture\n'); // a project root: project.faf lives beside README.md
       try {
         expect(resolveGitTarget({}, dir).outputPath).toBe(join(dir, 'project.faf'));
+      } finally { rmSync(dir, { recursive: true, force: true }); }
+    });
+
+    test('a folder with no README.md or manifest → throws, nothing written (the golden rule)', () => {
+      const dir = tmp('bare'); mkdirSync(dir, { recursive: true });
+      try {
+        expect(() => resolveGitTarget({}, dir)).toThrow('is not a project root');
+        expect(existsSync(join(dir, 'project.faf'))).toBe(false);
       } finally { rmSync(dir, { recursive: true, force: true }); }
     });
   });

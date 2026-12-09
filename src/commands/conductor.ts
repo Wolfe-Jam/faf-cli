@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from 'fs';
 import { join } from 'path';
+import { assertProjectRoot } from '../core/cwd-guard.js';
 import { aliasKeptNote, findFafFile, readFaf, writeFaf } from '../interop/faf.js';
 import { FAF_VERSION } from '../core/version.js';
 import { parse } from 'yaml';
@@ -77,6 +78,7 @@ function conductorImport(configPath?: string): void {
     console.log(`${fafCyan('◆')} conductor import  merged into ${existing}`);
   } else {
     const outPath = join(dir, 'project.faf');
+    assertProjectRoot(dir, 'faf conductor import');
     writeFaf(outPath, data);
     console.log(`${fafCyan('◆')} conductor import  created ${outPath}`);
   }

@@ -84,6 +84,7 @@ import {
 import { randomBytes } from 'crypto';
 import { tmpdir } from 'os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'path';
+import { isProjectRoot, isRootOnlyFafName, notProjectRootMessage } from './project-root.js';
 
 /** Why a path was refused. */
 export type SafePathReason =
@@ -98,7 +99,8 @@ export type SafePathReason =
   | 'exists'
   | 'not-owned'
   | 'not-yaml'
-  | 'unplaceable';
+  | 'unplaceable'
+  | 'not-project-root';
 
 /**
  * A path faf will not read or write, or a file faf will not change. Nothing
@@ -120,6 +122,8 @@ export type SafePathReason =
  *     it (`faf score`, `faf compile`, `faf refresh`).
  *   - `unplaceable`: faf could not place its managed block where its next run
  *     finds it again, so it wrote nothing (see inject.ts).
+ *   - `not-project-root`: faf would have created project.faf, .faf or project.fafm
+ *     in a folder with no README.md or manifest (see project-root.ts).
  *
  * `onWrite` is true when faf refused at the write itself — it may have read
  * the file before (a `.faf` read through a link, say) — and false when it
@@ -171,6 +175,10 @@ export interface ResolveInsideOptions {
 export interface SafeWriteOptions {
   /** The project folder the write must stay inside. Default: the file's own folder. */
   root?: string;
+  /** faf's own temp folders only (`faf demo`, an archive being unpacked): a
+   *  new project.faf, .faf or .fafm may be created there although the folder
+   *  is not a project root. */
+  fafTempFolder?: boolean;
   /**
    * The bytes the caller read from the file. Just before the rename the file
    * is read again; when it no longer equals `expect`, the temp file is removed
@@ -694,6 +702,12 @@ export function safeWriteFile(path: string, content: string | Uint8Array, opts: 
     target = resolveInside(opts.root ?? dirname(full), full, { allowGitHooks: opts.allowGitHooks, allowGitConfig: opts.allowGitConfig });
   } catch (e) {
     throw atWrite(e);
+  }
+  // The golden rule: project.faf (and .faf, .fafm) is created only in a
+  // project root, beside README.md. A file already there is the developer's
+  // to keep wherever they put it.
+  if (isRootOnlyFafName(target) && !opts.fafTempFolder && !existingFile(target) && !isProjectRoot(dirname(target))) {
+    throw new SafePathError('not-project-root', full, notProjectRootMessage(dirname(full), full), { onWrite: true });
   }
   replaceAtomically(target, content, opts);
   return target;

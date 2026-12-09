@@ -9,7 +9,8 @@ import { dnaGitignoreWarning } from '../core/dna-gitignore.js';
 import { commitHint } from '../core/birth-commit.js';
 import { displayScore } from '../ui/display.js';
 import { bold, dim, fafCyan } from '../ui/colors.js';
-import { assertProjectCwd } from '../core/cwd-guard.js';
+import { assertProjectCwd, assertProjectRoot } from '../core/cwd-guard.js';
+import { isRootOnlyFafName } from '../core/project-root.js';
 import { refuseMissingOutputFolder } from '../core/refusal.js';
 import { suggestionNote } from '../core/suggest.js';
 
@@ -33,6 +34,10 @@ export function initCommand(options: InitOptions = {}): void {
   }
   // An --output folder that is not there is one line: faf does not create it.
   refuseMissingOutputFolder(options.output);
+  // The golden rule: a new project.faf only in a project root, wherever
+  // --output points. An existing file, or a .faf the developer names
+  // themselves (--output sub/x.faf), is theirs.
+  if (!existsSync(outputPath) && isRootOnlyFafName(outputPath)) {assertProjectRoot(dirname(resolve(outputPath)), 'faf init');}
 
   // Full slot-filling pipeline (shared with `faf auto` + `faf git`).
   const data = assembleFreshFaf(dir);

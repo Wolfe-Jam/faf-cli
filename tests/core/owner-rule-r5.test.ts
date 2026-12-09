@@ -58,6 +58,7 @@ const made: string[] = [];
 const mk = (tag: string): string => {
   const d = realpathSync(mkdtempSync(join(tmpdir(), `faf-r5-${tag}-`)));
   made.push(d);
+  writeFileSync(join(d, 'README.md'), '# fixture\n'); // a project root: project.faf lives beside README.md
   return d;
 };
 afterAll(() => {

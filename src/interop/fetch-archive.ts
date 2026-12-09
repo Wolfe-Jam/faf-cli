@@ -313,7 +313,7 @@ export async function unpack(
         makeDirInside(dir, parent);
         made.add(parent);
       }
-      safeWriteFile(path, data, { root: dir });
+      safeWriteFile(path, data, { root: dir, fafTempFolder: true });
       out.files++;
       out.bytes += data.length;
     }
