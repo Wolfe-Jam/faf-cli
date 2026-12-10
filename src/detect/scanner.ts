@@ -1143,21 +1143,27 @@ const LAUNCHER = new RegExp(
 
 /** The tools a package.json script runs, following the scripts it runs
  *  (npm/pnpm/yarn/bun run, run-p/run-s/npm-run-all, concurrently). */
-function scriptTools(pkg: PackageJson, name: string, seen: Set<string>, depth = 0): Array<[string, number]> {
+/** Script visits one detection may make: scripts that run each other by
+ *  wildcard (`run-p build:*` in every `build:*`) multiply, and a crafted
+ *  package.json must not stall faf on a stranger's repo. */
+const SCRIPT_VISIT_BUDGET = 200;
+
+function scriptTools(pkg: PackageJson, name: string, seen: Set<string>, depth = 0, budget = { visits: 0 }): Array<[string, number]> {
   const script = pkg.scripts?.[name];
+  if (++budget.visits > SCRIPT_VISIT_BUDGET) {return [];}
   // A script runs once per path (no loops), at most 6 deep; a test, lint or
   // check script run on the way is not the build (its tools aren't the build's)
   if (script === undefined || seen.has(name) || depth > 6) {return [];}
   if (depth > 0 && NOT_BUILD_SCRIPT.test(name)) {return [];}
   const path = new Set(seen).add(name);
-  return script.split(/&&|\|\||[;|&\n]/).flatMap(raw => commandTools(pkg, raw, path, depth));
+  return script.split(/&&|\|\||[;|&\n]/).flatMap(raw => commandTools(pkg, raw, path, depth, budget));
 }
 
 /** Scripts a build runs that are not the build: tests, lint, checks. */
 const NOT_BUILD_SCRIPT = /^(?:test|lint|format|check|typecheck|type-check|e2e)(?:[:_-]|$)/;
 
 /** The tools one command runs. */
-function commandTools(pkg: PackageJson, raw: string, seen: Set<string>, depth = 0): Array<[string, number]> {
+function commandTools(pkg: PackageJson, raw: string, seen: Set<string>, depth = 0, budget = { visits: 0 }): Array<[string, number]> {
   let cmd = raw.trim();
   for (let prev = ''; prev !== cmd; ) {
     prev = cmd;
@@ -1171,9 +1177,9 @@ function commandTools(pkg: PackageJson, raw: string, seen: Set<string>, depth = 
     return [...cmd.matchAll(/"([^"]+)"|'([^']+)'|(?:^|\s)((?:npm|pnpm|yarn|bun):\S+)/g)].flatMap(m => {
       const arg = m[1] ?? m[2] ?? m[3];
       const named = arg.match(/^(?:npm|pnpm|yarn|bun):(\S+)$/);
-      if (!named) {return commandTools(pkg, arg, seen, depth);}
+      if (!named) {return commandTools(pkg, arg, seen, depth, budget);}
       const re = new RegExp(`^${named[1].replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`);
-      return Object.keys(scripts).filter(k => re.test(k)).flatMap(k => scriptTools(pkg, k, seen, depth + 1));
+      return Object.keys(scripts).filter(k => re.test(k)).flatMap(k => scriptTools(pkg, k, seen, depth + 1, budget));
     });
   }
   // run-p / run-s / npm-run-all: each argument names scripts (a `*` is a pattern)
@@ -1181,7 +1187,7 @@ function commandTools(pkg: PackageJson, raw: string, seen: Set<string>, depth = 
     const names = cmd.split(/\s+/).slice(1).map(t => t.replace(/^["']|["']$/g, '')).filter(t => t && !t.startsWith('-') && !t.startsWith('{'));
     return names.flatMap(n => {
       const re = new RegExp(`^${n.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`);
-      return Object.keys(scripts).filter(k => re.test(k)).flatMap(k => scriptTools(pkg, k, seen, depth + 1));
+      return Object.keys(scripts).filter(k => re.test(k)).flatMap(k => scriptTools(pkg, k, seen, depth + 1, budget));
     });
   }
   // A package manager runs a script by name, or else the installed tool
@@ -1192,7 +1198,7 @@ function commandTools(pkg: PackageJson, raw: string, seen: Set<string>, depth = 
     if (manager === 'bun' && !explicitRun && BUN_BUILTINS.has(target)) {
       return toolOf(pkg, cmd);
     }
-    if (isScript(target)) {return scriptTools(pkg, target, seen, depth + 1);}
+    if (isScript(target)) {return scriptTools(pkg, target, seen, depth + 1, budget);}
     if (manager !== 'npm' || explicitRun) {return toolOf(pkg, `${target}${rest}`);}
     return [];
   }

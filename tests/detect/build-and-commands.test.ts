@@ -340,3 +340,14 @@ describe('BRAKE: the #330 third confirm review', () => {
     expect(buildToolOfScript(pkg({ build: 'concurrently npm:build:cjs npm:build:esm', 'build:cjs': 'rollup -c', 'build:esm': 'rollup -c esm' }), 'build')).toBe('Rollup');
   });
 });
+
+describe('BRAKE: script following is bounded (a crafted package.json cannot stall detection)', () => {
+  test('20 build:* scripts that each run-p build:* finish in well under a second', () => {
+    const scripts: Record<string, string> = { build: 'run-s build:*' };
+    for (let i = 0; i < 20; i++) {scripts[`build:${i}`] = 'run-p build:*';}
+    scripts['build:z'] = 'rollup -c';
+    const started = Date.now();
+    buildToolOfScript(pkg(scripts), 'build');
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+});
