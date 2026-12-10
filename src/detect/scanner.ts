@@ -1094,11 +1094,12 @@ export function viteLabel(pkg: PackageJson | null): string {
 const BUILD_TOOLS: Array<[RegExp, (pkg: PackageJson) => string, number]> = [
   [/^next build(?=\s|$)/, () => 'Next.js', 3],
   [/^nux[ti] (?:build|generate)(?=\s|$)/, () => 'Nuxt', 3],
-  [/^astro build(?=\s|$)/, () => 'Astro', 3],
+  [/^astro build(?=\s|$)/, () => 'Vite', 3],
   [/^gatsby build(?=\s|$)/, () => 'Gatsby', 3],
   [/^ng build(?=\s|$)/, () => 'Angular CLI', 3],
   [/^react-scripts build(?=\s|$)/, () => 'Create React App', 3],
-  [/^remix (?:vite:)?build(?=\s|$)/, () => 'Remix', 3],
+  [/^(?:remix (?:vite:)?build|react-router build)(?=\s|$)/, pkg => viteLabel(pkg), 3],
+  [/^vue-cli-service build(?=\s|$)/, () => 'Vue CLI', 3],
   [/^vite(\s+build)?(?=\s|$)/, pkg => viteLabel(pkg), 2],
   [/^vp (?:build|pack)(?=\s|$)/, () => 'Vite+', 2],
   [/^webpack(?:-cli)?(?=\s|$)/, () => 'webpack', 2],
@@ -1114,7 +1115,9 @@ const BUILD_TOOLS: Array<[RegExp, (pkg: PackageJson) => string, number]> = [
   [/^turbo(?=\s|$)/, () => 'Turborepo', 1],
   [/^nx(?=\s|$)/, () => 'Nx', 1],
   [/^lerna run(?=\s|$)/, () => 'Lerna', 1],
-  [/^tsc(?=\s|$)/, () => 'TypeScript (tsc)', 0],
+  [/^babel(?=\s|$)/, () => 'Babel', 1],
+  // tsc --noEmit only type-checks: it builds nothing
+  [/^tsc(?=\s|$)(?![^\n]*--noEmit\b)/, () => 'TypeScript (tsc)', 0],
 ];
 
 /** Tools `node <file>` can name by the file (`node esbuild.config.mjs`). */
@@ -1140,15 +1143,21 @@ const LAUNCHER = new RegExp(
 
 /** The tools a package.json script runs, following the scripts it runs
  *  (npm/pnpm/yarn/bun run, run-p/run-s/npm-run-all, concurrently). */
-function scriptTools(pkg: PackageJson, name: string, seen: Set<string>): Array<[string, number]> {
+function scriptTools(pkg: PackageJson, name: string, seen: Set<string>, depth = 0): Array<[string, number]> {
   const script = pkg.scripts?.[name];
-  if (script === undefined || seen.has(name) || seen.size > 12) {return [];}
-  seen.add(name);
-  return script.split(/&&|\|\||[;|&\n]/).flatMap(raw => commandTools(pkg, raw, seen));
+  // A script runs once per path (no loops), at most 6 deep; a test, lint or
+  // check script run on the way is not the build (its tools aren't the build's)
+  if (script === undefined || seen.has(name) || depth > 6) {return [];}
+  if (depth > 0 && NOT_BUILD_SCRIPT.test(name)) {return [];}
+  const path = new Set(seen).add(name);
+  return script.split(/&&|\|\||[;|&\n]/).flatMap(raw => commandTools(pkg, raw, path, depth));
 }
 
+/** Scripts a build runs that are not the build: tests, lint, checks. */
+const NOT_BUILD_SCRIPT = /^(?:test|lint|format|check|typecheck|type-check|e2e)(?:[:_-]|$)/;
+
 /** The tools one command runs. */
-function commandTools(pkg: PackageJson, raw: string, seen: Set<string>): Array<[string, number]> {
+function commandTools(pkg: PackageJson, raw: string, seen: Set<string>, depth = 0): Array<[string, number]> {
   let cmd = raw.trim();
   for (let prev = ''; prev !== cmd; ) {
     prev = cmd;
@@ -1156,16 +1165,23 @@ function commandTools(pkg: PackageJson, raw: string, seen: Set<string>): Array<[
   }
   const scripts = pkg.scripts ?? {};
   const isScript = (n: string): boolean => scripts[n] !== undefined;
-  // concurrently "a" "b": each quoted argument is a command
+  // concurrently "a" "b": each quoted argument is a command; `npm:<script>`
+  // (also pnpm:, yarn:, bun:) names a script, `*` a pattern
   if (/^concurrently\s/.test(cmd)) {
-    return [...cmd.matchAll(/"([^"]+)"|'([^']+)'/g)].flatMap(m => commandTools(pkg, m[1] ?? m[2], seen));
+    return [...cmd.matchAll(/"([^"]+)"|'([^']+)'|(?:^|\s)((?:npm|pnpm|yarn|bun):\S+)/g)].flatMap(m => {
+      const arg = m[1] ?? m[2] ?? m[3];
+      const named = arg.match(/^(?:npm|pnpm|yarn|bun):(\S+)$/);
+      if (!named) {return commandTools(pkg, arg, seen, depth);}
+      const re = new RegExp(`^${named[1].replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`);
+      return Object.keys(scripts).filter(k => re.test(k)).flatMap(k => scriptTools(pkg, k, seen, depth + 1));
+    });
   }
   // run-p / run-s / npm-run-all: each argument names scripts (a `*` is a pattern)
   if (/^(?:run-p|run-s|npm-run-all)\s/.test(cmd)) {
     const names = cmd.split(/\s+/).slice(1).map(t => t.replace(/^["']|["']$/g, '')).filter(t => t && !t.startsWith('-') && !t.startsWith('{'));
     return names.flatMap(n => {
       const re = new RegExp(`^${n.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`);
-      return Object.keys(scripts).filter(k => re.test(k)).flatMap(k => scriptTools(pkg, k, seen));
+      return Object.keys(scripts).filter(k => re.test(k)).flatMap(k => scriptTools(pkg, k, seen, depth + 1));
     });
   }
   // A package manager runs a script by name, or else the installed tool
@@ -1176,7 +1192,7 @@ function commandTools(pkg: PackageJson, raw: string, seen: Set<string>): Array<[
     if (manager === 'bun' && !explicitRun && BUN_BUILTINS.has(target)) {
       return toolOf(pkg, cmd);
     }
-    if (isScript(target)) {return scriptTools(pkg, target, seen);}
+    if (isScript(target)) {return scriptTools(pkg, target, seen, depth + 1);}
     if (manager !== 'npm' || explicitRun) {return toolOf(pkg, `${target}${rest}`);}
     return [];
   }
@@ -1185,7 +1201,7 @@ function commandTools(pkg: PackageJson, raw: string, seen: Set<string>): Array<[
   if (node) {
     const file = node[1].split('/').pop() ?? '';
     const deps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
-    const tool = NODE_SCRIPT_TOOLS.find(t => file.startsWith(t) && deps[t] !== undefined);
+    const tool = NODE_SCRIPT_TOOLS.find(t => new RegExp(`^${t}[._-]`).test(file) && deps[t] !== undefined);
     return tool ? toolOf(pkg, tool) : [];
   }
   return toolOf(pkg, cmd);
@@ -1205,16 +1221,16 @@ export function buildToolOfScript(pkg: PackageJson, name: string): string | null
   return tools.reduce((best, t) => (t[1] > best[1] ? t : best))[0];
 }
 
-/** The scripts that may build, in order: `build`; with no `build`, each
- *  `build:*` / `build-*` that is not for docs or a storybook, then `compile`,
- *  `bundle` and `prepare`. */
+/** The scripts that may build, in the order they are tried until one names
+ *  a tool: `build`, each `build:*` / `build-*` that is not for docs or a
+ *  storybook, then `compile`, `bundle` and `prepare`. */
 export function buildScriptNames(pkg: PackageJson | null): string[] {
   const scripts = pkg?.scripts ?? {};
-  if (scripts.build !== undefined) {return ['build'];}
   // A side build, by a whole part of its name (build:docs, build-storybook),
   // never a part of a word (build:latest, build:history are builds)
   const side = /(?:^|[:_-])(?:docs?|storybook|stories|story|tests?|lint)(?=$|[:_-])/i;
   return [
+    ...(scripts.build !== undefined ? ['build'] : []),
     ...Object.keys(scripts).filter(k => /^build[:_-]/.test(k) && !side.test(k.slice('build'.length))),
     ...['compile', 'bundle', 'prepare'].filter(k => scripts[k] !== undefined),
   ];
@@ -1229,12 +1245,15 @@ export function buildScriptName(pkg: PackageJson | null): string | null {
  *  or `post` script runs (a `prebuild: tsc --noEmit` type-check never
  *  outranks the build itself). */
 function buildToolWithHooks(pkg: PackageJson, name: string): string | null {
-  const own = buildToolOfScript(pkg, name);
-  if (own) {return own;}
-  const seen = new Set<string>([name]);
-  const tools = [`pre${name}`, `post${name}`].flatMap(n => scriptTools(pkg, n, seen));
-  if (tools.length === 0) {return null;}
-  return tools.reduce((best, t) => (t[1] > best[1] ? t : best))[0];
+  const best = (tools: Array<[string, number]>): [string, number] | null =>
+    tools.length === 0 ? null : tools.reduce((b, t) => (t[1] > b[1] ? t : b));
+  const own = best(scriptTools(pkg, name, new Set()));
+  // A bundler or framework the build runs decides; a type-check or a runner
+  // (tsc, turbo) yields to a bundler its pre/post script runs
+  if (own && own[1] >= 2) {return own[0];}
+  const hooks = best([`pre${name}`, `post${name}`].flatMap(n => scriptTools(pkg, n, new Set([name]))));
+  if (hooks && (!own || hooks[1] > own[1])) {return hooks[0];}
+  return own ? own[0] : null;
 }
 
 /** Detect build tool. In a Python-led repo, its PEP 517 backend: the backend

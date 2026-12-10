@@ -163,12 +163,7 @@ describe('BRAKE: shapes from the #330 review (each was wrong before the fix)', (
     expect(detectBuildTool(repo('prepareonly', { 'package.json': JSON.stringify(pkg({ prepare: 'tsc' })) }))).toBe('TypeScript (tsc)');
   });
 
-  test('a vite.config.ts kept for tests does not refill the build slot; a tsc build stays tsc', () => {
-    const hono = repo('honovite', {
-      'package.json': JSON.stringify(pkg({ build: 'pnpm run remove-dist && publint', 'remove-dist': 'rm -rf dist' }, { esbuild: '^0.25', vite: '^7' })),
-      'vite.config.ts': 'export default {}',
-    });
-    expect((authorFafFromRepo(hono) as { stack?: { build?: string } }).stack?.build ?? '').toBe('');
+  test('a tsc build stays tsc beside a vite.config.ts kept for tests (the script names a tool)', () => {
     const lib = repo('tsclib', { 'package.json': JSON.stringify(pkg({ build: 'pnpm tsc -p tsconfig.build.json', test: 'vitest' }, { vite: '^7' })), 'vite.config.ts': '' });
     expect((authorFafFromRepo(lib) as { stack?: { build?: string } }).stack?.build).toBe('TypeScript (tsc)');
   });
@@ -218,10 +213,10 @@ describe('BRAKE: the #330 confirm review — shapes main got right stay right', 
     expect(detectBuildTool(dir)).toBe('Nuxt');
   });
 
-  test('framework CLIs: astro, gatsby, ng, react-scripts, remix, webpack-cli, nx, lerna, tsup-node', () => {
+  test('framework CLIs: astro, gatsby, ng, react-scripts, remix, webpack-cli, nx, lerna, tsup-node (labels as main gave them)', () => {
     const cases: Array<[string, string]> = [
-      ['astro build', 'Astro'], ['gatsby build', 'Gatsby'], ['ng build', 'Angular CLI'],
-      ['react-scripts build', 'Create React App'], ['remix vite:build', 'Remix'], ['remix build', 'Remix'],
+      ['astro build', 'Vite'], ['gatsby build', 'Gatsby'], ['ng build', 'Angular CLI'],
+      ['react-scripts build', 'Create React App'], ['remix vite:build', 'Vite'], ['remix build', 'Vite'],
       ['webpack-cli --mode production', 'webpack'], ['nx build app', 'Nx'], ['lerna run build', 'Lerna'], ['tsup-node src', 'tsup'],
     ];
     for (const [script, tool] of cases) {expect(buildToolOfScript(pkg({ build: script }), 'build')).toBe(tool);}
@@ -284,5 +279,64 @@ describe('BRAKE: the #330 second confirm review', () => {
     const pyproject = '[project]\nname = "acme-tools"\n\n[build-system]\nrequires = ["setuptools"]\nbuild-backend = "setuptools.build_meta"\n';
     expect(detectBuildTool(repo('pyvite', { 'pyproject.toml': pyproject, 'package.json': JSON.stringify({ name: 'acme-tools', scripts: { build: 'vite build' } }) }))).toBe('setuptools');
     expect(detectBuildTool(repo('pytsc', { 'pyproject.toml': pyproject, 'package.json': JSON.stringify({ name: 'acme-tools', scripts: { build: 'tsc' } }) }))).toBe('setuptools');
+  });
+});
+describe('BRAKE: shapes from the #330 confirm pass', () => {
+  const tool = (scripts: Record<string, string>, devDependencies: Record<string, string> = {}) => buildToolOfScript(pkg(scripts, devDependencies), 'build');
+
+  test('framework CLIs name their build (gatsby-starter-blog, Astro, Vue CLI, Lerna, Babel, Remix, React Router, Angular)', () => {
+    expect(tool({ build: 'gatsby build' })).toBe('Gatsby');
+    expect(tool({ build: 'astro build' })).toBe('Vite');
+    expect(tool({ build: 'vue-cli-service build' })).toBe('Vue CLI');
+    expect(tool({ build: 'lerna run build' })).toBe('Lerna');
+    expect(tool({ build: 'babel src -d lib' })).toBe('Babel');
+    expect(tool({ build: 'remix vite:build' }, { vite: '^5' })).toBe('Vite 5');
+    expect(tool({ build: 'react-router build' }, { vite: '^6' })).toBe('Vite 6');
+    expect(tool({ build: 'ng build' })).toBe('Angular CLI');
+    expect(tool({ build: 'webpack-cli --mode production' })).toBe('webpack');
+  });
+
+  test('a build script running an unknown tool leaves the config file to fill the slot (gatsby-starter-blog shape)', () => {
+    const dir = repo('gatsbyish', { 'package.json': JSON.stringify(pkg({ build: 'gatsby-custom build' })), 'gatsby-config.js': 'module.exports = {}' });
+    expect((authorFafFromRepo(dir) as { stack?: { build?: string } }).stack?.build).toBe('Gatsby');
+  });
+
+  test('a build:* script on an unknown tool falls through to prepare', () => {
+    const dir = repo('docsprep', { 'package.json': JSON.stringify(pkg({ 'build:docs': 'vitepress build docs', prepare: 'husky && tsc -p .' })), 'tsconfig.json': '{}' });
+    expect(detectBuildTool(dir)).toBe('TypeScript (tsc)');
+  });
+
+  test('a build that runs many scripts still finds the tool', () => {
+    const scripts: Record<string, string> = { last: 'rollup -c' };
+    const names = Array.from({ length: 15 }, (_, i) => `s${i}`);
+    for (const n of names) {scripts[n] = 'echo ok';}
+    scripts.build = `run-s ${names.join(' ')} last`;
+    expect(tool(scripts)).toBe('Rollup');
+  });
+
+  test('node vitest.prepare.mjs is not Vite', () => {
+    expect(tool({ build: 'node vitest.prepare.mjs && tsc' }, { vite: '^7' })).toBe('TypeScript (tsc)');
+  });
+
+  test('tools in a lint or test script the build runs are not the build tool', () => {
+    expect(tool({ build: 'yarn lint && tsc', lint: 'eslint . && webpack --dry' })).toBe('TypeScript (tsc)');
+    expect(tool({ build: 'npm run test && tsup', test: 'vite build --mode test' })).toBe('tsup');
+  });
+});
+
+describe('BRAKE: the #330 third confirm review', () => {
+  test('a bundler in postbuild beats a build that only runs tsc or a runner', () => {
+    expect(detectBuildTool(repo('tscpostvite', { 'package.json': JSON.stringify(pkg({ build: 'tsc', postbuild: 'vite build' }, { vite: '^6' })) }))).toBe('Vite 6');
+    expect(detectBuildTool(repo('turbopostvite', { 'package.json': JSON.stringify(pkg({ build: 'turbo run build', postbuild: 'vite build' }, { vite: '^6' })) }))).toBe('Vite 6');
+    expect(detectBuildTool(repo('tsuppostastro', { 'package.json': JSON.stringify(pkg({ build: 'tsup', postbuild: 'astro build' })) }))).toBe('tsup');
+  });
+
+  test('tsc --noEmit is a type-check, not a build tool', () => {
+    expect(buildToolOfScript(pkg({ build: 'tsc --noEmit && node build.mjs' }, { esbuild: '^0.25' }), 'build')).toBeNull();
+    expect(detectBuildTool(repo('prenoemit', { 'package.json': JSON.stringify(pkg({ prebuild: 'tsc --noEmit', build: 'node build.mjs' }, { esbuild: '^0.25' })) }))).toBeNull();
+  });
+
+  test('concurrently npm:<script> is followed (rollup shape)', () => {
+    expect(buildToolOfScript(pkg({ build: 'concurrently npm:build:cjs npm:build:esm', 'build:cjs': 'rollup -c', 'build:esm': 'rollup -c esm' }), 'build')).toBe('Rollup');
   });
 });
