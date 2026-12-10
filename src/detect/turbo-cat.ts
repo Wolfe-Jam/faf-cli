@@ -455,7 +455,11 @@ export function turboCatScan(projectDir: string): TurboCatResult {
 
 /** Turbo-Cat slot fills shaped as a v6 .faf partial ({ project, stack }) for fillEmpties. */
 /** Build tools of other stacks, which a package.json script never decides. */
-const NATIVE_BUILD_TOOLS = new Set(['cargo', 'go build', 'swift build', 'xcodebuild', 'dotnet', 'maven', 'gradle', 'zig build', 'Make', 'CMake', 'Meson', 'Just']);
+const NATIVE_BUILD_TOOLS = new Set([
+  'cargo', 'go build', 'swift build', 'xcodebuild', 'dotnet', 'maven', 'gradle', 'zig build', 'Make', 'CMake', 'Meson', 'Just',
+  // Python PEP 517 backends (python-detection.json): they make the package
+  'hatchling', 'setuptools', 'poetry-core', 'flit', 'pdm-backend', 'maturin', 'scikit-build-core', 'meson-python', 'uv_build', 'whey', 'sip',
+]);
 
 /** The root package.json's scripts, or null. */
 function readPackageJsonScripts(dir: string): Record<string, string> | null {

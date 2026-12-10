@@ -1093,20 +1093,27 @@ export function viteLabel(pkg: PackageJson | null): string {
  *  beats a type-check (`tsc -b && vite build` builds with Vite). */
 const BUILD_TOOLS: Array<[RegExp, (pkg: PackageJson) => string, number]> = [
   [/^next build(?=\s|$)/, () => 'Next.js', 3],
-  [/^nuxi? build(?=\s|$)/, () => 'Nuxt', 3],
+  [/^nux[ti] (?:build|generate)(?=\s|$)/, () => 'Nuxt', 3],
+  [/^astro build(?=\s|$)/, () => 'Astro', 3],
+  [/^gatsby build(?=\s|$)/, () => 'Gatsby', 3],
+  [/^ng build(?=\s|$)/, () => 'Angular CLI', 3],
+  [/^react-scripts build(?=\s|$)/, () => 'Create React App', 3],
+  [/^remix (?:vite:)?build(?=\s|$)/, () => 'Remix', 3],
   [/^vite(\s+build)?(?=\s|$)/, pkg => viteLabel(pkg), 2],
   [/^vp (?:build|pack)(?=\s|$)/, () => 'Vite+', 2],
-  [/^webpack(?=\s|$)/, () => 'webpack', 2],
+  [/^webpack(?:-cli)?(?=\s|$)/, () => 'webpack', 2],
   [/^rspack(?=\s|$)/, () => 'Rspack', 2],
   [/^rollup(?=\s|$)/, () => 'Rollup', 2],
   [/^rolldown(?=\s|$)/, () => 'Rolldown', 2],
   [/^esbuild(?=\s|$)/, () => 'esbuild', 2],
-  [/^tsup(?=\s|$)/, () => 'tsup', 2],
+  [/^tsup(?:-node)?(?=\s|$)/, () => 'tsup', 2],
   [/^tsdown(?=\s|$)/, () => 'tsdown', 2],
   [/^unbuild(?=\s|$)/, () => 'unbuild', 2],
   [/^parcel(?=\s|$)/, () => 'Parcel', 2],
   [/^bun build(?=\s|$)/, () => 'Bun', 2],
   [/^turbo(?=\s|$)/, () => 'Turborepo', 1],
+  [/^nx(?=\s|$)/, () => 'Nx', 1],
+  [/^lerna run(?=\s|$)/, () => 'Lerna', 1],
   [/^tsc(?=\s|$)/, () => 'TypeScript (tsc)', 0],
 ];
 
@@ -1198,23 +1205,45 @@ export function buildToolOfScript(pkg: PackageJson, name: string): string | null
   return tools.reduce((best, t) => (t[1] > best[1] ? t : best))[0];
 }
 
-/** The script that builds: `build`, else the first `build:*`, else
- *  `compile`, `bundle` or `prepare`. */
-export function buildScriptName(pkg: PackageJson | null): string | null {
+/** The scripts that may build, in order: `build`; with no `build`, each
+ *  `build:*` / `build-*` that is not for docs or a storybook, then `compile`,
+ *  `bundle` and `prepare`. */
+export function buildScriptNames(pkg: PackageJson | null): string[] {
   const scripts = pkg?.scripts ?? {};
-  if (scripts.build !== undefined) {return 'build';}
-  return Object.keys(scripts).find(k => /^build[:_-]/.test(k)) ?? ['compile', 'bundle', 'prepare'].find(k => scripts[k] !== undefined) ?? null;
+  if (scripts.build !== undefined) {return ['build'];}
+  const side = /doc|storybook|story|test|lint/i;
+  return [
+    ...Object.keys(scripts).filter(k => /^build[:_-]/.test(k) && !side.test(k)),
+    ...['compile', 'bundle', 'prepare'].filter(k => scripts[k] !== undefined),
+  ];
+}
+
+/** The script that builds (the first of {@link buildScriptNames}), or null. */
+export function buildScriptName(pkg: PackageJson | null): string | null {
+  return buildScriptNames(pkg)[0] ?? null;
+}
+
+/** The tool a build script runs, with its `pre` and `post` scripts. */
+function buildToolWithHooks(pkg: PackageJson, name: string): string | null {
+  const seen = new Set<string>();
+  const tools = [`pre${name}`, name, `post${name}`].flatMap(n => scriptTools(pkg, n, seen));
+  if (tools.length === 0) {return null;}
+  return tools.reduce((best, t) => (t[1] > best[1] ? t : best))[0];
 }
 
 /** Detect build tool: the tool the build script runs (#322: a dependency that
- *  is only installed is not the build tool), else the Python build backend. */
+ *  is only installed is not the build tool), else the Python build backend.
+ *  A `build` script that runs no known tool (an asset step: tailwindcss,
+ *  sass) leaves the backend as it is, and a fallback script (`prepare`,
+ *  `compile`) never beats it: the backend makes the package. */
 export function detectBuildTool(dir: string): string | null {
   const pkg = readPackageJson(dir);
-  const script = buildScriptName(pkg);
-  const tool = pkg && script ? buildToolOfScript(pkg, script) : null;
-  if (tool || pkg?.scripts?.build !== undefined) {return tool;}
-  // The build tool makes the artefact (decision 2): the PEP 517 backend
-  return primaryPython(dir)?.buildBackend || null;
+  const backend = primaryPython(dir)?.buildBackend || null;
+  for (const name of pkg ? buildScriptNames(pkg) : []) {
+    const tool = buildToolWithHooks(pkg as PackageJson, name);
+    if (tool) {return name !== 'build' && backend ? backend : tool;}
+  }
+  return backend;
 }
 
 /* ─── FAFb v2 chunk helpers (canonical YAML keys read by compile_fafb) ──────
@@ -1253,19 +1282,23 @@ export function detectKeyFiles(dir: string): string[] {
 
 /** Detect build/test/lint commands for the `commands` chunk.
  *  Returns a Record<string, string> mapping command name → shell command. */
-/** Languages whose repos package.json scripts run. */
-const JS_FAMILY = new Set(['JavaScript', 'TypeScript', 'Vue', 'Svelte', 'Astro']);
-
 /** Another stack's manifest at the root (package.json aside). */
 function otherStackManifest(dir: string): boolean {
   return ['Cargo.toml', 'go.mod', 'pyproject.toml', 'setup.py', 'setup.cfg', 'Gemfile', 'pom.xml', 'build.zig', 'Package.swift', 'pubspec.yaml', 'mix.exs', 'composer.json']
     .some(f => repoExists(dir, f)) || fileExists(dir, 'build.gradle*') || fileExists(dir, 'requirements*.txt') || listRootCsprojs(dir).length > 0;
 }
 
-/** A main language package.json scripts serve: a JS-family language, or a
- *  polyglot repo's combined language that names one. */
+/** A main language package.json scripts serve: one that names a JS-family
+ *  language in any case or form (`TypeScript 5`, `typescript`,
+ *  `JavaScript/TypeScript`, `Node.js`, a polyglot list naming one). */
 function isJsLanguage(language: string): boolean {
-  return JS_FAMILY.has(language) || (language.includes(';') && [...JS_FAMILY].some(l => new RegExp(`\\b${l}\\b`).test(language)));
+  return /\b(?:java\s?script|typescript|vue|svelte|astro|node(?:\.js)?)\b/i.test(language);
+}
+
+/** A main_language that says nothing (`Unknown`, `None`, empty) is no language. */
+function knownLanguage(language: string | undefined): string | undefined {
+  const l = language?.trim();
+  return l && !/^(?:unknown|none|n\/a|-)$/i.test(l) ? l : undefined;
 }
 
 /** The project's commands. In a JavaScript project (a JS-family main
@@ -1276,7 +1309,8 @@ function isJsLanguage(language: string): boolean {
  *  tooling). `mainLanguage` is the main_language faf found, if known. */
 export function detectCommands(dir: string, pkg: PackageJson | null, mainLanguage?: string): Record<string, string> {
   const commands: Record<string, string> = {};
-  const jsProject = mainLanguage ? isJsLanguage(mainLanguage) || !otherStackManifest(dir) : true;
+  const language = knownLanguage(mainLanguage);
+  const jsProject = language ? isJsLanguage(language) || !otherStackManifest(dir) : true;
   const lockfile = (): string => LOCKFILES.find(([f]) => repoExists(dir, f))?.[1] ?? (repoExists(dir, 'pnpm-workspace.yaml') ? 'pnpm' : '');
   const fromScripts = (keys: string[]): void => {
     if (!pkg?.scripts) {return;}

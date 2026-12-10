@@ -208,3 +208,50 @@ describe('BRAKE: shapes from the #330 review (each was wrong before the fix)', (
     expect(out.commands?.test).toBeUndefined();
   });
 });
+
+describe('BRAKE: the #330 confirm review — shapes main got right stay right', () => {
+  test('Nuxt: nuxt build and nuxt generate are Nuxt', () => {
+    expect(buildToolOfScript(pkg({ build: 'nuxt build' }), 'build')).toBe('Nuxt');
+    expect(buildToolOfScript(pkg({ build: 'nuxi build' }), 'build')).toBe('Nuxt');
+    expect(buildToolOfScript(pkg({ generate: 'nuxt generate' }), 'generate')).toBe('Nuxt');
+    const dir = repo('nuxtapp', { 'package.json': JSON.stringify(pkg({ build: 'nuxt build', dev: 'nuxt dev' })), 'nuxt.config.ts': 'export default {}' });
+    expect(detectBuildTool(dir)).toBe('Nuxt');
+  });
+
+  test('framework CLIs: astro, gatsby, ng, react-scripts, remix, webpack-cli, nx, lerna, tsup-node', () => {
+    const cases: Array<[string, string]> = [
+      ['astro build', 'Astro'], ['gatsby build', 'Gatsby'], ['ng build', 'Angular CLI'],
+      ['react-scripts build', 'Create React App'], ['remix vite:build', 'Remix'], ['remix build', 'Remix'],
+      ['webpack-cli --mode production', 'webpack'], ['nx build app', 'Nx'], ['lerna run build', 'Lerna'], ['tsup-node src', 'tsup'],
+    ];
+    for (const [script, tool] of cases) {expect(buildToolOfScript(pkg({ build: script }), 'build')).toBe(tool);}
+  });
+
+  test('Python: an asset build script keeps the PEP 517 backend; a fallback script never beats it', () => {
+    // The review's shape: a Django repo whose package.json has scripts only (with
+    // devDependencies the repo reads as JavaScript-led, before and after #330).
+    const pyproject = '[project]\nname = "acme-shop"\n\n[build-system]\nrequires = ["hatchling"]\nbuild-backend = "hatchling.build"\n';
+    const asset = repo('djangoasset', { 'pyproject.toml': pyproject, 'manage.py': 'x', 'package.json': JSON.stringify({ name: 'acme-shop', scripts: { build: 'tailwindcss -i a.css -o b.css --minify' } }) });
+    expect(detectBuildTool(asset)).toBe('hatchling');
+    expect((authorFafFromRepo(asset) as { stack?: { build?: string } }).stack?.build).toBe('hatchling');
+    const prep = repo('djangoprep', { 'pyproject.toml': pyproject, 'manage.py': 'x', 'package.json': JSON.stringify({ name: 'acme-shop', scripts: { prepare: 'husky && tsc' } }) });
+    expect(detectBuildTool(prep)).toBe('hatchling');
+  });
+
+  test('a docs or storybook build is not the build; the next script is tried; pre/post scripts count', () => {
+    expect(detectBuildTool(repo('docsfirst', { 'package.json': JSON.stringify(pkg({ 'build:docs': 'typedoc', compile: 'tsc' })) }))).toBe('TypeScript (tsc)');
+    expect(detectBuildTool(repo('storyfirst', { 'package.json': JSON.stringify(pkg({ 'build-storybook': 'storybook build', compile: 'tsc' })) }))).toBe('TypeScript (tsc)');
+    expect(detectBuildTool(repo('docsonly', { 'package.json': JSON.stringify(pkg({ 'build:docs': 'vite build docs' }, { vite: '^6' })) }))).toBeNull();
+    expect(detectBuildTool(repo('postbuild', { 'package.json': JSON.stringify(pkg({ build: 'node build.js', postbuild: 'vite build' }, { vite: '^6' })) }))).toBe('Vite 6');
+  });
+
+  test('the JS check reads the language family in any case or form', () => {
+    const scripts = { build: 'vite build', test: 'vitest', lint: 'eslint .' };
+    for (const lang of ['typescript', 'TypeScript 5', 'TypeScript (strict)', 'JavaScript (ESM)', 'Node.js', 'JavaScript/TypeScript', 'Unknown', 'None']) {
+      const dir = repo(`mkdocs-${lang.replace(/\W+/g, '-')}`, { 'requirements.txt': 'mkdocs\n', 'package.json': JSON.stringify(pkg(scripts)) });
+      expect(Object.keys(detectCommands(dir, pkg(scripts), lang)).sort()).toEqual(['build', 'lint', 'test']);
+    }
+    const py = repo('mkdocs-python', { 'requirements.txt': 'mkdocs\n', 'package.json': JSON.stringify(pkg(scripts)) });
+    expect(detectCommands(py, pkg(scripts), 'Python').test).toBeUndefined();
+  });
+});
