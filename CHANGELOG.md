@@ -10,7 +10,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`faf hash [file]`: the facts hash, as open code** ([#325](https://github.com/Wolfe-Jam/faf-cli/pull/325)). Prints `v1:<sha256>` for the project's `.faf` (or a named file; `--json` adds the file and version), the value fafHub keeps for each version, so anyone can recompute it. `factsHash`, `factsOf` and `FACTS_HASH_VERSION` are exported. It counts the facts (description, topics, license, languages, goal), not stars, forks, timestamps or comments, and runs the same in Node, Bun, a browser and a Worker.
+- **`fetchRepoArchive`: `faf git`'s fetch with no git** ([#324](https://github.com/Wolfe-Jam/faf-cli/pull/324)). `faf-cli/fetch` downloads GitHub's archive of a commit, branch or tag and returns the commit it holds, so it runs where git can't (a Cloudflare Worker). It gives the same facts as the clone (a test compares them). Links, devices and `..` paths are not written; only GitHub URLs; a file over 512 KB is written empty, and past 15,000 files or 40 MB the rest is reported as truncated.
+- **`faf innit` is back**: `faf init` for Londoners, with the same options and a hidden place in `--help` ([#329](https://github.com/Wolfe-Jam/faf-cli/pull/329)). Added in October 2025, lost in the v6.0 rewrite.
+
 ### Changed
+
+- **`main_language` comes from the repo's bytes of code** ([#326](https://github.com/Wolfe-Jam/faf-cli/pull/326)). The manifest's language stands when its family has at least 20% of the code; otherwise the language with the most code wins, with the reason in `# found:` (`C has the most code (98%)`). Inside a family the bytes pick the member: a repo typed with Flow or JSDoc is JavaScript even with a tsconfig. Under 10 KB of code the manifest's answer stands. Markup, docs, data, vendored folders, minified files and links are not counted.
+- **A stray file is a hint, not the type** ([#327](https://github.com/Wolfe-Jam/faf-cli/pull/327)). A manifest or build file sets the project type only when the repo's code backs its language (its family has at least 5% of the code); otherwise it is kept in `# found:` as a hint (`build.zig wasm target: a hint, Zig is under 1% of the code`) and detection carries on. neovim is no longer `wasm`; expo is `library`, not `cli`.
+- **New detection rungs** ([#328](https://github.com/Wolfe-Jam/faf-cli/pull/328)): a Rust crate with a binary is `cli` (`backend` on a web framework), a monorepo names its tool, a README of links with no code is `documentation`, and a fetched folder takes the repo's name.
+
 
 - **project.faf is created only in the repo's root folder.** faf creates `project.faf`, `.faf` and `project.fafm` only there: in a git repo, its top-level folder, or a package inside it with its own manifest (`packages/acme-api/package.json`, a crate published on its own); in a folder that is not a git repo yet, that folder, unless it is home, `/` or a folder of projects (its subfolders are repos or have their own manifests, like `~/Projects`). `faf init`, `faf auto` and `faf conductor import` refuse any other folder, including one named with `--output`, and say to `cd` into the repo's root folder. Before, only home and `/` were refused, so `faf init` in `~/Projects` or in a repo's `src/` wrote a project.faf there. A file a developer placed elsewhere is still read and edited, and a `.faf` given its own name (`--output sub/x.faf`) or a soul (`soul.fafm`) is written where they say. A folder of projects that holds its own README.md or manifest counts as a project.
 - **`faf git <url>` prints the `.faf`** and its score; `--output` saves it. It used to write `./project.faf` wherever it ran, so in your own repo it wrote another repo's context as your project.faf.
