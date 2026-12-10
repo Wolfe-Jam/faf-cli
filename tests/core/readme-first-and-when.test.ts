@@ -58,6 +58,7 @@ describe('BRAKE: conductor import never writes the goal', () => {
     const cwd = process.cwd();
     process.chdir(d);
     try {
+      writeFileSync(join(d, 'README.md'), '# app\n'); // a project root: project.faf lives beside README.md
       writeFileSync(join(d, 'conductor.json'), JSON.stringify({ name: 'app', description: 'My conductor project', language: 'Python' }));
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const { conductorCommand } = require('../../src/commands/conductor.js');

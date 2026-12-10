@@ -84,6 +84,7 @@ import {
 import { randomBytes } from 'crypto';
 import { tmpdir } from 'os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'path';
+import { isRootOnlyFafName, projectRootProblem } from './project-root.js';
 
 /** Why a path was refused. */
 export type SafePathReason =
@@ -98,7 +99,8 @@ export type SafePathReason =
   | 'exists'
   | 'not-owned'
   | 'not-yaml'
-  | 'unplaceable';
+  | 'unplaceable'
+  | 'not-project-root';
 
 /**
  * A path faf will not read or write, or a file faf will not change. Nothing
@@ -120,6 +122,9 @@ export type SafePathReason =
  *     it (`faf score`, `faf compile`, `faf refresh`).
  *   - `unplaceable`: faf could not place its managed block where its next run
  *     finds it again, so it wrote nothing (see inject.ts).
+ *   - `not-project-root`: faf would have created project.faf, .faf or
+ *     project.fafm outside a repo's root folder: home, /, a folder inside a git
+ *     repo, or a folder of projects (see project-root.ts).
  *
  * `onWrite` is true when faf refused at the write itself — it may have read
  * the file before (a `.faf` read through a link, say) — and false when it
@@ -695,6 +700,13 @@ export function safeWriteFile(path: string, content: string | Uint8Array, opts: 
   } catch (e) {
     throw atWrite(e);
   }
+  // The golden rule: project.faf (and .faf, project.fafm) is created only in
+  // a repo's root folder. A file already there is the developer's to keep
+  // wherever they put it; faf's own temp folders (makeTempDir) are faf's.
+  if (isRootOnlyFafName(target) && !existingFile(target) && !insideFafTempDir(target)) {
+    const problem = projectRootProblem(dirname(full), full);
+    if (problem !== null) {throw new SafePathError('not-project-root', full, problem, { onWrite: true });}
+  }
   replaceAtomically(target, content, opts);
   return target;
 }
@@ -841,6 +853,15 @@ const TEMP_MARKER_TEXT = 'faf made this temp folder; `faf clear` removes it.\n';
  *  fresh name no one else can have made (mkdtemp) — write faf's marker file
  *  into it ({@link TEMP_MARKER}), and return its real path. Anything faf puts
  *  there (a clone, say) goes in a subfolder, beside the marker. */
+/** True when `target` is inside a temp folder makeTempDir made in this process. */
+function insideFafTempDir(target: string): boolean {
+  for (const dir of TEMP_DIRS) {
+    const rel = relative(dir, target);
+    if (rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)) {return true;}
+  }
+  return false;
+}
+
 export function makeTempDir(prefix: string): string {
   const dir = realpath(mkdtempSync(join(tmpdir(), prefix)));
   TEMP_DIRS.add(dir);

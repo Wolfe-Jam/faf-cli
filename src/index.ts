@@ -37,6 +37,10 @@ export { factsRefFor } from './interop/faf.js';
 // claude-faf-mcp) compose it instead of re-deriving it. The CLI's
 // assertProjectCwd is deliberately NOT exported: it exits the process.
 export { isNonProjectRoot } from './core/cwd-guard.js';
+// The golden rule: project.faf, .faf and project.fafm are created only in a
+// repo's root folder. safeWriteFile and writeFaf refuse any other folder
+// (SafePathError `not-project-root`); consumers can ask first.
+export { isProjectRoot, isRootOnlyFafName, projectRootProblem } from './core/project-root.js';
 // Context-drift engine — the mtime comparison behind `faf drift` / `faf drift
 // --json`. Pure; programmatic consumers (the VS Code extension) call
 // `computeDrift(fafPath, workspaceRoot)` directly instead of shelling out.

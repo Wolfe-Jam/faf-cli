@@ -20,6 +20,7 @@ describe('ENGINE: CLAUDE.md imports AGENTS.md (#266)', () => {
   beforeEach(() => {
     dir = join(tmpdir(), `faf-266-${Date.now()}-${Math.random().toString(36).slice(2)}`);
     mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'README.md'), '# fixture\n'); // a project root: project.faf lives beside README.md
   });
 
   afterEach(() => {

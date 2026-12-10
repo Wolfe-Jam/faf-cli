@@ -11,6 +11,7 @@ describe('ENGINE: sync command — renderClaudeMd output contract', () => {
   beforeEach(() => {
     testDir = join(tmpdir(), `faf-test-sync-${Date.now()}-${Math.random().toString(36).slice(2)}`);
     mkdirSync(testDir, { recursive: true });
+    writeFileSync(join(testDir, 'README.md'), '# fixture\n'); // a project root: project.faf lives beside README.md
   });
 
   afterEach(() => {
@@ -95,6 +96,7 @@ describe('BRAKE: sync command — error paths', () => {
   beforeEach(() => {
     testDir = join(tmpdir(), `faf-test-sync-err-${Date.now()}-${Math.random().toString(36).slice(2)}`);
     mkdirSync(testDir, { recursive: true });
+    writeFileSync(join(testDir, 'README.md'), '# fixture\n'); // a project root: project.faf lives beside README.md
     originalCwd = process.cwd();
     process.chdir(testDir);
   });
@@ -131,6 +133,7 @@ describe('TYRE: sync command — one way, .faf → CLAUDE.md', () => {
   beforeEach(() => {
     testDir = join(tmpdir(), `faf-test-sync-dir-${Date.now()}-${Math.random().toString(36).slice(2)}`);
     mkdirSync(testDir, { recursive: true });
+    writeFileSync(join(testDir, 'README.md'), '# fixture\n'); // a project root: project.faf lives beside README.md
     originalCwd = process.cwd();
     process.chdir(testDir);
   });

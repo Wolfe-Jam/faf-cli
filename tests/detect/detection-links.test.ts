@@ -296,7 +296,7 @@ describe('BRAKE: faf git clones links as plain text files', () => {
       `[url "file://${remote}/"]\n\tinsteadOf = https://github.com/faf-links/\n[protocol "file"]\n\tallow = always\n`,
     );
     const cwd = mk('gitcwd');
-    const r = run(cwd, ['git', 'faf-links/linkrepo'], { HOME: home, GIT_CONFIG_GLOBAL: join(home, '.gitconfig') });
+    const r = run(cwd, ['git', 'faf-links/linkrepo', '--output', 'project.faf'], { HOME: home, GIT_CONFIG_GLOBAL: join(home, '.gitconfig') });
     expectCleanRun(r, 'faf git');
     const faf = readFileSync(join(cwd, 'project.faf'), 'utf-8');
     expect(leaks(faf)).toEqual([]);

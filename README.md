@@ -95,7 +95,7 @@ brew install wolfe-jam/faf/faf-cli && faf auto   # Homebrew (auto-taps)
 ## Quick Start
 
 ```bash
-# Any public GitHub repo — one shallow clone, no install (fills the tech slots)
+# Any public GitHub repo — one shallow clone, no install: prints its .faf and score
 bunx faf-cli git https://github.com/facebook/react
 
 # Your own project
@@ -121,7 +121,7 @@ Run `faf` with no arguments:
 | Command | What it does |
 |---------|--------------|
 | `faf init` | Create `project.faf` from your local project; suggest the goal and six W's |
-| `faf git <url>` | `project.faf` for any public GitHub repo, from one shallow clone |
+| `faf git <url>` | The `.faf` for any public GitHub repo, from one shallow clone (printed; `--output` saves it) |
 | `faf auto` | Detect the stack, fill the slots it detects, score; suggest the goal and six W's (runs `faf init` first if there is no `project.faf`) |
 | `faf go` | Fill the human slots: each suggestion in gray, Tab to edit, Enter to confirm (`--github`: also the repo's GitHub description) |
 | `faf score` | Check AI-readiness (0–100%) |

@@ -100,7 +100,7 @@ faf loop --rounds 3
 
 ### Context for any GitHub repo: `faf git`
 
-Shallow-clones a public repo to a temp folder and writes a scored `project.faf` for it. `--ref` picks a branch or tag.
+Shallow-clones a public repo to a temp folder and prints a scored `.faf` for it. `--ref` picks a branch or tag.
 
 ```bash
 $ faf git Wolfe-Jam/faf --stdout
@@ -114,7 +114,7 @@ project:
 …
 ```
 
-Without `--stdout` it writes `./project.faf` (`--output <path>` to change it, `--force` to overwrite).
+Without `--output` it prints the `.faf` (with `--stdout`, the `.faf` alone, for a pipe). `--output <name>.faf` saves it anywhere; `--output project.faf` only in a repo's root folder (`--force` to overwrite). faf never writes a remote repo's context as your `project.faf` unasked.
 
 ---
 

@@ -1,5 +1,6 @@
 import { existsSync } from 'fs';
-import { join, relative, resolve } from 'path';
+import { dirname, relative, resolve } from 'path';
+import { isRootOnlyFafName, projectRootProblem } from '../core/project-root.js';
 import { FetchRepoError, cloneArgs, dropLinkPlaceholders, fetchRepo, type FetchedRepo } from '../interop/fetch-repo.js';
 import { refuseMissingOutputFolder } from '../core/refusal.js';
 import { authorFafFromRepo, normalizeGitUrl, repoNameFromUrl } from '../detect/git-repo.js';
@@ -19,7 +20,8 @@ export { normalizeGitUrl, repoNameFromUrl, cloneArgs, dropLinkPlaceholders };
 export interface GitCommandOptions {
   /** Clone at a specific branch or tag (versioned context). */
   ref?: string;
-  /** Write to a custom path (default ./project.faf). */
+  /** Write the .faf to this path. Without it, faf git prints the .faf: a
+   *  remote repo's context is never written as your project.faf unasked. */
   output?: string;
   /** Overwrite an existing project.faf. */
   force?: boolean;
@@ -30,14 +32,22 @@ export interface GitCommandOptions {
 /**
  * Resolve where the pulled .faf should go, refusing to clobber an existing one.
  * Throws (the caller maps it to exit 1) so it's unit-testable without a network.
- * `--stdout` returns a null path (print, don't write).
+* `--stdout`, or no --output, returns a null path (print, don't write).
  */
 export function resolveGitTarget(
   options: GitCommandOptions,
   cwd: string = process.cwd(),
 ): { outputPath: string | null } {
-  if (options.stdout) {return { outputPath: null };}
-  const outputPath = options.output ? resolve(cwd, options.output) : join(cwd, 'project.faf');
+  // No --output: print. A remote repo's context is never written as the
+  // project.faf of the folder faf git runs in, unasked.
+  if (options.stdout || !options.output) {return { outputPath: null };}
+  const outputPath = resolve(cwd, options.output);
+  // The golden rule: a new project.faf only in a repo's root folder. A missing
+  // --output folder keeps its own one line (refuseMissingOutputFolder).
+  if (!existsSync(outputPath) && isRootOnlyFafName(outputPath) && existsSync(dirname(outputPath))) {
+    const problem = projectRootProblem(dirname(outputPath), outputPath);
+    if (problem !== null) {throw new Error(problem);}
+  }
   if (existsSync(outputPath) && !options.force) {
     throw new Error(
       `${outputPath} already exists — refusing to overwrite your context.\n` +
@@ -94,8 +104,14 @@ export async function gitCommand(
     const data = authorFafFromRepo(repo.dir, { repoUrl: repo.repoUrl });
 
     if (target.outputPath === null) {
-      // --stdout: emit the .faf for piping/inspection, never touching the user's dir.
-      process.stdout.write(serializeFaf(data));
+      // Print the .faf, never touching the user's folder. --stdout is the bare
+      // pipe; without it, the score and how to save it go to stderr.
+      const yaml = serializeFaf(data);
+      process.stdout.write(yaml);
+      if (!options.stdout) {
+        const result = withKernel(`${repo.repoUrl} (printed)`, () => enrichScore(kernel.score(yaml)));
+        console.error(dim(`\nfaf-cli scores it ${result.score}%. Not written: save it with --output <name>.faf, or --output project.faf in that repo's root folder.`));
+      }
       return;
     }
 

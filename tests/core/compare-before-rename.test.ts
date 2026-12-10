@@ -208,7 +208,9 @@ describe('BRAKE: inside one call, a write that lands between faf\'s read and its
     changed(() => editDuringWrite(p, edit, () => updateFafFile(p, doc => doc.setIn(['project', 'goal'], 'NEW'))));
     expect(readFileSync(p, 'utf-8')).toBe(edit);
 
-    const n = join(tmp(), 'project.faf');
+    const root = tmp();
+    writeFileSync(join(root, 'README.md'), '# fixture\n'); // a project root: project.faf lives beside README.md
+    const n = join(root, 'project.faf');
     changed(() => editDuringWrite(n, 'project:\n  name: CREATED-MEANWHILE\n', () => writeFaf(n, DATA)));
     expect(readFileSync(n, 'utf-8')).toBe('project:\n  name: CREATED-MEANWHILE\n');
   });
