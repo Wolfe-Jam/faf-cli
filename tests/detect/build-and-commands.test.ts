@@ -255,3 +255,34 @@ describe('BRAKE: the #330 confirm review — shapes main got right stay right', 
     expect(detectCommands(py, pkg(scripts), 'Python').test).toBeUndefined();
   });
 });
+
+describe('BRAKE: the #330 second confirm review', () => {
+  test('a side build is matched by a whole part of its name: build:latest and build:history are builds', () => {
+    expect(detectBuildTool(repo('buildlatest', { 'package.json': JSON.stringify(pkg({ 'build:latest': 'rollup -c' })) }))).toBe('Rollup');
+    expect(detectBuildTool(repo('buildhistory', { 'package.json': JSON.stringify(pkg({ 'build:history': 'tsup src' })) }))).toBe('tsup');
+    expect(detectBuildTool(repo('builddocs', { 'package.json': JSON.stringify(pkg({ 'build:docs': 'vite build docs' }, { vite: '^6' })) }))).toBeNull();
+  });
+
+  test('pre/post scripts count only when build itself runs no known tool', () => {
+    expect(detectBuildTool(repo('pretsc', { 'package.json': JSON.stringify(pkg({ prebuild: 'tsc --noEmit', build: 'node esbuild.config.mjs' }, { esbuild: '^0.25' })) }))).toBe('esbuild');
+    expect(detectBuildTool(repo('postastro', { 'package.json': JSON.stringify(pkg({ build: 'tsup', postbuild: 'astro build' })) }))).toBe('tsup');
+  });
+
+  test('JS check: short forms count; a value read by the language it names first', () => {
+    const scripts = { build: 'vite build', test: 'vitest', lint: 'eslint .' };
+    for (const lang of ['JS', 'TS', 'TSX', 'NodeJS', 'Deno', 'Bun', 'Rust; TypeScript']) {
+      const dir = repo(`short-${lang.replace(/\W+/g, '-')}`, { 'requirements.txt': 'mkdocs\n', 'package.json': JSON.stringify(pkg(scripts)) });
+      expect(detectCommands(dir, pkg(scripts), lang).test).toBe('npm run test');
+    }
+    for (const lang of ['Python/JavaScript', 'Python (Vue admin)']) {
+      const dir = repo(`first-${lang.replace(/\W+/g, '-')}`, { 'requirements.txt': 'django\n', 'package.json': JSON.stringify(pkg(scripts)) });
+      expect(detectCommands(dir, pkg(scripts), lang).test).toBeUndefined();
+    }
+  });
+
+  test('a Python-led package keeps its PEP 517 backend over any package.json build script', () => {
+    const pyproject = '[project]\nname = "acme-tools"\n\n[build-system]\nrequires = ["setuptools"]\nbuild-backend = "setuptools.build_meta"\n';
+    expect(detectBuildTool(repo('pyvite', { 'pyproject.toml': pyproject, 'package.json': JSON.stringify({ name: 'acme-tools', scripts: { build: 'vite build' } }) }))).toBe('setuptools');
+    expect(detectBuildTool(repo('pytsc', { 'pyproject.toml': pyproject, 'package.json': JSON.stringify({ name: 'acme-tools', scripts: { build: 'tsc' } }) }))).toBe('setuptools');
+  });
+});

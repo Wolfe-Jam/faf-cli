@@ -1211,9 +1211,11 @@ export function buildToolOfScript(pkg: PackageJson, name: string): string | null
 export function buildScriptNames(pkg: PackageJson | null): string[] {
   const scripts = pkg?.scripts ?? {};
   if (scripts.build !== undefined) {return ['build'];}
-  const side = /doc|storybook|story|test|lint/i;
+  // A side build, by a whole part of its name (build:docs, build-storybook),
+  // never a part of a word (build:latest, build:history are builds)
+  const side = /(?:^|[:_-])(?:docs?|storybook|stories|story|tests?|lint)(?=$|[:_-])/i;
   return [
-    ...Object.keys(scripts).filter(k => /^build[:_-]/.test(k) && !side.test(k)),
+    ...Object.keys(scripts).filter(k => /^build[:_-]/.test(k) && !side.test(k.slice('build'.length))),
     ...['compile', 'bundle', 'prepare'].filter(k => scripts[k] !== undefined),
   ];
 }
@@ -1223,27 +1225,31 @@ export function buildScriptName(pkg: PackageJson | null): string | null {
   return buildScriptNames(pkg)[0] ?? null;
 }
 
-/** The tool a build script runs, with its `pre` and `post` scripts. */
+/** The tool a build script runs; only when it runs none, the tool its `pre`
+ *  or `post` script runs (a `prebuild: tsc --noEmit` type-check never
+ *  outranks the build itself). */
 function buildToolWithHooks(pkg: PackageJson, name: string): string | null {
-  const seen = new Set<string>();
-  const tools = [`pre${name}`, name, `post${name}`].flatMap(n => scriptTools(pkg, n, seen));
+  const own = buildToolOfScript(pkg, name);
+  if (own) {return own;}
+  const seen = new Set<string>([name]);
+  const tools = [`pre${name}`, `post${name}`].flatMap(n => scriptTools(pkg, n, seen));
   if (tools.length === 0) {return null;}
   return tools.reduce((best, t) => (t[1] > best[1] ? t : best))[0];
 }
 
-/** Detect build tool: the tool the build script runs (#322: a dependency that
- *  is only installed is not the build tool), else the Python build backend.
- *  A `build` script that runs no known tool (an asset step: tailwindcss,
- *  sass) leaves the backend as it is, and a fallback script (`prepare`,
- *  `compile`) never beats it: the backend makes the package. */
+/** Detect build tool. In a Python-led repo, its PEP 517 backend: the backend
+ *  makes the package, whatever a package.json script runs (an asset step,
+ *  a type-check). Otherwise the tool the build script runs (#322: a
+ *  dependency that is only installed is not the build tool). */
 export function detectBuildTool(dir: string): string | null {
-  const pkg = readPackageJson(dir);
   const backend = primaryPython(dir)?.buildBackend || null;
+  if (backend) {return backend;}
+  const pkg = readPackageJson(dir);
   for (const name of pkg ? buildScriptNames(pkg) : []) {
     const tool = buildToolWithHooks(pkg as PackageJson, name);
-    if (tool) {return name !== 'build' && backend ? backend : tool;}
+    if (tool) {return tool;}
   }
-  return backend;
+  return null;
 }
 
 /* ─── FAFb v2 chunk helpers (canonical YAML keys read by compile_fafb) ──────
@@ -1288,11 +1294,17 @@ function otherStackManifest(dir: string): boolean {
     .some(f => repoExists(dir, f)) || fileExists(dir, 'build.gradle*') || fileExists(dir, 'requirements*.txt') || listRootCsprojs(dir).length > 0;
 }
 
-/** A main language package.json scripts serve: one that names a JS-family
- *  language in any case or form (`TypeScript 5`, `typescript`,
- *  `JavaScript/TypeScript`, `Node.js`, a polyglot list naming one). */
+/** A JS-family language name, in any case or short form. */
+const JS_LANGUAGE = /^(?:java\s?script|js|jsx|mjs|type\s?script|ts|tsx|vue|svelte|astro|node(?:\.?js)?|deno|bun)\b/i;
+
+/** A main language package.json scripts serve. faf's polyglot list
+ *  (`Rust; TypeScript`) counts when any part is JS-family; any other value
+ *  is read by the language it names first (`TypeScript 5`, `typescript`,
+ *  `TS`, `JavaScript/TypeScript` are JS; `Python/JavaScript` and
+ *  `Python (Vue admin)` are Python). */
 function isJsLanguage(language: string): boolean {
-  return /\b(?:java\s?script|typescript|vue|svelte|astro|node(?:\.js)?)\b/i.test(language);
+  const parts = language.includes(';') ? language.split(';') : [language.split(/[/,|(]|\s+(?:and|with|\+)\s+/)[0]];
+  return parts.some(p => JS_LANGUAGE.test(p.trim()));
 }
 
 /** A main_language that says nothing (`Unknown`, `None`, empty) is no language. */
