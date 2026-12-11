@@ -71,7 +71,7 @@ export function enrichFromRepo(dir: string, data: FafData): FafData {
   }
 
   // Commands: detected fills gaps; any hand-authored command key wins.
-  const detected = detectCommands(dir, pkg as never);
+  const detected = detectCommands(dir, pkg as never, data.project?.main_language || undefined);
   if (Object.keys(detected).length) {
     out.commands = { ...detected, ...(data.commands ?? {}) };
   }

@@ -278,15 +278,21 @@ describe('scanner', () => {
   });
 
   describe('ENGINE: detectBuildTool', () => {
-    test('detects Vite', () => {
-      writePkg({}, { vite: '^5.0.0' });
+    test('detects Vite from the build script', () => {
+      writePkg({}, { vite: '^5.0.0' }, { scripts: { build: 'vite build' } });
       expect(detectBuildTool(testDir)).toBe('Vite 5');
     });
 
-    test('detects TypeScript', () => {
-      writePkg({}, { typescript: '^5.0.0' });
+    test('detects TypeScript from the build script', () => {
+      writePkg({}, { typescript: '^5.0.0' }, { scripts: { build: 'tsc -p tsconfig.build.json' } });
       writeFileSync(join(testDir, 'tsconfig.json'), '{}');
       expect(detectBuildTool(testDir)).toBe('TypeScript (tsc)');
+    });
+
+    test('a dependency alone is not the build tool (#322)', () => {
+      writePkg({}, { vite: '^5.0.0', typescript: '^5.0.0' });
+      writeFileSync(join(testDir, 'tsconfig.json'), '{}');
+      expect(detectBuildTool(testDir)).toBeNull();
     });
   });
 });

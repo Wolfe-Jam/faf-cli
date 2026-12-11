@@ -205,7 +205,7 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
     }
   }
   const keyFiles = detectKeyFiles(dir);
-  const commands = detectCommands(dir, pkg);
+  const commands = detectCommands(dir, pkg, language);
 
   const result: FafData = {
     faf_version: FAF_VERSION,
