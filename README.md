@@ -120,7 +120,7 @@ Run `faf` with no arguments:
 
 | Command | What it does |
 |---------|--------------|
-| `faf init` | Create `project.faf` from your local project; suggest the goal and six W's |
+| `faf init` | Create `project.faf` in your repo's root folder; suggest the goal and six W's |
 | `faf git <url>` | The `.faf` for any public GitHub repo, from one shallow clone (printed; `--output` saves it) |
 | `faf auto` | Detect the stack, fill the slots it detects, score; suggest the goal and six W's (runs `faf init` first if there is no `project.faf`) |
 | `faf go` | Fill the human slots: each suggestion in gray, Tab to edit, Enter to confirm (`--github`: also the repo's GitHub description) |
@@ -134,6 +134,7 @@ Run `faf` with no arguments:
 | `faf taf receipts` | Your Test Receipts in the terminal, newest first |
 | `faf compile` / `decompile` | `.faf` → `.fafb` **v2** sealed brick; `decompile` shows sections as JSON |
 | `faf check` | Validate a `.faf` file |
+| `faf hash` | The facts hash of a `.faf`: `v1:<sha256>`, recomputable by anyone |
 | `faf show` | Render `project.faf` to a browsable HTML page |
 | `faf formats` | List supported stacks and formats |
 
@@ -153,20 +154,20 @@ faf memory etch "a durable fact" --id my-fact
 faf memory show
 ```
 
-### What's New in v8.15.0 — The Every Command Edition
+### What's New in v8.16.0 — The Root Edition
 
-**Every stack faf-cli reads now gets its build, test and lint commands from what the repo declares, run with its own tools.**
+**project.faf is created only in the repo's root folder, and its language and type come from the code itself.**
 
-- **Each stack's own tools** ([#318](https://github.com/Wolfe-Jam/faf-cli/pull/318)): scripts through the declared package manager (`pnpm run`, `yarn`, `bun run`); Python through tox, nox or pytest with `uv run` / `poetry run`, plus `uv build` and `ruff check .`; `./mvnw` and `./gradlew` when committed; `dotnet build` and `dotnet test`; rspec, `bin/rails test`, the Rakefile's test task and rubocop; `swift build` / `swift test`; Dart and Flutter `test` and `analyze`. They reach `project.faf`'s commands, and AGENTS.md from there.
-- **A Makefile target counts by its whole name** ([#318](https://github.com/Wolfe-Jam/faf-cli/pull/318)): `make build-constraints` is not the build.
-- **faf's git checks keep their answer on a busy machine** ([#289](https://github.com/Wolfe-Jam/faf-cli/issues/289)): under Bun, a quick child's output could come back empty under load; it now goes through files and is read back after the child exits.
+- **project.faf lives in the repo's root folder** ([#331](https://github.com/Wolfe-Jam/faf-cli/pull/331)): in a git repo, its top-level folder (or a package inside it with its own manifest); otherwise the folder you're in, never home, `/` or a folder of projects like `~/Projects`. `faf init`, `faf auto` and `faf conductor import` refuse anywhere else and say where the root is.
+- **`faf git <url>` prints the `.faf`** and its score; `--output` saves it, so another repo's context is never written as yours.
+- **Language from the bytes of code** ([#326](https://github.com/Wolfe-Jam/faf-cli/pull/326)): the manifest's language stands when the code backs it; otherwise the language with the most code wins, with the reason in `# found:`.
+- **A stray file is a hint, not the type** ([#327](https://github.com/Wolfe-Jam/faf-cli/pull/327), [#328](https://github.com/Wolfe-Jam/faf-cli/pull/328)): a manifest sets the type only when the code backs it; a Rust crate with a binary is `cli`, a README of links is `documentation`.
+- **The build tool the build script runs** ([#330](https://github.com/Wolfe-Jam/faf-cli/pull/330)): `tsc -b && vite build` is Vite, a framework beats an orchestrator, and `package.json` fills `test` and `lint` only in a JavaScript project (django no longer gets `npm run test`).
+- **`faf hash`** ([#325](https://github.com/Wolfe-Jam/faf-cli/pull/325)): the facts hash as open code, `v1:<sha256>`, the value fafHub keeps for each version. And `fetchRepoArchive` ([#324](https://github.com/Wolfe-Jam/faf-cli/pull/324)): `faf git`'s fetch with no git, for a Worker.
 
-#### v8.14.0 — The Every Stack Edition
+#### v8.15.0 — The Every Command Edition
 
-**Python repos, and every stack faf-cli reads, now take their name, type and description from what their own manifest declares, the way package.json always did.**
-
-- **Python, read from what it declares** ([#313](https://github.com/Wolfe-Jam/faf-cli/pull/313)): name, type (with a `# found:`), runtime, package manager, build backend and PyPI as hosting; Trove classifiers suggest `who`, `when` and `what`.
-- **Every stack names the project from its manifest** ([#314](https://github.com/Wolfe-Jam/faf-cli/pull/314)), not the folder name; a Maven parent or a workspace root is named by its member (`guava-parent` → guava).
+**Every stack faf-cli reads now gets its build, test and lint commands from what the repo declares, run with its own tools** ([#318](https://github.com/Wolfe-Jam/faf-cli/pull/318)): `pnpm run`, `uv run pytest`, `./mvnw test`, `dotnet test`, `bundle exec rspec`, `swift test`, `dart test`.
 
 Earlier editions: [CHANGELOG.md](./CHANGELOG.md) · [Releases](https://github.com/Wolfe-Jam/faf-cli/releases)
 
@@ -229,6 +230,7 @@ For a specific agent: [Grok, xAI & Cursor 👀](docs/faf-cli-for-agents.md) · [
 
 Pivotal releases — full history in [CHANGELOG.md](./CHANGELOG.md):
 
+- **v8.16 — Root** — project.faf only in the repo's root folder; language and type from the code itself.
 - **v8.15 — Every Command** — build, test and lint commands for every stack, from what the repo declares, run with its own tools.
 - **v8.14 — Every Stack** — Python and every stack read from what the manifest declares: name, type, description.
 - **v8.13 — Every Repo** — Cargo workspaces and Agent Plugins; AGENTS.md carries the release gate and the CI checks.
