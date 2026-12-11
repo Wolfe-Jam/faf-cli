@@ -203,6 +203,8 @@ describe('🏎️ ENGINE TIER - Svelte Smart Defaults', () => {
     writePkg({ svelte: '^5.0.0' });
     expect(detectStack(testDir).stack?.build).toBe(''); // Rollup, webpack and Vite all build Svelte
     writePkg({ svelte: '^5.0.0' }, { vite: '^5.0.0' });
+    expect(detectStack(testDir).stack?.build).toBe(''); // installed is not the build tool (#322)
+    writePkg({ svelte: '^5.0.0' }, { vite: '^5.0.0' }, { scripts: { build: 'vite build' } });
     expect(detectStack(testDir).stack?.build).toBe('Vite 5');
   });
 
