@@ -8,7 +8,9 @@ All notable changes to faf-cli will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [8.16.0] - 2026-12-10 — The Root Edition
+
+project.faf is created only in the repo's root folder, and its language and type come from the code itself.
 
 ### Added
 
@@ -21,8 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`main_language` comes from the repo's bytes of code** ([#326](https://github.com/Wolfe-Jam/faf-cli/pull/326)). The manifest's language stands when its family has at least 20% of the code; otherwise the language with the most code wins, with the reason in `# found:` (`C has the most code (98%)`). Inside a family the bytes pick the member: a repo typed with Flow or JSDoc is JavaScript even with a tsconfig. Under 10 KB of code the manifest's answer stands. Markup, docs, data, vendored folders, minified files and links are not counted.
 - **A stray file is a hint, not the type** ([#327](https://github.com/Wolfe-Jam/faf-cli/pull/327)). A manifest or build file sets the project type only when the repo's code backs its language (its family has at least 5% of the code); otherwise it is kept in `# found:` as a hint (`build.zig wasm target: a hint, Zig is under 1% of the code`) and detection carries on. neovim is no longer `wasm`; expo is `library`, not `cli`.
 - **New detection rungs** ([#328](https://github.com/Wolfe-Jam/faf-cli/pull/328)): a Rust crate with a binary is `cli` (`backend` on a web framework), a monorepo names its tool, a README of links with no code is `documentation`, and a fetched folder takes the repo's name.
-
-
+- **`stack.build` is the tool the build script runs** ([#330](https://github.com/Wolfe-Jam/faf-cli/pull/330), fixes #322). faf follows the build script through `npm/pnpm/yarn/bun run`, `run-p`/`run-s`, `concurrently`, `npx`, `cross-env` and env settings, and ranks what it finds: a framework (Next.js, Nuxt, Gatsby, Astro, Remix, Angular, Vue CLI) or bundler beats an orchestrator (Turborepo, Nx, Lerna), which beats a `tsc` type-check (`tsc -b && vite build` → Vite). It tries `build`, then `build:*`, `compile`, `bundle` and `prepare`, and skips the test and lint scripts a build runs. A package that is only installed is not the build tool. In a Python-led repo the PEP 517 backend wins.
+- **`package.json` commands only in a JavaScript project** ([#330](https://github.com/Wolfe-Jam/faf-cli/pull/330), fixes #323). In another stack's repo its own commands come first, and `package.json` fills only an empty `build`, `dev` or `start` (the asset pipeline), never `test` or `lint`: django no longer gets `npm run test`. `faf export` (AGENTS.md, GEMINI.md) follows the same rule.
 - **project.faf is created only in the repo's root folder.** faf creates `project.faf`, `.faf` and `project.fafm` only there: in a git repo, its top-level folder, or a package inside it with its own manifest (`packages/acme-api/package.json`, a crate published on its own); in a folder that is not a git repo yet, that folder, unless it is home, `/` or a folder of projects (its subfolders are repos or have their own manifests, like `~/Projects`). `faf init`, `faf auto` and `faf conductor import` refuse any other folder, including one named with `--output`, and say to `cd` into the repo's root folder. Before, only home and `/` were refused, so `faf init` in `~/Projects` or in a repo's `src/` wrote a project.faf there. A file a developer placed elsewhere is still read and edited, and a `.faf` given its own name (`--output sub/x.faf`) or a soul (`soul.fafm`) is written where they say. A folder of projects that holds its own README.md or manifest counts as a project.
 - **`faf git <url>` prints the `.faf`** and its score; `--output` saves it. It used to write `./project.faf` wherever it ran, so in your own repo it wrote another repo's context as your project.faf.
 - **For library users:** `safeWriteFile` and `writeFaf` refuse to create those files outside a repo's root folder (`SafePathError` `not-project-root`). `isProjectRoot`, `projectRootProblem` and `isRootOnlyFafName` are exported so consumers can ask first.

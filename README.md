@@ -162,6 +162,7 @@ faf memory show
 - **`faf git <url>` prints the `.faf`** and its score; `--output` saves it, so another repo's context is never written as yours.
 - **Language from the bytes of code** ([#326](https://github.com/Wolfe-Jam/faf-cli/pull/326)): the manifest's language stands when the code backs it; otherwise the language with the most code wins, with the reason in `# found:`.
 - **A stray file is a hint, not the type** ([#327](https://github.com/Wolfe-Jam/faf-cli/pull/327), [#328](https://github.com/Wolfe-Jam/faf-cli/pull/328)): a manifest sets the type only when the code backs it; a Rust crate with a binary is `cli`, a README of links is `documentation`.
+- **The build tool the build script runs** ([#330](https://github.com/Wolfe-Jam/faf-cli/pull/330)): `tsc -b && vite build` is Vite, a framework beats an orchestrator, and `package.json` fills `test` and `lint` only in a JavaScript project (django no longer gets `npm run test`).
 - **`faf hash`** ([#325](https://github.com/Wolfe-Jam/faf-cli/pull/325)): the facts hash as open code, `v1:<sha256>`, the value fafHub keeps for each version. And `fetchRepoArchive` ([#324](https://github.com/Wolfe-Jam/faf-cli/pull/324)): `faf git`'s fetch with no git, for a Worker.
 
 #### v8.15.0 — The Every Command Edition
