@@ -7,9 +7,10 @@
  * words (`None`, `N/A`, `unknown`): it counts as empty, and faf never writes
  * over a person's words without a repo fact. (A 6W is the person's to fill,
  * so it is no cap.) The ceiling is the slots the type counts, less the
- * causes, over the slots the type counts — the type's own count, not the
- * kernel's markers, so it holds once `faf auto` has set the markers —
- * rounded down.
+ * causes, over the slots that count — the type's own slots plus any slot
+ * it leaves out that holds a real value, which `faf auto` keeps and the
+ * kernel counts; never the kernel's markers, so it holds once `faf auto`
+ * has set them — rounded down.
  *
  * A `slotignored` written by hand into a slot the type counts is not a
  * ceiling: the kernel drops it (it counts markers, never the type), and
@@ -35,7 +36,7 @@ export const CEILING_WAYS_OUT = 'Fix it yourself, ask your AI, or report it to t
 
 interface SlotOverrides {
   type: string;
-  /** How many slots the type counts. */
+  /** How many slots count: the type's, plus out-of-type slots holding a real value. */
   counted: number;
   /** Slots the type counts that say `slotignored` in the file. */
   handIgnored: string[];
@@ -55,7 +56,10 @@ function overrides(yaml: string, result: Pick<ScoreResult, 'slots'>): SlotOverri
   }
   if (!isMapping(data) || !isMapping(data.project) || typeIsFallback(yaml)) {return null;}
   const type = data.project.type;
-  const found: SlotOverrides = { type: String(type), counted: SLOTS.filter(s => appTypeUsesSlot(type, s) === true).length, handIgnored: [], typed: [] };
+  // The slots the type counts, plus any slot it leaves out that holds a real
+  // value: `faf auto` keeps a real value, and the kernel counts it (#338 N1).
+  const counted = SLOTS.filter(s => appTypeUsesSlot(type, s) === true || result.slots[s.path] === 'populated').length;
+  const found: SlotOverrides = { type: String(type), counted, handIgnored: [], typed: [] };
   for (const slot of SLOTS) {
     if (slot.category === 'human' || appTypeUsesSlot(type, slot) !== true) {continue;}
     const [section, field] = slot.path.split('.');

@@ -157,15 +157,46 @@ export function crateMainOnly(dir: string, crate: CargoCrate): boolean {
 
 /** The crate's `[dependencies]`, each with its text, in any form:
  *  `axum = "0.7"`, `axum = { … }`, `axum.workspace = true`, `[dependencies.axum]`. */
+const BRACKET_STEP: Record<string, number> = { '{': 1, '[': 1, '}': -1, ']': -1 };
+
+/** Opening less closing `{`/`[` in a TOML line, outside strings and comments. */
+function bracketDepth(line: string): number {
+  let depth = 0;
+  let quote = '';
+  for (const ch of line) {
+    if (quote) {
+      if (ch === quote) {quote = '';}
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === '#') {
+      break;
+    } else {
+      depth += BRACKET_STEP[ch] ?? 0;
+    }
+  }
+  return depth;
+}
+
 function crateDependencies(content: string): Map<string, string> {
   const deps = new Map<string, string>();
   const add = (name: string, text: string): void => {
     const key = name.replace(/^["']|["']$/g, '').replace(/_/g, '-').toLowerCase();
     deps.set(key, `${deps.get(key) ?? ''} ${text}`);
   };
-  for (const line of (tableText(content, 'dependencies') ?? '').split('\n')) {
-    const m = line.match(/^\s*("[^"]+"|'[^']+'|[A-Za-z0-9_-]+)(\.[A-Za-z0-9_-]+)?\s*=(.*)$/);
-    if (m) {add(m[1], `${m[2] ?? ''}=${m[3]}`);}
+  const lines = (tableText(content, 'dependencies') ?? '').split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^\s*("[^"]+"|'[^']+'|[A-Za-z0-9_-]+)(\.[A-Za-z0-9_-]+)?\s*=(.*)$/);
+    if (!m) {continue;}
+    // An inline table or list may run over several lines (rustfmt's layout
+    // for a long `features = [ … ]`): read on until its brackets close.
+    let value = m[3];
+    let depth = bracketDepth(value);
+    while (depth > 0 && i + 1 < lines.length) {
+      i++;
+      value += `\n${lines[i]}`;
+      depth += bracketDepth(lines[i]);
+    }
+    add(m[1], `${m[2] ?? ''}=${value}`);
   }
   for (const m of content.matchAll(/^\s*\[dependencies\.("[^"]+"|[A-Za-z0-9_-]+)\]\s*$/gm)) {
     add(m[1], tableText(content, `dependencies.${m[1]}`) ?? '');

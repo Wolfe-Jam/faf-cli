@@ -308,6 +308,24 @@ describe('ENGINE: review — only dependency lists count', () => {
 });
 
 describe('BRAKE: review — a Rust MCP client is not a server', () => {
+  test('rmcp over several lines (rustfmt) with features ["client"] → not mcp', () => {
+    const dir = repo('rmcp-client-multiline', {
+      'Cargo.toml': '[package]\nname = "acme-agent"\nversion = "0.1.0"\n\n[dependencies]\nrmcp = { version = "0.8", features = [\n    "client",\n    "transport-child-process",\n] }\nclap = "4"\n',
+      'src/main.rs': 'fn main() {}\n'.repeat(2000),
+    });
+    faf(dir, 'init');
+    expect(String(fafOf(dir).project.type)).not.toMatch(/^mcp/);
+  });
+
+  test('rmcp over several lines with features ["server"] → mcp', () => {
+    const dir = repo('rmcp-server-multiline', {
+      'Cargo.toml': '[package]\nname = "acme-mcp"\nversion = "0.1.0"\n\n[dependencies]\nrmcp = { version = "0.9", features = [\n    "server",\n    "transport-io",\n] }\ntokio = "1"\n',
+      'src/main.rs': 'fn main() {}\n'.repeat(2000),
+    });
+    faf(dir, 'init');
+    expect(String(fafOf(dir).project.type)).toMatch(/^mcp/);
+  });
+
   test('rmcp with features ["client"] → not mcp', () => {
     const dir = repo('rmcp-client', {
       'Cargo.toml': '[package]\nname = "acme-agent"\nversion = "0.1.0"\n\n[dependencies]\nrmcp = { version = "0.8", features = ["client"] }\nclap = "4"\n',
@@ -319,6 +337,13 @@ describe('BRAKE: review — a Rust MCP client is not a server', () => {
 });
 
 describe('BRAKE: review — the ceiling counts the type\'s slots', () => {
+  test('a real value in a slot the type leaves out counts too: the ceiling never sits below the score', () => {
+    // cli counts 12; hosting None caps one; backend holds a real value the kernel counts (13 in all)
+    const yaml = 'project:\n  name: acme\n  type: cli\nstack:\n  hosting: None\n  backend: Express\n';
+    const c = scoreCeiling(yaml, { slots: { 'stack.hosting': 'empty', 'stack.backend': 'populated' } });
+    expect(c).toEqual({ ceiling: 92, causes: ["stack.hosting 'None'"] });
+  });
+
   test('cli without the enterprise markers: hosting None caps it at 11/12, out-of-type words cap nothing', () => {
     const yaml = 'project:\n  name: acme\n  type: cli\nstack:\n  hosting: None\n  database: None\n  backend: N/A\n';
     const c = scoreCeiling(yaml, { slots: { 'stack.hosting': 'empty', 'stack.database': 'empty', 'stack.backend': 'empty' } });
