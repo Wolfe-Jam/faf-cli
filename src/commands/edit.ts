@@ -6,6 +6,8 @@ import { FafDNAManager } from '../core/faf-dna.js';
 import { sayWhyDnaIsLeft } from './dna.js';
 import { blockingStep, blockedMessage, setNestedValue } from '../core/dot-path.js';
 import { fafCyan, dim } from '../ui/colors.js';
+import { slotsForType } from '../detect/assemble.js';
+import { SLOTS, SLOTIGNORED } from '../core/slots.js';
 
 /** Edit a .faf field by dot-path */
 export function editCommand(path: string, value: string): void {
@@ -37,16 +39,45 @@ export function editCommand(path: string, value: string): void {
   }
 
   setNestedValue(data as Record<string, unknown>, path, value);
+  // A new type sets which slots count (#336): its slots open, the rest are
+  // slotignored. Real values stay.
+  const before = path === 'project.type' ? slotValues(data as Record<string, unknown>) : null;
+  const toWrite = before ? slotsForType(data as Record<string, unknown>) as typeof data : data;
   // faf never replaces an alias (`summary: *g`): that edit is not written.
   const kept: string[] = [];
-  writeFaf(fafPath, data, { onAliasKept: k => kept.push(aliasKeptNote(k)) });
+  writeFaf(fafPath, toWrite, { onAliasKept: k => kept.push(aliasKeptNote(k)) });
   if (kept.length > 0) {
     for (const line of kept) {console.error(`Error: ${line}. Change the value its anchor holds, or replace the alias by hand.`);}
     process.exit(1);
   }
 
   console.log(`${fafCyan('updated')} ${path} ${dim('→')} ${value}`);
+  if (before) {sayTypeSlots(before, slotValues(toWrite as Record<string, unknown>), value);}
   recordEditGrowth(fafPath, path);
+}
+
+/** Each slot's value, by path (`stack.database` → `slotignored`). */
+function slotValues(data: Record<string, unknown>): Map<string, unknown> {
+  const out = new Map<string, unknown>();
+  for (const slot of SLOTS) {
+    const [section, field] = slot.path.split('.');
+    const s = data[section];
+    out.set(slot.path, s && typeof s === 'object' && !Array.isArray(s) ? (s as Record<string, unknown>)[field] : undefined);
+  }
+  return out;
+}
+
+/** One line on the slots the new type opened and the ones it left out. */
+function sayTypeSlots(before: Map<string, unknown>, after: Map<string, unknown>, type: string): void {
+  const opened: string[] = [];
+  const ignored: string[] = [];
+  for (const [path, was] of before) {
+    const now = after.get(path);
+    if (was === now) {continue;}
+    if (was === SLOTIGNORED) {opened.push(path);} else if (now === SLOTIGNORED) {ignored.push(path);}
+  }
+  if (opened.length > 0) {console.log(dim(`  ${type} counts ${opened.join(', ')}: run faf auto to fill them from the repo`));}
+  if (ignored.length > 0) {console.log(dim(`  ${type} leaves out ${ignored.join(', ')}: marked slotignored`));}
 }
 
 /** A slot filled by hand moves the score too: record it on the DNA journey,

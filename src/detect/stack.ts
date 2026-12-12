@@ -1,3 +1,4 @@
+import { detectDatabase, narrowMcpType } from './database.js';
 import { languageCount, mainLanguageFromBytes } from './language-bytes.js';
 import type { FafData, SlotDef } from '../core/types.js';
 import { basename } from 'path';
@@ -53,7 +54,13 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
   const frameworks = detectFrameworks(dir);
   // One count of the code, for the type's twin check and the main language.
   const counted = languageCount(dir);
-  const detection = detectProjectTypeWithRationale(dir, counted);
+  const detected = detectProjectTypeWithRationale(dir, counted);
+  // An MCP server is narrowed to its variant from the database its manifest
+  // declares (mcp-database) or doesn't (mcp-stateless): see database.ts.
+  const dbCheck = detectDatabase(dir);
+  const dbFramework = frameworks.find(f => f.category === 'database');
+  const narrowed = narrowMcpType(detected.type, dbCheck, dbFramework?.name);
+  const detection = narrowed.note ? { ...detected, type: narrowed.type, found: [...detected.found, narrowed.note] } : detected;
   const projectType = detection.type;
   // Polyglot repos (real stack in sibling dirs) get an aggregated language
   // string instead of the misleading root-only detectLanguage() fallback.
@@ -76,7 +83,7 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
   const uiFw = frameworks.find(f => f.category === 'ui');
   const stateFw = frameworks.find(f => f.category === 'state');
   const backendFw = frameworks.find(f => f.category === 'backend');
-  const dbFw = frameworks.find(f => f.category === 'database');
+  const dbFw = dbFramework;
 
   // Which slots the app-type uses (an unknown type reads as library)
   const uses = (slot: SlotDef): boolean => appTypeUsesSlot(projectType, slot) ?? appTypeUsesSlot('library', slot) === true;
@@ -120,11 +127,11 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
         break;
       case 'runtime': facts[field] = runtime; break;
       case 'database':
-        // Only populate if ORM actually detected
-        facts[field] = dbFw?.name ?? '';
+        // A database framework detection found, else the one the manifest declares
+        facts[field] = dbFw?.name ?? dbCheck.database?.name ?? '';
         break;
       case 'connection':
-        facts[field] = dbFw?.name ?? '';
+        facts[field] = dbFw?.name ?? dbCheck.database?.dependency ?? '';
         break;
       case 'hosting':
         // Svelte adapter → hosting platform (adapter-vercel = Vercel, etc.)

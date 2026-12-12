@@ -172,12 +172,20 @@ export function isPlaceholder(value: unknown): boolean {
  *  and `faf score` promises none. */
 export const NO_CLASSIFYING_SIGNALS = 'no classifying signals — fallback';
 
-/** The slots a `framework` repo leaves out although their categories are
- *  active: framework source code has no CSS framework, UI library, database,
- *  connection or hosting of its own. */
-const FRAMEWORK_LEAVES_OUT: ReadonlySet<string> = new Set([
-  'stack.css_framework', 'stack.ui_library', 'stack.database', 'stack.connection', 'stack.hosting',
-]);
+/** The slots a type leaves out although their categories are active.
+ *  - `framework`: framework source code has no CSS framework, UI library,
+ *    database, connection or hosting of its own.
+ *  - `mcp-stateless`: an MCP server with no database driver has no database
+ *    or connection to name: 17 - 2 = 15. */
+export const APP_TYPE_LEAVES_OUT: Readonly<Record<string, ReadonlySet<string>>> = {
+  framework: new Set(['stack.css_framework', 'stack.ui_library', 'stack.database', 'stack.connection', 'stack.hosting']),
+  'mcp-stateless': new Set(['stack.database', 'stack.connection']),
+};
+
+/** The MCP server types. `mcp` is the general one; `faf auto` narrows it to
+ *  `mcp-database` (a database driver in the manifest) or `mcp-stateless` (the
+ *  manifest names none) from the repo's facts. */
+export const MCP_TYPES: ReadonlySet<string> = new Set(['mcp', 'mcp-stateless', 'mcp-database']);
 
 /** The slots a type uses although their categories are not active. Both
  *  skills types name their framework (the skills format they ship: Agent
@@ -193,13 +201,13 @@ export const APP_TYPE_ADDS: Readonly<Record<string, ReadonlySet<string>>> = {
 
 /** Whether the app-type `type` uses `slot` — the one rule for which slots
  *  count: the type's active categories, plus the slots it adds, less the
- *  slots a `framework` repo leaves out. `null` when `type` is not an
+ *  slots it leaves out (APP_TYPE_LEAVES_OUT). `null` when `type` is not an
  *  app-type faf knows (then faf cannot tell, and decides nothing from it). */
 export function appTypeUsesSlot(type: unknown, slot: SlotDef): boolean | null {
   if (typeof type !== 'string' || !Object.prototype.hasOwnProperty.call(APP_TYPE_CATEGORIES, type)) {return null;}
   if (APP_TYPE_ADDS[type]?.has(slot.path)) {return true;}
   if (!APP_TYPE_CATEGORIES[type].includes(slot.category)) {return false;}
-  return !(type === 'framework' && FRAMEWORK_LEAVES_OUT.has(slot.path));
+  return !APP_TYPE_LEAVES_OUT[type]?.has(slot.path);
 }
 
 /** App-type to active category mapping. The canonical 27-type ladder —
@@ -269,7 +277,13 @@ export const APP_TYPE_CATEGORIES: Record<string, SlotCategory[]> = {
   extension: ['project', 'frontend', 'human', 'universal'],
 
   // 17 slots — project + backend + universal + human
+  // mcp: an MCP server. `faf auto` narrows it from the repo's facts to
+  // mcp-database (17: a database driver names database and connection) or
+  // mcp-stateless (15: no driver, so database and connection are left out,
+  // APP_TYPE_LEAVES_OUT).
   mcp: ['project', 'backend', 'human', 'universal'],
+  'mcp-database': ['project', 'backend', 'human', 'universal'],
+  'mcp-stateless': ['project', 'backend', 'human', 'universal'],
   backend: ['project', 'backend', 'universal', 'human'],
   'data-science': ['project', 'backend', 'human', 'universal'],
 

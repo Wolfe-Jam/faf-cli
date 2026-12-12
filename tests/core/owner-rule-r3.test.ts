@@ -66,7 +66,7 @@ function inWindow(during: () => void, fn: () => unknown): unknown {
 describe('BRAKE: Q8 — a typed None / N/A is an empty slot: no fact keeps the words, a fact fills it (Y52)', () => {
   test('faf auto: `database: None # …` (no fact) stays byte for byte; `backend: N/A` takes the fact (Express)', () => {
     const d = tmp('q8');
-    writeFileSync(join(d, 'package.json'), JSON.stringify({ name: 'demo', dependencies: { react: '^18.0.0', pg: '^8', express: '^4' } }));
+    writeFileSync(join(d, 'package.json'), JSON.stringify({ name: 'demo', dependencies: { react: '^18.0.0', express: '^4' } }));
     writeFileSync(join(d, 'vercel.json'), '{}\n');
     const text = 'project:\n  name: demo\n  goal: Old goal\nstack:\n  database: None # deliberate: stateless (NONE-COMMENT)\n  backend: N/A\n';
     writeFileSync(join(d, 'project.faf'), text);

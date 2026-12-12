@@ -774,6 +774,14 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
     return { type: 'mcp', found };
   }
 
+  // A Rust MCP server: the app crate builds a binary and depends on rmcp, the
+  // official Rust MCP SDK.
+  const mcpCrate = mainCrate(dir);
+  if (mcpCrate && (crateHasBin(mcpCrate) || crateMainOnly(dir, mcpCrate)) && crateDependsOn(mcpCrate, ['rmcp']) && twin('Rust', `${crateSource(mcpCrate)} rmcp`)) {
+    found.push(`${crateSource(mcpCrate)} rmcp (MCP server)`);
+    return { type: 'mcp', found };
+  }
+
   // ─── 9. cli — Node bin / Cargo [[bin]] / Zig main.zig ───────────────────
   if (pkg?.bin) {
     found.push('package.json bin');

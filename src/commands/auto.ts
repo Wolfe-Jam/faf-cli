@@ -5,6 +5,7 @@ import { aliasKeptNote, writeFaf, readFaf, readFafRaw, withKernel } from '../int
 import * as kernel from '../wasm/kernel.js';
 import { enrichScore } from '../core/scorer.js';
 import { typedNoneHints } from '../core/typed-none.js';
+import { scoreNotes } from '../core/ceiling.js';
 import { FafDNAManager } from '../core/faf-dna.js';
 import { sayWhyDnaIsLeft } from './dna.js';
 import { displayScore } from '../ui/display.js';
@@ -56,7 +57,7 @@ export function autoCommand(): void {
   // A slot the app-type needs that still holds typed words — None, N/A,
   // unknown — (no repo fact filled it) counts as empty: say so under the
   // score, one line per slot. Slots the app-type leaves out are marked by now.
-  displayScore(result, fafPath, false, typedNoneHints(yaml, result, { outOfType: false }));
+  displayScore(result, fafPath, false, scoreNotes(yaml, result, typedNoneHints(yaml, result, { outOfType: false })));
 
   // The goal and the six W's are the human's: auto suggests, `faf go` confirms.
   const note = suggestionNote(dir, readFaf(fafPath) as Record<string, unknown>);

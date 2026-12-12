@@ -44,11 +44,11 @@ describe('ENGINE: skills-plugin opens the slots it adds', () => {
     expect(stackOf(out).runtime).toBe('Node.js');
   });
 
-  test('other types keep the file\'s own slotignored', () => {
+  test('every type opens the file\'s own slotignored in a slot it uses (#336)', () => {
     const out = updateExistingFaf(repo(), {
-      project: { name: 'demo', type: 'mcp' },
+      project: { name: 'demo', type: 'backend' },
       stack: { runtime: 'slotignored' },
     });
-    expect(stackOf(out).runtime).toBe('slotignored');
+    expect(stackOf(out).runtime).not.toBe('slotignored');
   });
 });

@@ -245,6 +245,7 @@ export const FRAMEWORKS: FrameworkSignature[] = [
   // MCP / AI
   { name: 'MCP SDK', slug: 'mcp', category: 'ai', signals: [
     { type: 'dependency', key: '@modelcontextprotocol/sdk' },
+    { type: 'dependency', key: '@modelcontextprotocol/server' },
   ]},
   { name: 'Anthropic SDK', slug: 'anthropic', category: 'ai', signals: [
     { type: 'dependency', key: '@anthropic-ai/sdk' },
