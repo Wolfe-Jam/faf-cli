@@ -20,8 +20,15 @@
  *  - past the budget, the rest is not read (`truncated`);
  *  - files a repo marks `export-ignore` in .gitattributes are not in GitHub's
  *    archive at all.
+ *
+ * Mode B (`fill`): past the budget, the package manifests the read didn't
+ * reach are fetched at the archive's commit (GitHub's tree API, then one raw
+ * download each), through the same guards, within maxFillFiles / maxFillBytes,
+ * and named in `filled`. `truncated` still says the read was partial.
  */
+import { existsSync } from 'fs';
 import { join } from 'path';
+import { isPackageManifestName } from '../core/project-root.js';
 import { makeDirInside, makeTempDir, removeTempDir, safeWriteFile } from '../core/safe-write.js';
 import { githubRepoOf, normalizeGitUrl } from '../detect/git-url.js';
 import { repoFolderName } from './repo-folder.js';
@@ -55,6 +62,10 @@ export interface ArchiveLimits {
    *  many more files and bytes (a root file decides most facts). */
   maxRootFiles: number;
   maxRootBytes: number;
+  /** Mode B: package manifests filled in past the budget, at most this many
+   *  files (one download each) and bytes. */
+  maxFillFiles: number;
+  maxFillBytes: number;
 }
 
 export const ARCHIVE_LIMITS: Readonly<ArchiveLimits> = Object.freeze({
@@ -64,6 +75,8 @@ export const ARCHIVE_LIMITS: Readonly<ArchiveLimits> = Object.freeze({
   maxTarBytes: 300 * 1024 * 1024,
   maxRootFiles: 500,
   maxRootBytes: 8 * 1024 * 1024,
+  maxFillFiles: 40,
+  maxFillBytes: 2 * 1024 * 1024,
 });
 
 /** A pax or long-name header body bigger than this is not a real one. */
@@ -88,6 +101,11 @@ export interface FetchArchiveOptions {
   fetch?: typeof fetch;
   /** The User-Agent GitHub sees. Default `faf-cli`. */
   userAgent?: string;
+  /** Mode B: when the read is cut short, fill in the package manifests it
+   *  didn't reach, at the archive's commit: one GitHub API call (the tree) and
+   *  one download per file, within maxFillFiles / maxFillBytes. `token` is
+   *  sent with these too when given. Off by default. */
+  fill?: boolean;
 }
 
 export interface FetchedArchive {
@@ -105,8 +123,11 @@ export interface FetchedArchive {
   emptied: string[];
   /** Folders not written (each `node_modules`), at most 20 named. */
   skipped: string[];
-  /** Why the read stopped early, or null when the whole archive was read. */
+  /** Why the read stopped early, or null when the whole archive was read.
+   *  Still set after a fill: the rest of the repo was not read. */
   truncated: string | null;
+  /** Mode B: the files filled in past the budget (repo-relative), or []. */
+  filled: string[];
   /** Removes the temp folder. Safe to call more than once. */
   cleanup(): void;
 }
@@ -198,7 +219,18 @@ export async function fetchRepoArchive(url: string, options: FetchArchiveOptions
     if (read.files === 0) {
       throw new FetchArchiveError(`github.com/${slug} has no files to read`, 'empty');
     }
-    return { dir, repoUrl, ...read, cleanup };
+    // Mode B: only for a cut-short read whose commit is known, so both halves
+    // are the same snapshot.
+    const filled =
+      options.fill && read.truncated && read.commit
+        ? await fill(slug, read.commit, dir, read, limits, {
+            doFetch,
+            token,
+            userAgent: options.userAgent ?? 'faf-cli',
+            signal,
+          })
+        : [];
+    return { dir, repoUrl, ...read, filled, cleanup };
   } catch (e) {
     cleanup();
     if (e instanceof FetchArchiveError) {
@@ -326,6 +358,122 @@ export async function unpack(
     await tar.close();
   }
   return out;
+}
+
+/** One entry of GitHub's git tree API. */
+interface TreeEntry {
+  path?: unknown;
+  mode?: unknown;
+  type?: unknown;
+  size?: unknown;
+}
+
+interface Net {
+  doFetch: typeof fetch;
+  token?: string;
+  userAgent: string;
+  signal: AbortSignal;
+}
+
+const authOf = (net: Net): Record<string, string> => (net.token ? { Authorization: `Bearer ${net.token}` } : {});
+
+/** GitHub's recursive tree at `commit`, or [] when GitHub doesn't give it. */
+async function readTree(slug: string, commit: string, net: Net): Promise<TreeEntry[]> {
+  try {
+    const res = await net.doFetch(`https://api.github.com/repos/${slug}/git/trees/${commit}?recursive=1`, {
+      headers: { 'User-Agent': net.userAgent, Accept: 'application/vnd.github+json', ...authOf(net) },
+      signal: net.signal,
+    });
+    if (!res.ok) {
+      return [];
+    }
+    const body = (await res.json()) as { tree?: unknown };
+    return Array.isArray(body?.tree) ? (body.tree as TreeEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The package manifests in the tree the read didn't write: regular files
+ *  only (no links, no submodules), unpack's path guards, shallowest first. */
+function manifestsToFill(entries: TreeEntry[], dir: string): { parts: string[]; size: number }[] {
+  const wanted: { parts: string[]; size: number }[] = [];
+  for (const e of entries) {
+    // 100644 or 100755: a regular file (120000 is a link, 160000 a submodule).
+    const regular = e.type === 'blob' && (e.mode === '100644' || e.mode === '100755');
+    if (!regular || typeof e.path !== 'string') {
+      continue;
+    }
+    const parts = e.path.split('/');
+    const unsafe = parts.some((p) => p === '' || p === '.' || p === '..') || parts.slice(0, -1).some((p) => SKIP_DIRS.has(p));
+    if (unsafe || !isPackageManifestName(parts[parts.length - 1]) || existsSync(join(dir, ...parts))) {
+      continue;
+    }
+    wanted.push({ parts, size: typeof e.size === 'number' && e.size >= 0 ? e.size : 0 });
+  }
+  return wanted.sort((a, b) => a.parts.length - b.parts.length || a.parts.join('/').localeCompare(b.parts.join('/')));
+}
+
+/** One file's bytes at `commit`: the bytes, null when GitHub doesn't give
+ *  them, or 'stop' when the read's time is up. */
+async function download(slug: string, commit: string, parts: string[], net: Net): Promise<Uint8Array | null | 'stop'> {
+  try {
+    const res = await net.doFetch(`https://raw.githubusercontent.com/${slug}/${commit}/${parts.map(encodeURIComponent).join('/')}`, {
+      headers: { 'User-Agent': net.userAgent, ...authOf(net) },
+      signal: net.signal,
+    });
+    return res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
+  } catch {
+    return net.signal.aborted ? 'stop' : null;
+  }
+}
+
+/**
+ * Mode B: write the package manifests the cut-short read didn't reach, at
+ * `commit`, through unpack's guards and per-file cap, within maxFillFiles /
+ * maxFillBytes. Counts go into `read`. A tree or file GitHub doesn't give is
+ * left out (the read stays as it was): never an error.
+ */
+async function fill(
+  slug: string,
+  commit: string,
+  dir: string,
+  read: { files: number; bytes: number; emptied: string[] },
+  limits: ArchiveLimits,
+  net: Net,
+): Promise<string[]> {
+  const filled: string[] = [];
+  let bytes = 0;
+  for (const { parts, size } of manifestsToFill(await readTree(slug, commit, net), dir)) {
+    if (filled.length >= limits.maxFillFiles) {
+      break;
+    }
+    const rel = parts.join('/');
+    let data: Uint8Array = new Uint8Array(0);
+    if (size <= limits.maxFileBytes) {
+      if (bytes + size > limits.maxFillBytes) {
+        continue;
+      }
+      const got = await download(slug, commit, parts, net);
+      if (got === 'stop') {
+        break;
+      }
+      if (got === null || (got.length <= limits.maxFileBytes && bytes + got.length > limits.maxFillBytes)) {
+        continue;
+      }
+      data = got.length > limits.maxFileBytes ? new Uint8Array(0) : got;
+    }
+    if (data.length === 0 && size > 0) {
+      read.emptied.push(rel); // over the cap: it exists, its text is not read, as unpack does
+    }
+    makeDirInside(dir, join(dir, ...parts.slice(0, -1)));
+    safeWriteFile(join(dir, ...parts), data, { root: dir });
+    bytes += data.length;
+    read.files++;
+    read.bytes += data.length;
+    filled.push(rel);
+  }
+  return filled;
 }
 
 function mb(n: number): string {
