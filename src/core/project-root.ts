@@ -64,6 +64,12 @@ const PACKAGE_MANIFESTS: readonly string[] = [
 ];
 const PACKAGE_EXTENSIONS = ['.csproj', '.fsproj', '.vbproj', '.gemspec'];
 
+/** True when a file name is a package manifest (one list: the archive fetch's
+ *  mode B fills these in past its read budget). */
+export function isPackageManifestName(name: string): boolean {
+  return PACKAGE_MANIFESTS.includes(name) || PACKAGE_EXTENSIONS.some(ext => name.endsWith(ext));
+}
+
 /** True when `dir` holds a package manifest of its own. */
 function isPackageFolder(dir: string): boolean {
   let names: string[];
@@ -72,7 +78,7 @@ function isPackageFolder(dir: string): boolean {
   } catch {
     return false;
   }
-  return names.some(n => PACKAGE_MANIFESTS.includes(n) || PACKAGE_EXTENSIONS.some(ext => n.endsWith(ext)));
+  return names.some(isPackageManifestName);
 }
 
 function looksLikeProject(dir: string): boolean {
