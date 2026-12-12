@@ -7,6 +7,7 @@ import { sayWhyDnaIsLeft } from './dna.js';
 import { blockingStep, blockedMessage, setNestedValue } from '../core/dot-path.js';
 import { fafCyan, dim } from '../ui/colors.js';
 import { slotsForType } from '../detect/assemble.js';
+import { carryFafSource } from '../core/faf-source.js';
 import { SLOTS, SLOTIGNORED } from '../core/slots.js';
 
 /** Edit a .faf field by dot-path */
@@ -42,7 +43,8 @@ export function editCommand(path: string, value: string): void {
   // A new type sets which slots count (#336): its slots open, the rest are
   // slotignored. Real values stay.
   const before = path === 'project.type' ? slotValues(data as Record<string, unknown>) : null;
-  const toWrite = before ? slotsForType(data as Record<string, unknown>) as typeof data : data;
+  // The read check carries over, so a file changed since it was read is refused.
+  const toWrite = before ? carryFafSource(data, slotsForType(data as Record<string, unknown>)) as typeof data : data;
   // faf never replaces an alias (`summary: *g`): that edit is not written.
   const kept: string[] = [];
   writeFaf(fafPath, toWrite, { onAliasKept: k => kept.push(aliasKeptNote(k)) });

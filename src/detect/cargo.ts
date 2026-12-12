@@ -25,7 +25,7 @@ export interface CargoCrate {
 }
 
 /** The lines of one TOML table (`[package]`, `[workspace]`), without its header. */
-function tableText(content: string, table: string): string | null {
+export function tableText(content: string, table: string): string | null {
   const lines = content.split('\n');
   let inTable = false;
   let seen = false;
@@ -171,6 +171,13 @@ function crateDependencies(content: string): Map<string, string> {
     add(m[1], tableText(content, `dependencies.${m[1]}`) ?? '');
   }
   return deps;
+}
+
+/** The text of the crate's non-optional `[dependencies]` entry for `name`
+ *  (`= { version = "0.9", features = ["server"] }`), or null. */
+export function crateDependencyText(crate: CargoCrate, name: string): string | null {
+  const text = crateDependencies(crate.content).get(name);
+  return text !== undefined && !/optional\s*=\s*true/.test(text) ? text : null;
 }
 
 /** Rust web frameworks: a program that depends on one is a server. */

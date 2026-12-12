@@ -224,17 +224,110 @@ describe('BRAKE: faf score names what caps the score', () => {
     const r = faf(dir, 'score');
     expect(r.out).toContain('/17 slots');
     expect(r.lines).toContain("stack.database says 'None' — this app-type needs it, so it counts as empty until filled.");
-    expect(r.lines).toContain('94% is the highest score possible while the typed words above stay.');
+    expect(r.lines).toContain("94% is the highest score possible while these stay: stack.database 'None'.");
     expect(r.lines).toContain('Fix it yourself, ask your AI, or report it to team@faf.one');
   });
 
   test('no typed words: no ceiling', () => {
     const yaml = 'project:\n  name: acme\n  type: mcp-stateless\nstack:\n  database: slotignored\n';
-    expect(scoreCeiling(yaml, { slots: { 'stack.database': 'slotignored' }, active: 15 })).toBeNull();
+    expect(scoreCeiling(yaml, { slots: { 'stack.database': 'slotignored' } })).toBeNull();
   });
 
   test('a type faf does not know decides nothing', () => {
     const yaml = 'project:\n  name: acme\n  type: spaceship\nstack:\n  database: None\n';
-    expect(scoreCeiling(yaml, { slots: { 'stack.database': 'empty' }, active: 12 })).toBeNull();
+    expect(scoreCeiling(yaml, { slots: { 'stack.database': 'empty' } })).toBeNull();
+  });
+});
+
+// The confirm-review shapes (PR #338 review).
+describe('BRAKE: review — a variant set by hand is the person\'s fact', () => {
+  test('mcp-database with no driver in the manifest (node:sqlite) stays mcp-database after faf auto', () => {
+    const dir = repo('hand-db', { 'package.json': pkg({}), 'index.js': 'console.log(1)\n' });
+    faf(dir, 'init');
+    expect(fafOf(dir).project.type).toBe('mcp-stateless');
+    faf(dir, 'edit', 'project.type', 'mcp-database');
+    faf(dir, 'edit', 'stack.database', 'SQLite');
+    faf(dir, 'auto');
+    const data = fafOf(dir);
+    expect(data.project.type).toBe('mcp-database');
+    expect(data.stack.database).toBe('SQLite');
+    expect(data.stack.connection).not.toBe('slotignored');
+  });
+
+  test('a file that keeps its own _meta: found is not replaced, and the stale # found: goes', () => {
+    const dir = repo('own-meta', {
+      'package.json': pkg({}),
+      'project.faf': 'project:\n  name: acme-mcp\n  type: mcp # found: MCP SDK signal\n_meta:\n  note: mine\n  found: [keep, this]\n',
+    });
+    faf(dir, 'auto');
+    const data = fafOf(dir);
+    expect(data.project.type).toBe('mcp-stateless');
+    expect(data._meta).toEqual({ note: 'mine', found: ['keep', 'this'] });
+    expect(typeLine(dir)).not.toContain('MCP SDK signal');
+  });
+});
+
+describe('ENGINE: review — only dependency lists count', () => {
+  const db = (files: Record<string, string>): string | null => detectDatabase(repo('dl', files)).database?.name ?? null;
+  const cargo = (deps: string): string => `[package]\nname = "acme"\nversion = "0.1.0"\n\n${deps}`;
+
+  test('Cargo.toml: features and dev-dependencies are not dependencies; table and workspace forms are', () => {
+    expect(db({ 'Cargo.toml': cargo('[dependencies]\nrmcp = "0.9"\n\n[features]\npostgres = []\n') })).toBeNull();
+    expect(db({ 'Cargo.toml': cargo('[dependencies]\nrmcp = "0.9"\n\n[dev-dependencies]\nrusqlite = "0.31"\n') })).toBeNull();
+    expect(db({ 'Cargo.toml': cargo('[dependencies]\nrmcp = "0.9"\n\n[dependencies.sqlx]\nversion = "0.8"\n') })).toBe('SQLx');
+    expect(db({ 'Cargo.toml': cargo('[dependencies]\nsqlx.workspace = true\n') })).toBe('SQLx');
+  });
+
+  test('a Cargo workspace: the main crate\'s dependencies', () => {
+    const r = detectDatabase(repo('acme', {
+      'Cargo.toml': '[workspace]\nmembers = ["acme"]\n',
+      'acme/Cargo.toml': cargo('[dependencies]\nrmcp = "0.9"\nsqlx = "0.8"\n'),
+    }));
+    expect(r.database?.name).toBe('SQLx');
+  });
+
+  test('Python: names, keywords, scripts, comments, dev extras and requirements-dev do not count', () => {
+    expect(db({ 'pyproject.toml': '[project]\nname = "motor"\nkeywords = ["mcp", "duckdb"]\ndependencies = ["mcp"]\n\n[project.scripts]\nsupabase = "x:main"\n\n[project.optional-dependencies]\ndev = ["sqlalchemy"]\n' })).toBeNull();
+    expect(db({ 'requirements.txt': 'mcp  # no sqlalchemy here\n' })).toBeNull();
+    expect(db({ 'requirements-dev.txt': 'psycopg2-binary\n' })).toBeNull();
+    expect(db({ 'requirements.txt': 'psycopg2_binary==2.9\n' })).toBe('PostgreSQL');
+    expect(db({ 'pyproject.toml': '[tool.poetry.dependencies]\npython = "^3.11"\nasyncpg = "^0.29"\n' })).toBe('PostgreSQL');
+    expect(db({ 'Pipfile': '[packages]\npymongo = "*"\n\n[dev-packages]\nsqlalchemy = "*"\n' })).toBe('MongoDB');
+  });
+
+  test('JVM: comments and test scope do not count', () => {
+    expect(db({ 'build.gradle': 'dependencies {\n  // TODO maybe add org.postgresql later\n  testImplementation "com.h2database:h2:2.2"\n}\n' })).toBeNull();
+    expect(db({ 'pom.xml': '<project><dependency><groupId>com.h2database</groupId><artifactId>h2</artifactId><scope>test</scope></dependency></project>' })).toBeNull();
+    expect(db({ 'build.gradle.kts': 'dependencies {\n  implementation("org.postgresql:postgresql:42.7")\n}\n' })).toBe('PostgreSQL');
+  });
+
+  test('.NET: a package named after a known one counts', () => {
+    expect(db({ 'Acme.csproj': '<Project><ItemGroup><PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0" /></ItemGroup></Project>' })).toBe('PostgreSQL');
+    expect(db({ 'Acme.csproj': '<Project><ItemGroup><PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0" /></ItemGroup></Project>' })).toBe('Entity Framework Core');
+  });
+});
+
+describe('BRAKE: review — a Rust MCP client is not a server', () => {
+  test('rmcp with features ["client"] → not mcp', () => {
+    const dir = repo('rmcp-client', {
+      'Cargo.toml': '[package]\nname = "acme-agent"\nversion = "0.1.0"\n\n[dependencies]\nrmcp = { version = "0.8", features = ["client"] }\nclap = "4"\n',
+      'src/main.rs': 'fn main() {}\n'.repeat(2000),
+    });
+    faf(dir, 'init');
+    expect(String(fafOf(dir).project.type)).not.toMatch(/^mcp/);
+  });
+});
+
+describe('BRAKE: review — the ceiling counts the type\'s slots', () => {
+  test('cli without the enterprise markers: hosting None caps it at 11/12, out-of-type words cap nothing', () => {
+    const yaml = 'project:\n  name: acme\n  type: cli\nstack:\n  hosting: None\n  database: None\n  backend: N/A\n';
+    const c = scoreCeiling(yaml, { slots: { 'stack.hosting': 'empty', 'stack.database': 'empty', 'stack.backend': 'empty' } });
+    expect(c).toEqual({ ceiling: 91, causes: ["stack.hosting 'None'"] });
+  });
+
+  test('a typed 6W is the person\'s to fill: no cap', () => {
+    const yaml = 'project:\n  name: acme\n  type: mcp-stateless\nstack:\n  hosting: None\nhuman_context:\n  who: N/A\n';
+    const c = scoreCeiling(yaml, { slots: { 'stack.hosting': 'empty', 'human_context.who': 'empty' } });
+    expect(c).toEqual({ ceiling: 93, causes: ["stack.hosting 'None'"] });
   });
 });

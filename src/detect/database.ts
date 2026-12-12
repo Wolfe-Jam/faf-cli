@@ -1,18 +1,28 @@
 /**
- * The database a repo's manifest declares: a driver, client or ORM it depends
- * on. Read as text from the manifests at the root (package.json, pyproject.toml,
- * requirements*.txt, Pipfile, setup.py, Cargo.toml, go.mod, pom.xml,
- * build.gradle(.kts), *.csproj, Package.swift); nothing is run or installed.
+ * The database a repo's manifest declares: a driver, client or ORM among its
+ * runtime dependencies. Read as text from the root's manifests (and, for
+ * Rust, the main crate's Cargo.toml); nothing is run or installed. Only the
+ * dependency lists are read — never names, keywords, scripts, comments, or
+ * dev and test dependencies (they are for tests or tooling, not the server):
+ *   - package.json: `dependencies`, `optionalDependencies`;
+ *   - pyproject.toml: `[project] dependencies`, `[tool.poetry.dependencies]`;
+ *     setup.py / setup.cfg: `install_requires`; Pipfile: `[packages]`;
+ *     requirements.txt (not requirements-dev and the like);
+ *   - Cargo.toml: the main crate's non-optional `[dependencies]`;
+ *   - go.mod: `require`;
+ *   - pom.xml: `<dependency>` blocks not in test scope; Gradle: dependency
+ *     lines other than the test configurations;
+ *   - *.csproj: `PackageReference` (a package named after a known one counts:
+ *     `Npgsql.EntityFrameworkCore.PostgreSQL`);
+ *   - Package.swift: package URLs.
  *
  * `checked` lists the manifests read. A repo with no manifest faf reads has
  * nothing checked, so "no database" is not a fact there: callers decide
  * nothing from it (an `mcp` server stays `mcp`).
- *
- * package.json counts `dependencies` and `optionalDependencies` only: a
- * database in `devDependencies` is for tests or tooling, not the server.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
 import { join } from 'path';
+import { crateDependsOn, crateSource, mainCrate, tableText } from './cargo.js';
 
 export interface DatabaseFact {
   /** The database it names, for the `database` slot (`PostgreSQL`). */
@@ -96,16 +106,88 @@ function readSmall(path: string): string | null {
 
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** The first name from `table` the text declares, matched by `pattern(name)`. */
-function firstIn(text: string, table: Record<string, string>, pattern: (n: string) => RegExp): [string, string] | null {
-  for (const [dep, name] of Object.entries(table)) {
-    if (pattern(escape(dep)).test(text)) {return [dep, name];}
-  }
-  return null;
+/** A Python distribution name, normalized (PEP 503): `Psycopg2_Binary` → `psycopg2-binary`. */
+const pyName = (s: string): string => s.trim().toLowerCase().replace(/[-_.]+/g, '-');
+
+/** The distribution name a requirement string starts with (`SQLAlchemy[asyncio]>=2` → `sqlalchemy`). */
+function requirementName(req: string): string | null {
+  const m = req.trim().match(/^([A-Za-z0-9][A-Za-z0-9._-]*)/);
+  return m ? pyName(m[1]) : null;
 }
 
-/** A Python requirement name, as it sits in pyproject, requirements or Pipfile. */
-const pyRequirement = (n: string): RegExp => new RegExp(`(^|[\\s"'\\[,])${n}(\\[[^\\]]*\\])?\\s*([<>=!~;,"'\\]]|$)`, 'im');
+/** The quoted strings of the TOML/Python list that follows `key =` (multi-line). */
+function listAfter(text: string, key: RegExp): string[] {
+  const m = key.exec(text);
+  if (!m) {return [];}
+  const open = text.indexOf('[', m.index + m[0].length - 1);
+  if (open < 0) {return [];}
+  // The strings up to the list's own `]`: a `]` inside a string
+  // (`"SQLAlchemy[asyncio]"`) is not the end, and a `#` comment is skipped.
+  const out: string[] = [];
+  let i = open + 1;
+  while (i < text.length && text[i] !== ']') {
+    const c = text[i];
+    if (c === '#') {
+      const nl = text.indexOf('\n', i);
+      i = nl < 0 ? text.length : nl;
+    } else if (c === '"' || c === "'") {
+      const end = text.indexOf(c, i + 1);
+      if (end < 0) {break;}
+      out.push(text.slice(i + 1, end));
+      i = end + 1;
+    } else {
+      i++;
+    }
+  }
+  return out;
+}
+
+/** The keys of a TOML table (`[packages]`), comments left out. */
+function tableKeys(text: string, table: string): string[] {
+  const body = tableText(text, table) ?? '';
+  return [...body.matchAll(/^\s*["']?([A-Za-z0-9][A-Za-z0-9._-]*)["']?\s*=/gm)].map(x => x[1]);
+}
+
+/** The Python requirement names a manifest declares at runtime. */
+function pythonRequirements(file: string, text: string): string[] {
+  const names: (string | null)[] = [];
+  if (file === 'pyproject.toml') {
+    const project = tableText(text, 'project') ?? '';
+    names.push(...listAfter(project, /^\s*dependencies\s*=/m).map(requirementName));
+    names.push(...tableKeys(text, 'tool.poetry.dependencies').map(pyName));
+  } else if (file === 'setup.py') {
+    names.push(...listAfter(text, /install_requires\s*=/).map(requirementName));
+  } else if (file === 'setup.cfg') {
+    const options = tableText(text, 'options') ?? '';
+    const m = options.match(/^install_requires\s*=([\s\S]*?)(?=^\S|$(?![\s\S]))/m);
+    if (m) {names.push(...m[1].split('\n').map(l => requirementName(l.replace(/#.*/, ''))));}
+  } else if (file === 'Pipfile') {
+    names.push(...tableKeys(text, 'packages').map(pyName));
+  } else {
+    for (const line of text.split('\n')) {
+      const req = line.replace(/(^|\s)#.*$/, '').trim();
+      if (req && !req.startsWith('-')) {names.push(requirementName(req));}
+    }
+  }
+  return names.filter((n): n is string => n !== null && n !== 'python');
+}
+
+/** pom.xml with its comments and test-scope `<dependency>` blocks left out. */
+function pomRuntime(text: string): string {
+  const plain = text.replace(/<!--[\s\S]*?-->/g, '');
+  return [...plain.matchAll(/<dependency>[\s\S]*?<\/dependency>/g)]
+    .map(m => m[0])
+    .filter(block => !/<scope>\s*test\s*<\/scope>/.test(block))
+    .join('\n');
+}
+
+/** A Gradle build's dependency lines, comments and test configurations left out. */
+function gradleRuntime(text: string): string {
+  return text.replace(/\/\*[\s\S]*?\*\//g, '').split('\n')
+    .map(l => l.replace(/(^|\s)\/\/.*$/, ''))
+    .filter(l => !/^\s*(test|androidTest|testFixtures)\w*\s*[(\s"']/.test(l))
+    .join('\n');
+}
 
 /** The database the root's manifests declare, and the manifests read. */
 export function detectDatabase(dir: string): DatabaseCheck {
@@ -124,53 +206,64 @@ export function detectDatabase(dir: string): DatabaseCheck {
     } catch { /* not JSON: nothing declared */ }
   }
 
-  const pyFiles = ['pyproject.toml', 'setup.py', 'setup.cfg', 'Pipfile'];
   let names: string[] = [];
   try { names = readdirSync(dir); } catch { names = []; }
-  pyFiles.push(...names.filter(n => /^requirements.*\.txt$/i.test(n)).sort());
-  for (const file of pyFiles) {
+  const python = new Map(Object.entries(PYTHON).map(([k, v]) => [pyName(k), [k, v] as const]));
+  for (const file of ['pyproject.toml', 'setup.py', 'setup.cfg', 'Pipfile', 'requirements.txt']) {
     const text = readSmall(join(dir, file));
     if (text === null) {continue;}
     checked.push(file);
-    const found = firstIn(text, PYTHON, pyRequirement);
-    if (found) {return hit(found[0], found[1], file);}
+    for (const req of pythonRequirements(file, text)) {
+      const found = python.get(req);
+      if (found) {return hit(found[0], found[1], file);}
+    }
   }
 
-  const cargo = readSmall(join(dir, 'Cargo.toml'));
-  if (cargo !== null) {
-    checked.push('Cargo.toml');
-    const found = firstIn(cargo, RUST, n => new RegExp(`^\\s*${n}\\s*=`, 'm'));
-    if (found) {return hit(found[0], found[1], 'Cargo.toml');}
+  const crate = mainCrate(dir);
+  if (crate) {
+    checked.push(crateSource(crate));
+    for (const [dep, name] of Object.entries(RUST)) {
+      if (crateDependsOn(crate, [dep])) {return hit(dep, name, crateSource(crate));}
+    }
   }
 
   const gomod = readSmall(join(dir, 'go.mod'));
   if (gomod !== null) {
     checked.push('go.mod');
-    const found = firstIn(gomod, GO, n => new RegExp(`(^|\\s)${n}(/v\\d+)?\\s+v`, 'm'));
-    if (found) {return hit(found[0], found[1], 'go.mod');}
+    const plain = gomod.split('\n').map(l => l.replace(/(^|\s)\/\/.*$/, '')).join('\n');
+    for (const [dep, name] of Object.entries(GO)) {
+      if (new RegExp(`(^|\\s)${escape(dep)}(/v\\d+)?\\s+v`, 'm').test(plain)) {return hit(dep, name, 'go.mod');}
+    }
   }
 
   for (const file of ['pom.xml', 'build.gradle', 'build.gradle.kts']) {
     const text = readSmall(join(dir, file));
     if (text === null) {continue;}
     checked.push(file);
-    const found = firstIn(text, JVM, n => new RegExp(n));
-    if (found) {return hit(found[0], found[1], file);}
+    const runtime = file === 'pom.xml' ? pomRuntime(text) : gradleRuntime(text);
+    for (const [dep, name] of Object.entries(JVM)) {
+      if (runtime.includes(dep)) {return hit(dep, name, file);}
+    }
   }
 
   for (const file of names.filter(n => n.endsWith('.csproj')).sort()) {
     const text = readSmall(join(dir, file));
     if (text === null) {continue;}
     checked.push(file);
-    const found = firstIn(text, DOTNET, n => new RegExp(`Include\\s*=\\s*"${n}"`, 'i'));
-    if (found) {return hit(found[0], found[1], file);}
+    const refs = [...text.replace(/<!--[\s\S]*?-->/g, '').matchAll(/PackageReference\s+Include\s*=\s*"([^"]+)"/gi)].map(m => m[1].toLowerCase());
+    for (const [dep, name] of Object.entries(DOTNET)) {
+      const key = dep.toLowerCase();
+      if (refs.some(r => r === key || r.startsWith(`${key}.`))) {return hit(dep, name, file);}
+    }
   }
 
   const swift = existsSync(join(dir, 'Package.swift')) ? readSmall(join(dir, 'Package.swift')) : null;
   if (swift !== null) {
     checked.push('Package.swift');
-    const found = firstIn(swift, SWIFT, n => new RegExp(`/${n}(\\.git)?"`));
-    if (found) {return hit(found[0], found[1], 'Package.swift');}
+    const plain = swift.split('\n').map(l => l.replace(/(^|\s)\/\/.*$/, '')).join('\n');
+    for (const [dep, name] of Object.entries(SWIFT)) {
+      if (new RegExp(`/${escape(dep)}(\\.git)?"`).test(plain)) {return hit(dep, name, 'Package.swift');}
+    }
   }
 
   return { database: null, checked };

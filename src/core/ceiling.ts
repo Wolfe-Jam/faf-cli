@@ -3,10 +3,13 @@
  * 2026-12-12): "N% is the highest score possible while these stay", one
  * line per cause, then the three ways out.
  *
- * A cause is a slot the file's app-type counts where a person typed words
- * (`None`, `N/A`, `unknown`): it counts as empty, and faf never writes over a
- * person's words without a repo fact. The ceiling is the slots the type
- * counts, less the causes, over the slots it counts, rounded down.
+ * A cause is a tech slot the file's app-type counts where a person typed
+ * words (`None`, `N/A`, `unknown`): it counts as empty, and faf never writes
+ * over a person's words without a repo fact. (A 6W is the person's to fill,
+ * so it is no cap.) The ceiling is the slots the type counts, less the
+ * causes, over the slots the type counts — the type's own count, not the
+ * kernel's markers, so it holds once `faf auto` has set the markers —
+ * rounded down.
  *
  * A `slotignored` written by hand into a slot the type counts is not a
  * ceiling: the kernel drops it (it counts markers, never the type), and
@@ -23,7 +26,7 @@ import type { ScoreResult } from './types.js';
 export interface ScoreCeiling {
   /** The highest score the file can reach as it stands. */
   ceiling: number;
-  /** One line per cause: `stack.database: slotignored by hand, but mcp-database counts it`. */
+  /** Each slot that caps the score, with its words: `stack.database 'None'`. */
   causes: string[];
 }
 
@@ -32,6 +35,8 @@ export const CEILING_WAYS_OUT = 'Fix it yourself, ask your AI, or report it to t
 
 interface SlotOverrides {
   type: string;
+  /** How many slots the type counts. */
+  counted: number;
   /** Slots the type counts that say `slotignored` in the file. */
   handIgnored: string[];
   /** Slots the type counts that hold typed words, with the words. */
@@ -50,7 +55,7 @@ function overrides(yaml: string, result: Pick<ScoreResult, 'slots'>): SlotOverri
   }
   if (!isMapping(data) || !isMapping(data.project) || typeIsFallback(yaml)) {return null;}
   const type = data.project.type;
-  const found: SlotOverrides = { type: String(type), handIgnored: [], typed: [] };
+  const found: SlotOverrides = { type: String(type), counted: SLOTS.filter(s => appTypeUsesSlot(type, s) === true).length, handIgnored: [], typed: [] };
   for (const slot of SLOTS) {
     if (slot.category === 'human' || appTypeUsesSlot(type, slot) !== true) {continue;}
     const [section, field] = slot.path.split('.');
@@ -67,11 +72,11 @@ function overrides(yaml: string, result: Pick<ScoreResult, 'slots'>): SlotOverri
 }
 
 /** The ceiling, or null when 100% is in reach (or the type decides nothing). */
-export function scoreCeiling(yaml: string, result: Pick<ScoreResult, 'slots' | 'active'>): ScoreCeiling | null {
+export function scoreCeiling(yaml: string, result: Pick<ScoreResult, 'slots'>): ScoreCeiling | null {
   const o = overrides(yaml, result);
-  if (o === null || o.typed.length === 0 || result.active <= 0) {return null;}
-  const ceiling = Math.floor((100 * (result.active - o.typed.length)) / result.active);
-  const causes = o.typed.map(([path, words]) => `${path}: says '${words}', but ${o.type} counts it`);
+  if (o === null || o.typed.length === 0 || o.counted <= 0) {return null;}
+  const ceiling = Math.floor((100 * (o.counted - o.typed.length)) / o.counted);
+  const causes = o.typed.map(([path, words]) => `${path} '${words}'`);
   return ceiling < 100 ? { ceiling, causes } : null;
 }
 
@@ -82,15 +87,14 @@ export function handIgnoredLines(yaml: string, result: Pick<ScoreResult, 'slots'
   return o.handIgnored.map(path => `${path} says slotignored, but ${o.type} counts it: faf auto sets it from the type`);
 }
 
-/** The notes under a score: the typed-words hints (each names its slot), a
- *  line for each `slotignored` written by hand into a slot the type counts,
- *  and, when the typed words cap the score, the ceiling and the three ways
- *  out. */
-export function scoreNotes(yaml: string, result: Pick<ScoreResult, 'slots' | 'active'>, hints: string[]): string[] {
+/** The notes under a score: the typed-words hints, a line for each
+ *  `slotignored` written by hand into a slot the type counts, and, when typed
+ *  words cap the score, the ceiling (naming its slots) and the three ways out. */
+export function scoreNotes(yaml: string, result: Pick<ScoreResult, 'slots'>, hints: string[]): string[] {
   const c = scoreCeiling(yaml, result);
   return [
     ...hints,
     ...handIgnoredLines(yaml, result),
-    ...(c ? [`${c.ceiling}% is the highest score possible while the typed words above stay.`, CEILING_WAYS_OUT] : []),
+    ...(c ? [`${c.ceiling}% is the highest score possible while these stay: ${c.causes.join(', ')}.`, CEILING_WAYS_OUT] : []),
   ];
 }

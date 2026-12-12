@@ -113,7 +113,7 @@ export function updateExistingFaf(dir: string, existing: Record<string, unknown>
   const { project: _prose, human_context: _sixWs, ...fileFacts } = interrogateRepo(dir);
   const withInterrogated = fillEmpties(base, fileFacts as Record<string, unknown>);
   const merged = fillEmpties(withInterrogated, blankIntent(detected));
-  const filled = narrowMcp(useFileSlotNames(fillEmpties(merged, turboCatSlots(dir) as Record<string, unknown>), base), dir, facts);
+  const filled = narrowMcp(useFileSlotNames(fillEmpties(merged, turboCatSlots(dir) as Record<string, unknown>), base), base, dir, facts);
   const decided = scoredNamesInStep(appTypeIsFact(existing, base, detected)
     ? applyAppType(keepNotApplicable(filled, base), base, facts)
     : keepNotApplicable(filled, base), base);
@@ -122,20 +122,29 @@ export function updateExistingFaf(dir: string, existing: Record<string, unknown>
   return markAsFill(carryFafSource(existing, decided));
 }
 
-/** An MCP type the file declares (`mcp`, or a variant) takes the variant
- *  the repo's facts give (database.ts): `mcp-database` when a database is
- *  declared, `mcp-stateless` when the manifests declare none. A variant
- *  follows the facts when they change; with no manifest read, the type stays.
- *  The reason goes in `# found:`. Any other type is the file's. */
-function narrowMcp(filled: Record<string, unknown>, dir: string, facts: Record<string, string>): Record<string, unknown> {
+/** An MCP type the file declares takes its variant from the repo's facts
+ *  (database.ts):
+ *   - `mcp` narrows to `mcp-database` (a database declared) or
+ *     `mcp-stateless` (the manifests declare none);
+ *   - `mcp-stateless` becomes `mcp-database` when a database appears;
+ *   - a variant is never moved back to `mcp-stateless`: a database the
+ *     manifests don't name (`node:sqlite`, a cloud store) is the person's
+ *     fact, and no driver is not proof of no database.
+ *  With no manifest read, the type stays. The reason goes in `# found:`,
+ *  unless the file keeps a `_meta` of its own. Any other type is the file's. */
+function narrowMcp(filled: Record<string, unknown>, base: Record<string, unknown>, dir: string, facts: Record<string, string>): Record<string, unknown> {
   const own = fieldAt(filled, 'project.type');
   if (typeof own !== 'string' || !MCP_TYPES.has(own.trim())) {return filled;}
   const narrowed = narrowMcpType('mcp', detectDatabase(dir), facts.database || undefined);
-  if (narrowed.type === 'mcp' || narrowed.type === own.trim()) {return filled;}
+  const from = own.trim();
+  const moves = from === 'mcp' ? narrowed.type !== 'mcp' : from === 'mcp-stateless' && narrowed.type === 'mcp-database';
+  if (!moves) {return filled;}
   const out = { ...filled };
   putField(out, 'project.type', narrowed.type);
-  const meta = isMapping(out._meta) ? out._meta : {};
-  out._meta = { ...meta, found: narrowed.note ? [narrowed.note] : [] };
+  if (!('_meta' in base)) {
+    const meta = isMapping(out._meta) ? out._meta : {};
+    out._meta = { ...meta, found: narrowed.note ? [narrowed.note] : [] };
+  }
   return out;
 }
 

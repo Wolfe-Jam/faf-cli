@@ -1,5 +1,6 @@
 import { join } from 'path';
-import { mainCrate, crateDependsOn, crateHasBin, crateIsLib, crateMainOnly, crateSource, crateWebFramework, RUST_DESKTOP } from './cargo.js';
+import { mainCrate, crateDependencyText, crateDependsOn, crateHasBin, crateIsLib, crateMainOnly, crateSource, crateWebFramework, RUST_DESKTOP } from './cargo.js';
+import type { CargoCrate } from './cargo.js';
 import { readRepoDir, readRepoFile, repoExists, statRepoFile, withRepoRoot } from '../core/safe-write.js';
 import type { DetectedFramework, Signal } from '../core/types.js';
 import { NO_CLASSIFYING_SIGNALS } from '../core/slots.js';
@@ -775,9 +776,10 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
   }
 
   // A Rust MCP server: the app crate builds a binary and depends on rmcp, the
-  // official Rust MCP SDK.
+  // official Rust MCP SDK, with its `server` feature (on by default). A
+  // program that uses rmcp only as a client (an agent, a CLI) is not a server.
   const mcpCrate = mainCrate(dir);
-  if (mcpCrate && (crateHasBin(mcpCrate) || crateMainOnly(dir, mcpCrate)) && crateDependsOn(mcpCrate, ['rmcp']) && twin('Rust', `${crateSource(mcpCrate)} rmcp`)) {
+  if (mcpCrate && (crateHasBin(mcpCrate) || crateMainOnly(dir, mcpCrate)) && rmcpServer(mcpCrate) && twin('Rust', `${crateSource(mcpCrate)} rmcp`)) {
     found.push(`${crateSource(mcpCrate)} rmcp (MCP server)`);
     return { type: 'mcp', found };
   }
@@ -1453,4 +1455,16 @@ export function detectTechStack(
   }
 
   return stack;
+}
+
+/** The crate depends on rmcp with its `server` feature: named in `features`,
+ *  or on by default (default features kept and no `client`-only list). */
+function rmcpServer(crate: CargoCrate): boolean {
+  const text = crateDependencyText(crate, 'rmcp');
+  if (text === null) {return false;}
+  const listed = text.match(/features\s*=\s*\[([^\]]*)\]/);
+  const features = listed ? [...listed[1].matchAll(/["']([^"']+)["']/g)].map(m => m[1]) : [];
+  if (features.includes('server')) {return true;}
+  if (/default-features\s*=\s*false/.test(text)) {return false;}
+  return !features.includes('client');
 }

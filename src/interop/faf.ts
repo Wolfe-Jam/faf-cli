@@ -305,7 +305,9 @@ function applyFafData(doc: Document, data: FafData, path: string): void {
   const map = isMap(root) ? root : doc.createNode({});
   doc.contents = map;
   mergeData(doc, map, before, fileHasMeta ? { ...data } : rest);
-  if (!fileHasMeta) {addFoundRationale(doc, meta?.found, typeBefore);}
+  // With a `_meta` of the file's own, faf writes no reason, but still drops
+  // its own stale `# found:` when this write changed the type.
+  addFoundRationale(doc, fileHasMeta ? undefined : meta?.found, typeBefore);
 }
 
 /** `data` as applyFafData writes it: faf's runtime `_meta` left out unless
