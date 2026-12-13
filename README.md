@@ -286,7 +286,7 @@ src/
 bun run test                   # the full suite: WJTTC tiers + e2e
 ```
 
-3,139 tests run on every pull request and push to main, on Ubuntu and macOS; Windows runs them too, and Node 22 / 24 jobs smoke-test the build and the packed CLI.
+3,395 tests run on every pull request and push to main, on Ubuntu and macOS; Windows runs them too, and Node 22 / 24 jobs smoke-test the build and the packed CLI.
 
 - **WJTTC Build Resilience** — regression classes locked.
 - **WJTTC Kernel Stress** — WASM kernel boundary tests.
