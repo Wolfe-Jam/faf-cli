@@ -154,20 +154,19 @@ faf memory etch "a durable fact" --id my-fact
 faf memory show
 ```
 
-### What's New in v8.16.0 — The Root Edition
+### What's New in v8.17.0 — The MCP Variant Edition
 
-**project.faf is created only in the repo's root folder, and its language and type come from the code itself.**
+**`mcp` narrows to `mcp-stateless` or `mcp-database` from the repo's facts, and for every type the app type owns the slots: `faf score` says when 100% is out of reach.**
 
-- **project.faf lives in the repo's root folder** ([#331](https://github.com/Wolfe-Jam/faf-cli/pull/331)): in a git repo, its top-level folder (or a package inside it with its own manifest); otherwise the folder you're in, never home, `/` or a folder of projects like `~/Projects`. `faf init`, `faf auto` and `faf conductor import` refuse anywhere else and say where the root is.
-- **`faf git <url>` prints the `.faf`** and its score; `--output` saves it, so another repo's context is never written as yours.
-- **Language from the bytes of code** ([#326](https://github.com/Wolfe-Jam/faf-cli/pull/326)): the manifest's language stands when the code backs it; otherwise the language with the most code wins, with the reason in `# found:`.
-- **A stray file is a hint, not the type** ([#327](https://github.com/Wolfe-Jam/faf-cli/pull/327), [#328](https://github.com/Wolfe-Jam/faf-cli/pull/328)): a manifest sets the type only when the code backs it; a Rust crate with a binary is `cli`, a README of links is `documentation`.
-- **The build tool the build script runs** ([#330](https://github.com/Wolfe-Jam/faf-cli/pull/330)): `tsc -b && vite build` is Vite, a framework beats an orchestrator, and `package.json` fills `test` and `lint` only in a JavaScript project (django no longer gets `npm run test`).
-- **`faf hash`** ([#325](https://github.com/Wolfe-Jam/faf-cli/pull/325)): the facts hash as open code, `v1:<sha256>`, the value fafHub keeps for each version. And `fetchRepoArchive` ([#324](https://github.com/Wolfe-Jam/faf-cli/pull/324)): `faf git`'s fetch with no git, for a Worker.
+- **MCP server variants** ([#338](https://github.com/Wolfe-Jam/faf-cli/pull/338)): a database driver, client or ORM among a manifest's runtime dependencies makes an MCP server `mcp-database` (17 slots, `database` filled from the fact); none makes it `mcp-stateless` (15 slots). `# found:` says which: `mcp-stateless: no database in package.json`.
+- **More MCP servers found**: from the v2 TypeScript SDK (`@modelcontextprotocol/server`) and from Rust's `rmcp` with its `server` feature; a client-only use is not a server.
+- **`slotignored` comes only from the app type**: one written by hand into a slot the type counts is opened by `faf auto`, and `faf edit project.type` sets the slots for the new type.
+- **`faf score` says when 100% is out of reach**: `94% is the highest score possible while these stay: stack.hosting 'None'.`, then `Fix it yourself, ask your AI, or report it to team@faf.one`.
+- **`fetchRepoArchive` mode B** ([#337](https://github.com/Wolfe-Jam/faf-cli/pull/337)): opt-in `fill` brings in the package manifests a cut-short read missed, at the same commit.
 
-#### v8.15.0 — The Every Command Edition
+#### v8.16.0 — The Root Edition
 
-**Every stack faf-cli reads now gets its build, test and lint commands from what the repo declares, run with its own tools** ([#318](https://github.com/Wolfe-Jam/faf-cli/pull/318)): `pnpm run`, `uv run pytest`, `./mvnw test`, `dotnet test`, `bundle exec rspec`, `swift test`, `dart test`.
+**project.faf is created only in the repo's root folder, and its language and type come from the code itself** ([#331](https://github.com/Wolfe-Jam/faf-cli/pull/331)): `faf init` and `faf auto` refuse anywhere else and say where the root is; `faf git <url>` prints, never writes another repo's context as yours.
 
 Earlier editions: [CHANGELOG.md](./CHANGELOG.md) · [Releases](https://github.com/Wolfe-Jam/faf-cli/releases)
 
@@ -230,6 +229,7 @@ For a specific agent: [Grok, xAI & Cursor 👀](docs/faf-cli-for-agents.md) · [
 
 Pivotal releases — full history in [CHANGELOG.md](./CHANGELOG.md):
 
+- **v8.17 — MCP Variant** — `mcp` narrows to `mcp-stateless` or `mcp-database` from the facts; the app type owns the slots.
 - **v8.16 — Root** — project.faf only in the repo's root folder; language and type from the code itself.
 - **v8.15 — Every Command** — build, test and lint commands for every stack, from what the repo declares, run with its own tools.
 - **v8.14 — Every Stack** — Python and every stack read from what the manifest declares: name, type, description.
