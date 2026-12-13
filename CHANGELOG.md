@@ -1,5 +1,5 @@
 <!-- faf: faf-cli | TypeScript | cli | CLI for the .faf format — IANA-registered AI context that versions with your code -->
-<!-- faf: doc=changelog | latest=v8.15.0 | canonical=project.faf | family=FAF -->
+<!-- faf: doc=changelog | latest=v8.17.0 | canonical=project.faf | family=FAF -->
 
 # Changelog
 
@@ -8,13 +8,16 @@ All notable changes to faf-cli will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [8.17.0] - 2026-12-13 — The MCP Variant Edition
+
+`mcp` narrows to `mcp-stateless` or `mcp-database` from the repo's facts, and for every type the app type owns the slots: `faf score` says when 100% is out of reach.
 
 ### Added
 
 - **MCP server variants: `mcp-stateless` and `mcp-database`** ([#336](https://github.com/Wolfe-Jam/faf-cli/issues/336)). `faf init` and `faf auto` narrow `mcp` from the repo's facts: a database driver, client or ORM among a manifest's runtime dependencies (package.json `dependencies`; pyproject.toml, setup.py, setup.cfg, Pipfile, requirements.txt; the main crate's Cargo.toml; go.mod; pom.xml and Gradle outside test scope; .csproj; Package.swift) makes it `mcp-database` (17 slots, `database` filled from the fact); none makes it `mcp-stateless` (15 slots: database and connection are left out). `# found:` says which (`mcp-stateless: no database in package.json`). With no manifest faf reads, the type stays `mcp`. A database that appears later moves `mcp-stateless` to `mcp-database`; faf never moves a variant back to `mcp-stateless`, because a database no manifest names (`node:sqlite`, a cloud store) is the person's fact.
 - **An MCP server is found from the v2 TypeScript SDK** (`@modelcontextprotocol/server`) **and from Rust's `rmcp`** (a crate with a binary that depends on it with its `server` feature; a client-only use is not a server).
 - **`faf score` says when 100% is out of reach.** Words typed into a tech slot the type counts (`None`, `N/A`) cap the score while they stay: `94% is the highest score possible while these stay: stack.database 'None'.`, then `Fix it yourself, ask your AI, or report it to team@faf.one`.
+- **`fetchRepoArchive` mode B: `fill`** ([#337](https://github.com/Wolfe-Jam/faf-cli/pull/337)). Opt-in for `faf-cli/fetch-archive`: when the read budget cuts a read short, the package manifests it didn't reach are filled in at the archive's commit (GitHub's tree API, then one download each), through the same path guards, within `maxFillFiles` / `maxFillBytes`. `filled` names them; `truncated` stays set, because the rest of the repo was not read.
 
 ### Changed
 
