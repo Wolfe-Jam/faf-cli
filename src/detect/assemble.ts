@@ -9,11 +9,13 @@
  */
 
 import { detectStack, detectStackWithFacts } from './stack.js';
+import { detectDatabase, narrowMcpType } from './database.js';
 import { interrogateRepo } from '../interrogate/index.js';
 import { turboCatSlots } from './turbo-cat.js';
 import {
   APP_TYPE_ADDS,
   APP_TYPE_CATEGORIES,
+  MCP_TYPES,
   NO_CLASSIFYING_SIGNALS,
   SLOTS,
   SLOT_BY_PATH,
@@ -111,13 +113,39 @@ export function updateExistingFaf(dir: string, existing: Record<string, unknown>
   const { project: _prose, human_context: _sixWs, ...fileFacts } = interrogateRepo(dir);
   const withInterrogated = fillEmpties(base, fileFacts as Record<string, unknown>);
   const merged = fillEmpties(withInterrogated, blankIntent(detected));
-  const filled = useFileSlotNames(fillEmpties(merged, turboCatSlots(dir) as Record<string, unknown>), base);
+  const filled = narrowMcp(useFileSlotNames(fillEmpties(merged, turboCatSlots(dir) as Record<string, unknown>), base), base, dir, facts);
   const decided = scoredNamesInStep(appTypeIsFact(existing, base, detected)
     ? applyAppType(keepNotApplicable(filled, base), base, facts)
     : keepNotApplicable(filled, base), base);
   // The result is the read `existing` came from, filled: writeFaf checks it
   // against that read, so an edit made while detection ran is never written over.
   return markAsFill(carryFafSource(existing, decided));
+}
+
+/** An MCP type the file declares takes its variant from the repo's facts
+ *  (database.ts):
+ *   - `mcp` narrows to `mcp-database` (a database declared) or
+ *     `mcp-stateless` (the manifests declare none);
+ *   - `mcp-stateless` becomes `mcp-database` when a database appears;
+ *   - a variant is never moved back to `mcp-stateless`: a database the
+ *     manifests don't name (`node:sqlite`, a cloud store) is the person's
+ *     fact, and no driver is not proof of no database.
+ *  With no manifest read, the type stays. The reason goes in `# found:`,
+ *  unless the file keeps a `_meta` of its own. Any other type is the file's. */
+function narrowMcp(filled: Record<string, unknown>, base: Record<string, unknown>, dir: string, facts: Record<string, string>): Record<string, unknown> {
+  const own = fieldAt(filled, 'project.type');
+  if (typeof own !== 'string' || !MCP_TYPES.has(own.trim())) {return filled;}
+  const narrowed = narrowMcpType('mcp', detectDatabase(dir), facts.database || undefined);
+  const from = own.trim();
+  const moves = from === 'mcp' ? narrowed.type !== 'mcp' : from === 'mcp-stateless' && narrowed.type === 'mcp-database';
+  if (!moves) {return filled;}
+  const out = { ...filled };
+  putField(out, 'project.type', narrowed.type);
+  if (!('_meta' in base)) {
+    const meta = isMapping(out._meta) ? out._meta : {};
+    out._meta = { ...meta, found: narrowed.note ? [narrowed.note] : [] };
+  }
+  return out;
 }
 
 /** True when the app-type the filled file will declare is a fact: a type the
@@ -262,6 +290,15 @@ function applyAppType(filled: Record<string, unknown>, base: Record<string, unkn
   return out;
 }
 
+/** `data` with its slots set by its own `project.type`, as `faf edit
+ *  project.type` saves it: a slot the type uses that says `slotignored` opens
+ *  (empty), and a slot it leaves out with no real value becomes `slotignored`.
+ *  Real values are kept; `faf auto` fills the opened slots from the repo. A
+ *  type faf does not know changes nothing. */
+export function slotsForType(data: Record<string, unknown>): Record<string, unknown> {
+  return applyAppType(data, data);
+}
+
 /** A slot the app-type uses takes no `slotignored` from detection: each name
  *  of it gets back what `base` had there (`''` when it had nothing). A slot
  *  the type adds by name (`added`) takes none from the file either. Then,
@@ -275,12 +312,12 @@ function keepUsedSlot(out: Record<string, unknown>, base: Record<string, unknown
   const real = (loc: string): boolean => !isPlaceholder(fieldAt(out, loc)) && !isSlotIgnored(fieldAt(out, loc));
   for (const loc of locs) {
     if (!isSlotIgnored(fieldAt(out, loc))) {continue;}
-    if (added) {
-      // A slot the type adds by name (APP_TYPE_ADDS) is required by name, so
-      // the file's own `slotignored` there contradicts the type: it opens
-      // (empty), or goes when the slot's other name holds a real value.
+    if (added || isSlotIgnored(fieldAt(base, loc))) {
+      // The type uses this slot, so the file's own `slotignored` there
+      // contradicts it (`slotignored` comes only from the app-type, #336): it
+      // opens (empty), or goes when the slot's other name holds a real value.
       putField(out, loc, locs.some(real) ? undefined : '');
-    } else if (!isSlotIgnored(fieldAt(base, loc))) {
+    } else {
       putField(out, loc, hasField(base, loc) ? fieldAt(base, loc) : '');
     }
   }
@@ -314,9 +351,8 @@ function liftScalarProject(data: Record<string, unknown>): Record<string, unknow
  *  the type, as `slotignored`. */
 function applySlotIgnore(seeded: Record<string, unknown>): void {
   const projectType = (seeded.project as { type?: string } | undefined)?.type ?? 'library';
-  const activeCategories = APP_TYPE_CATEGORIES[projectType] || APP_TYPE_CATEGORIES.library;
   for (const slot of SLOTS) {
-    if (activeCategories.includes(slot.category) || APP_TYPE_ADDS[projectType]?.has(slot.path)) {continue;}
+    if (appTypeUsesSlot(projectType, slot) ?? appTypeUsesSlot('library', slot)) {continue;}
     const [section, field] = slot.path.split('.');
     if (section === 'stack' && seeded.stack) {
       (seeded.stack as Record<string, string>)[field] = 'slotignored';

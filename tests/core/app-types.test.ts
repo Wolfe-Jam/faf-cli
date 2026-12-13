@@ -1,7 +1,7 @@
 /**
  * WJTTC — app-types canonical ladder (v6.6.0)
  *
- * ENGINE: locks the 27-type ladder, slot allocation, and the universal-
+ * ENGINE: locks the 29-type ladder, slot allocation, and the universal-
  *         category extension to small types (cli/library/mcp/frontend/
  *         data-science).
  *
@@ -29,9 +29,9 @@ const CATEGORY_SIZES: Record<SlotCategory, number> = {
   enterprise_ops: 3,
 };
 
-describe('WJTTC ENGINE: app-types canonical ladder (27 types)', () => {
-  test('exactly 27 types defined', () => {
-    expect(Object.keys(APP_TYPE_CATEGORIES).length).toBe(27);
+describe('WJTTC ENGINE: app-types canonical ladder (29 types)', () => {
+  test('exactly 29 types defined', () => {
+    expect(Object.keys(APP_TYPE_CATEGORIES).length).toBe(29);
   });
 
   test('all canonical types present', () => {
@@ -42,7 +42,7 @@ describe('WJTTC ENGINE: app-types canonical ladder (27 types)', () => {
       'skills', 'agent-plugin',
       'cli', 'library', 'sdk', 'wasm', 'html', 'server-card', 'skills-plugin',
       'frontend', 'website', 'mobile', 'app', 'extension',
-      'mcp', 'backend', 'data-science',
+      'mcp', 'mcp-database', 'mcp-stateless', 'backend', 'data-science',
       'fullstack', 'svelte', 'framework', 'monorepo-root',
       'mcpaas', 'saas',
       'enterprise',
@@ -78,6 +78,7 @@ describe('WJTTC ENGINE: per-type slot allocation', () => {
     app: 16,
     extension: 16,
     mcp: 17,
+    'mcp-database': 17,
     backend: 17,
     'data-science': 17,
     fullstack: 21,
@@ -97,6 +98,18 @@ describe('WJTTC ENGINE: per-type slot allocation', () => {
       expect(count).toBe(expectedCount);
     });
   }
+});
+
+describe('WJTTC ENGINE: the MCP variants (#336)', () => {
+  const used = (type: string) => SLOTS.filter(s => appTypeUsesSlot(type, s)).map(s => s.path);
+  test('mcp-stateless counts 15: mcp less database and connection', () => {
+    expect(used('mcp-stateless')).toHaveLength(15);
+    expect(used('mcp').filter(p => !used('mcp-stateless').includes(p))).toEqual(['stack.database', 'stack.connection']);
+  });
+  test('mcp and mcp-database count the same 17', () => {
+    expect(used('mcp-database')).toEqual(used('mcp'));
+    expect(used('mcp')).toHaveLength(17);
+  });
 });
 
 describe('WJTTC ENGINE: slots a type adds beyond its categories', () => {

@@ -305,7 +305,9 @@ function applyFafData(doc: Document, data: FafData, path: string): void {
   const map = isMap(root) ? root : doc.createNode({});
   doc.contents = map;
   mergeData(doc, map, before, fileHasMeta ? { ...data } : rest);
-  if (!fileHasMeta) {addFoundRationale(doc, meta?.found, typeBefore);}
+  // With a `_meta` of the file's own, faf writes no reason, but still drops
+  // its own stale `# found:` when this write changed the type.
+  addFoundRationale(doc, fileHasMeta ? undefined : meta?.found, typeBefore);
 }
 
 /** `data` as applyFafData writes it: faf's runtime `_meta` left out unless
@@ -317,12 +319,25 @@ function withoutRuntimeMeta(doc: Document, data: FafData): unknown {
   return rest;
 }
 
-/** `# found: …` next to `project.type` — only when this write filled it. */
+/** `# found: …` next to `project.type`: written when this write filled the
+ *  type. When this write changed a type the file had (`faf auto` narrowing
+ *  `mcp`, `faf edit project.type`), faf's own `# found:` note there no longer
+ *  says why: it is replaced with this write's reason, or dropped when there is
+ *  none. A comment of the user's own is never touched. */
 function addFoundRationale(doc: Document, found: string[] | undefined, typeBefore: unknown): void {
-  if (!found || found.length === 0 || !isPlaceholder(typeBefore)) {return;}
   const node = doc.getIn(['project', 'type'], true);
-  if (isScalar(node) && !isPlaceholder(node.value) && (node.comment === null || node.comment === undefined)) {
-    node.comment = ` found: ${found.join(' + ')}`;
+  if (!isScalar(node) || isPlaceholder(node.value)) {return;}
+  const reason = found && found.length > 0 ? ` found: ${found.join(' + ')}` : undefined;
+  const noComment = node.comment === null || node.comment === undefined;
+  if (isPlaceholder(typeBefore)) {
+    if (reason && noComment) {node.comment = reason;}
+    return;
+  }
+  if (node.value === typeBefore) {return;}
+  if (noComment) {
+    if (reason) {node.comment = reason;}
+  } else if (/^\s*found:/.test(node.comment as string)) {
+    node.comment = reason;
   }
 }
 

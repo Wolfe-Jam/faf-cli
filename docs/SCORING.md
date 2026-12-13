@@ -40,7 +40,8 @@ Work surfaces use ✪ for Trophy (not the social emoji 🏆). Sub-Trophy tiers u
 | `cli` · `library` · `sdk` · `wasm` · `html` · `server-card` | project, human, universal | 12 |
 | `skills-plugin` | project, human, universal + framework, runtime | 14 |
 | `frontend` · `website` · `mobile` · `app` · `extension` | project, frontend, human, universal | 16 |
-| `mcp` · `backend` · `data-science` | project, backend, human, universal | 17 |
+| `mcp-stateless` | project, backend, human, universal, less database and connection | 15 |
+| `mcp` · `mcp-database` · `backend` · `data-science` | project, backend, human, universal | 17 |
 | `fullstack` · `svelte` · `framework` | project, frontend, backend, universal, human | 21 |
 | `monorepo-root` | project, human, enterprise infra, app, ops | 21 |
 | `mcpaas` | project, backend, universal, human, enterprise app, ops | 24 |
@@ -48,6 +49,12 @@ Work surfaces use ✪ for Trophy (not the social emoji 🏆). Sub-Trophy tiers u
 | `enterprise` | all categories | 33 |
 
 An app-type that isn't in this table falls back to `library`.
+
+**MCP servers.** `faf init` and `faf auto` narrow `mcp` to its variant from the repo's facts: `mcp-database` when a manifest's runtime dependencies name a database driver, client or ORM (`pg`, `prisma`, `sqlalchemy`, `sqlx`, `Npgsql`, …), else `mcp-stateless`. The reason is in `# found:`. With no manifest faf reads, the type stays `mcp`. A variant you set is never moved back to `mcp-stateless`: set `mcp-database` yourself when your database is one no manifest names (`node:sqlite`, a cloud store).
+
+**`slotignored` comes only from the app-type.** A `slotignored` you write into a slot your type counts is not an opt-out: `faf score` names it, and `faf auto` opens it (filled from the repo when there is a fact). `faf edit project.type <type>` sets the slots for the new type as it saves.
+
+**When 100% is out of reach.** Words typed into a tech slot your type counts cap the score while they stay. `faf score` says so: `94% is the highest score possible while these stay: stack.database 'None'.`, then: fix it yourself, ask your AI, or report it to team@faf.one.
 
 **A file without the 12 enterprise markers** counts them as empty: 21 filled with no markers is 21 ÷ 33 = 64%. `faf init`, `faf auto` and `faf git` write the markers for you.
 

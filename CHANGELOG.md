@@ -8,6 +8,20 @@ All notable changes to faf-cli will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **MCP server variants: `mcp-stateless` and `mcp-database`** ([#336](https://github.com/Wolfe-Jam/faf-cli/issues/336)). `faf init` and `faf auto` narrow `mcp` from the repo's facts: a database driver, client or ORM among a manifest's runtime dependencies (package.json `dependencies`; pyproject.toml, setup.py, setup.cfg, Pipfile, requirements.txt; the main crate's Cargo.toml; go.mod; pom.xml and Gradle outside test scope; .csproj; Package.swift) makes it `mcp-database` (17 slots, `database` filled from the fact); none makes it `mcp-stateless` (15 slots: database and connection are left out). `# found:` says which (`mcp-stateless: no database in package.json`). With no manifest faf reads, the type stays `mcp`. A database that appears later moves `mcp-stateless` to `mcp-database`; faf never moves a variant back to `mcp-stateless`, because a database no manifest names (`node:sqlite`, a cloud store) is the person's fact.
+- **An MCP server is found from the v2 TypeScript SDK** (`@modelcontextprotocol/server`) **and from Rust's `rmcp`** (a crate with a binary that depends on it with its `server` feature; a client-only use is not a server).
+- **`faf score` says when 100% is out of reach.** Words typed into a tech slot the type counts (`None`, `N/A`) cap the score while they stay: `94% is the highest score possible while these stay: stack.database 'None'.`, then `Fix it yourself, ask your AI, or report it to team@faf.one`.
+
+### Changed
+
+- **`slotignored` comes only from the app-type** ([#336](https://github.com/Wolfe-Jam/faf-cli/issues/336)). A `slotignored` written by hand into a slot the type counts is no longer kept: `faf auto` opens it (filled from the repo when there is a fact), and `faf score` names it until then (`stack.database says slotignored, but mcp counts it: faf auto sets it from the type`). The scoring kernel is unchanged: it counts the markers in the file, so every FAF app gives the same score.
+- **`faf edit project.type <type>` sets the slots for the new type**: the slots it counts open, the ones it leaves out become `slotignored`, real values stay, and faf's old `# found:` note on the type line goes. Before, the old type's `slotignored` stayed, so the score kept the old type's count.
+- **A database driver in the manifest is a fact for the `database` slot** in every app-type, not only an ORM faf knew (Prisma, Drizzle, TypeORM, Mongoose).
+
 ## [8.16.0] - 2026-12-10 — The Root Edition
 
 project.faf is created only in the repo's root folder, and its language and type come from the code itself.
