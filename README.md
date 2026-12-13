@@ -25,15 +25,15 @@ One IANA-registered `.faf` file ([`application/vnd.faf+yaml`](https://www.iana.o
 </div>
 
 ```bash
-npx faf-cli auto
+bunx faf-cli auto
 ```
 
-Then `npx faf-cli export` writes `AGENTS.md` and the rest ([How it works](#how-it-works)).
+Then `bunx faf-cli export` writes `AGENTS.md` and the rest ([How it works](#how-it-works)).
 
-Node 22+ · also `bunx faf-cli auto` · [faf.one](https://faf.one) · [docs.faf.one](https://docs.faf.one)
+Bun, or Node 22+ with `npx faf-cli auto` · [faf.one](https://faf.one) · [docs.faf.one](https://docs.faf.one)
 
-- **From your real stack:** `npx faf-cli auto` fills `project.faf` from the repo and scores how ready it is for AI.
-- **One file, every agent:** `npx faf-cli export` and `npx faf-cli sync` write `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules` and GitHub Copilot's instructions from it.
+- **From your real stack:** `bunx faf-cli auto` fills `project.faf` from the repo and scores how ready it is for AI.
+- **One file, every agent:** `bunx faf-cli export` and `bunx faf-cli sync` write `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules` and GitHub Copilot's instructions from it.
 - **Git-native:** the context travels with every clone, fork and checkout.
 
 ⭐ [Star faf-cli on GitHub](https://github.com/Wolfe-Jam/faf-cli) if it saves you re-explaining your project to an agent.
@@ -44,9 +44,9 @@ Node 22+ · also `bunx faf-cli auto` · [faf.one](https://faf.one) · [docs.faf.
 
 | Step | Run | You get |
 |------|-----|---------|
-| **1. Detect** | `npx faf-cli auto` | `project.faf` with your stack detected and scored, plus suggestions for the goal and six W's |
-| **2. Confirm** | `npx faf-cli go` | each suggestion in gray: Tab to edit, Enter to confirm. Only what you confirm is written |
-| **3. Write** | `npx faf-cli export` · `npx faf-cli sync` | `AGENTS.md`, `GEMINI.md`, `.cursorrules` and Copilot's instructions · `CLAUDE.md`, importing `AGENTS.md` |
+| **1. Detect** | `bunx faf-cli auto` | `project.faf` with your stack detected and scored, plus suggestions for the goal and six W's |
+| **2. Confirm** | `bunx faf-cli go` | each suggestion in gray: Tab to edit, Enter to confirm. Only what you confirm is written |
+| **3. Write** | `bunx faf-cli export` · `bunx faf-cli sync` | `AGENTS.md`, `GEMINI.md`, `.cursorrules` and Copilot's instructions · `CLAUDE.md`, importing `AGENTS.md` |
 
 <div align="center">
 
