@@ -1,5 +1,5 @@
 <!-- faf: faf-cli | TypeScript | cli | CLI for the .faf format — IANA-registered AI context that versions with your code -->
-<!-- faf: doc=changelog | latest=v8.17.0 | canonical=project.faf | family=FAF -->
+<!-- faf: doc=changelog | latest=v8.17.1 | canonical=project.faf | family=FAF -->
 
 # Changelog
 
@@ -7,6 +7,22 @@ All notable changes to faf-cli will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [8.17.1] - 2026-12-16
+
+`fetchRepoArchive`'s opt-in `fill` gives the facts a full read gives, within its caps, and says what it left out.
+
+### Fixed
+
+- **Mode B fill** ([#343](https://github.com/Wolfe-Jam/faf-cli/pull/343); #337 shipped in 8.17.0 before its review fixes). Nothing in faf-cli passes `fill: true` yet, so no command's output changes.
+  - Every crate's `src/lib.rs` and `src/main.rs` come with its `Cargo.toml` (lib first), so a crate with a binary stays a `cli`; the folder named like the repo comes first.
+  - Every try counts against `maxFillFiles`, every body read is capped, and a 403 or 429 stops the fill.
+  - `emptied` is marked from the bytes received, and a file the disk refuses is skipped, not the whole read.
+  - New `fillNote` says what the fill left out (`null` when nothing).
+
+### Changed
+
+- **The README leads with `bunx`** ([#342](https://github.com/Wolfe-Jam/faf-cli/pull/342)); `npx` is the Node line.
 
 ## [8.17.0] - 2026-12-13 — The MCP Variant Edition
 
