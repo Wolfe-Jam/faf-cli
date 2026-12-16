@@ -445,14 +445,24 @@ function safeParts(path: string): string[] | null {
   return bad ? null : parts;
 }
 
+/** A file to fill; `needs` is a file that must be on disk first (else it is skipped). */
+interface Wanted {
+  parts: string[];
+  size: number;
+  needs?: string;
+}
+
 /**
- * What to fill, in order: the package manifests the read didn't write, those
- * in a folder named like the repo first (its app: turborepo's
- * crates/turborepo), then shallowest, then by path. Each Cargo.toml brings the
- * entry files beside it that decide program or library (CRATE_ENTRY_FILES).
- * Regular files only (no links, no submodules), through unpack's path guards.
+ * What to fill, in order: the package manifests the read didn't write, and for
+ * every crate in the list (its Cargo.toml read or filled) the entry files
+ * beside it that decide program or library (CRATE_ENTRY_FILES). Crates in a
+ * folder named like the repo come first (its app: turborepo's
+ * crates/turborepo), then shallowest, then by path. A crate's src/lib.rs comes
+ * before its src/main.rs, and main.rs needs lib.rs on disk when the crate has
+ * one: main.rs alone would read as a program. Regular files only (no links,
+ * no submodules), through unpack's path guards.
  */
-function filesToFill(entries: TreeEntry[], dir: string, repoName: string): { parts: string[]; size: number }[] {
+function filesToFill(entries: TreeEntry[], dir: string, repoName: string): Wanted[] {
   const blobs = new Map<string, number>();
   for (const e of entries) {
     // 100644 or 100755: a regular file (120000 is a link, 160000 a submodule).
@@ -464,26 +474,26 @@ function filesToFill(entries: TreeEntry[], dir: string, repoName: string): { par
   const missing = (path: string): boolean => !existsSync(join(dir, ...path.split('/')));
   const name = repoName.toLowerCase();
   const named = (path: string): number => (path.split('/').slice(0, -1).some((p) => p.toLowerCase() === name) ? 0 : 1);
-  const manifests = [...blobs.keys()].filter((p) => isPackageManifestName(p.slice(p.lastIndexOf('/') + 1)) && missing(p));
-  manifests.sort((a, b) => named(a) - named(b) || a.split('/').length - b.split('/').length || (a < b ? -1 : a > b ? 1 : 0));
+  const isCargo = (p: string): boolean => p === 'Cargo.toml' || p.endsWith('/Cargo.toml');
+  // Every manifest the read missed, and every Cargo.toml (read or not): its entry files may be missing.
+  const units = [...blobs.keys()].filter((p) => isPackageManifestName(p.slice(p.lastIndexOf('/') + 1)) && (missing(p) || isCargo(p)));
+  units.sort((a, b) => named(a) - named(b) || a.split('/').length - b.split('/').length || (a < b ? -1 : a > b ? 1 : 0));
 
-  const out: { parts: string[]; size: number }[] = [];
+  const [mainFile, libFile] = CRATE_ENTRY_FILES;
+  const out: Wanted[] = [];
   const seen = new Set<string>();
-  const add = (path: string): void => {
-    if (!seen.has(path)) {
+  const add = (path: string, needs?: string): void => {
+    if (!seen.has(path) && blobs.has(path) && missing(path)) {
       seen.add(path);
-      out.push({ parts: path.split('/'), size: blobs.get(path) ?? 0 });
+      out.push({ parts: path.split('/'), size: blobs.get(path) ?? 0, needs });
     }
   };
-  for (const m of manifests) {
+  for (const m of units) {
     add(m);
-    if (m === 'Cargo.toml' || m.endsWith('/Cargo.toml')) {
+    if (isCargo(m)) {
       const folder = m.slice(0, -'Cargo.toml'.length);
-      for (const entry of CRATE_ENTRY_FILES) {
-        if (blobs.has(folder + entry) && missing(folder + entry)) {
-          add(folder + entry);
-        }
-      }
+      add(folder + libFile);
+      add(folder + mainFile, blobs.has(folder + libFile) ? folder + libFile : undefined);
     }
   }
   return out;
@@ -542,20 +552,26 @@ async function fill(
   const notes: string[] = tree.cut ? ['GitHub cut the file list short, so some files were never listed'] : [];
   let tries = 0;
   let bytes = 0;
+  let missed = 0; // left out one by one: GitHub didn't give it, it didn't fit, or the disk refused it
   for (let i = 0; i < wanted.length; i++) {
-    const { parts, size } = wanted[i];
+    const { parts, size, needs } = wanted[i];
+    if (needs && !existsSync(join(dir, ...needs.split('/')))) {
+      missed++; // a crate's main.rs without its lib.rs would read as a program
+      continue;
+    }
     if (tries >= limits.maxFillFiles) {
       notes.push(`${wanted.length - i} more files not filled (maxFillFiles ${limits.maxFillFiles})`);
       break;
     }
-    tries++;
     const rel = parts.join('/');
     let data: Uint8Array = new Uint8Array(0);
     let over = size > limits.maxFileBytes; // known from the list: written empty, never downloaded
+    if (!over && bytes + size > limits.maxFillBytes) {
+      missed++;
+      continue;
+    }
+    tries++; // a download, or an over-cap file written empty
     if (!over) {
-      if (bytes + size > limits.maxFillBytes) {
-        continue;
-      }
       const got = await download(slug, commit, parts, limits.maxFileBytes, net);
       if (got === 'stop') {
         notes.push(`the time ran out; ${wanted.length - i} files not filled`);
@@ -566,15 +582,18 @@ async function fill(
           notes.push(`GitHub answered ${got}; ${wanted.length - i} files not filled`);
           break;
         }
+        missed++;
         continue;
       }
       over = got === 'over';
       data = got === 'over' ? new Uint8Array(0) : got;
       if (bytes + data.length > limits.maxFillBytes) {
+        missed++;
         continue;
       }
     }
     if (!writeFilled(dir, parts, data)) {
+      missed++;
       continue;
     }
     if (over) {
@@ -584,6 +603,9 @@ async function fill(
     read.files++;
     read.bytes += data.length;
     filled.push(rel);
+  }
+  if (missed) {
+    notes.push(`${missed} files left out (GitHub didn't give them, they didn't fit maxFillBytes, the disk refused them, or a crate's lib.rs was missing)`);
   }
   return { filled, note: notes.length ? notes.join('; ') : null };
 }

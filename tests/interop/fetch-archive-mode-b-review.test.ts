@@ -100,12 +100,22 @@ const IMPLICIT_BIN = {
 
 let implicit: Fixture;
 let many: Fixture;
+let single: Fixture;
+let mainLib: Fixture;
 beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), 'faf-mode-b-review-'));
   implicit = fixture('turborepo', { ...WORKSPACE, ...crates(12), ...IMPLICIT_BIN });
   // Same repo name, more crates: its own parent folder.
   mkdirSync(join(root, 'many'));
   many = fixture('turborepo', { ...WORKSPACE, ...crates(60), ...IMPLICIT_BIN }, join(root, 'many'));
+  // One crate at the root: the root Cargo.toml is read (root allowance), its src/main.rs is not.
+  const docs: Record<string, string> = {};
+  for (let i = 0; i < 10; i++) docs[`docs/page${i}.md`] = `# page ${i}\n`;
+  mkdirSync(join(root, 'single'));
+  single = fixture('tool', { 'Cargo.toml': '[package]\nname = "tool"\nversion = "1.0.0"\n\n[dependencies]\nclap = "4"\n', ...docs, 'src/main.rs': 'fn main() {}\n' }, join(root, 'single'));
+  // A crate with both main.rs and lib.rs: a library to a full read.
+  mkdirSync(join(root, 'mainlib'));
+  mainLib = fixture('turborepo', { ...WORKSPACE, ...crates(12), 'crates/turborepo/Cargo.toml': '[package]\nname = "turbo"\nversion = "2.0.0"\n', 'crates/turborepo/src/main.rs': 'fn main() {}\n', 'crates/turborepo/src/lib.rs': 'pub fn x() {}\n' }, join(root, 'mainlib'));
 });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
@@ -204,3 +214,48 @@ describe('BRAKE: the fill is bounded and honest', () => {
     expect(done.fillNote).toBeNull(); // every wanted file was tried
   });
 });
+
+describe('ENGINE: confirm-pass fixes (#343)', () => {
+  test('a crate whose Cargo.toml the read already wrote still gets its entry files (a single-crate repo)', async () => {
+    const full = await fetchRepoArchive('acme/tool', { fetch: fakeGitHub(single).f });
+    const r = await fetchRepoArchive('acme/tool', { fetch: fakeGitHub(single).f, limits: { maxFiles: 4 }, fill: true });
+    try {
+      expect(r.truncated).not.toBeNull();
+      expect(r.filled).toContain('src/main.rs');
+      expect(typeOf(r.dir, r.repoUrl)).toBe(typeOf(full.dir, full.repoUrl));
+    } finally {
+      full.cleanup();
+      r.cleanup();
+    }
+  });
+
+  test('main.rs is never filled without the lib.rs beside it: a library stays a library', async () => {
+    const full = await fetchRepoArchive('acme/turborepo', { fetch: fakeGitHub(mainLib).f });
+    const gh = fakeGitHub(mainLib, { rawStatus: (p) => (p === 'crates/turborepo/src/lib.rs' ? 404 : 200) });
+    const r = await fetchRepoArchive('acme/turborepo', { fetch: gh.f, limits: SMALL, fill: true });
+    try {
+      expect(r.filled).not.toContain('crates/turborepo/src/main.rs');
+      expect(typeOf(r.dir, r.repoUrl)).toBe(typeOf(full.dir, full.repoUrl));
+      expect(r.fillNote).toMatch(/files left out/);
+    } finally {
+      full.cleanup();
+      r.cleanup();
+    }
+    const ok = await fetchRepoArchive('acme/turborepo', { fetch: fakeGitHub(mainLib).f, limits: SMALL, fill: true });
+    try {
+      const at = (f: string) => ok.filled.indexOf(f);
+      expect(at('crates/turborepo/src/lib.rs')).toBeLessThan(at('crates/turborepo/src/main.rs'));
+      expect(typeOf(ok.dir, ok.repoUrl)).toBe(typeOf(full.dir, full.repoUrl));
+    } finally {
+      ok.cleanup();
+    }
+  });
+
+  test('every file left out is in the note, not only the cap', async () => {
+    const extra = Array.from({ length: 5 }, (_, i) => ({ path: `pkgs/p${i}/package.json`, mode: '100644', type: 'blob', size: 10 }));
+    const r = await fetchRepoArchive('acme/turborepo', { fetch: fakeGitHub(implicit, { extra, rawStatus: (p) => (p.startsWith('pkgs/') ? 404 : 200) }).f, limits: SMALL, fill: true });
+    r.cleanup();
+    expect(r.fillNote).toMatch(/5 files left out/);
+  });
+});
+
