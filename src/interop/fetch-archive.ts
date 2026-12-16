@@ -29,6 +29,7 @@
 import { existsSync } from 'fs';
 import { join } from 'path';
 import { isPackageManifestName } from '../core/project-root.js';
+import { CRATE_ENTRY_FILES } from '../detect/cargo.js';
 import { makeDirInside, makeTempDir, removeTempDir, safeWriteFile } from '../core/safe-write.js';
 import { githubRepoOf, normalizeGitUrl } from '../detect/git-url.js';
 import { repoFolderName } from './repo-folder.js';
@@ -102,9 +103,12 @@ export interface FetchArchiveOptions {
   /** The User-Agent GitHub sees. Default `faf-cli`. */
   userAgent?: string;
   /** Mode B: when the read is cut short, fill in the package manifests it
-   *  didn't reach, at the archive's commit: one GitHub API call (the tree) and
-   *  one download per file, within maxFillFiles / maxFillBytes. `token` is
-   *  sent with these too when given. Off by default. */
+   *  didn't reach (and a crate's src/main.rs / src/lib.rs beside a filled
+   *  Cargo.toml), at the archive's commit: one GitHub API call (the file list)
+   *  and one download per file, at most maxFillFiles tries and maxFillBytes.
+   *  `token` is sent with these too when given. Off by default. Files a repo
+   *  marks `export-ignore` are listed by GitHub but not in the archive, so a
+   *  fill can add a manifest a full read never has. */
   fill?: boolean;
 }
 
@@ -128,6 +132,10 @@ export interface FetchedArchive {
   truncated: string | null;
   /** Mode B: the files filled in past the budget (repo-relative), or []. */
   filled: string[];
+  /** Mode B: what a fill left out and why (the file list refused or cut
+   *  short, the time up, GitHub refusing, the cap reached), or null when
+   *  every wanted file was tried or no fill ran. */
+  fillNote: string | null;
   /** Removes the temp folder. Safe to call more than once. */
   cleanup(): void;
 }
@@ -221,7 +229,7 @@ export async function fetchRepoArchive(url: string, options: FetchArchiveOptions
     }
     // Mode B: only for a cut-short read whose commit is known, so both halves
     // are the same snapshot.
-    const filled =
+    const filling =
       options.fill && read.truncated && read.commit
         ? await fill(slug, read.commit, dir, read, limits, {
             doFetch,
@@ -229,8 +237,8 @@ export async function fetchRepoArchive(url: string, options: FetchArchiveOptions
             userAgent: options.userAgent ?? 'faf-cli',
             signal,
           })
-        : [];
-    return { dir, repoUrl, ...read, filled, cleanup };
+        : { filled: [], note: null };
+    return { dir, repoUrl, ...read, filled: filling.filled, fillNote: filling.note, cleanup };
   } catch (e) {
     cleanup();
     if (e instanceof FetchArchiveError) {
@@ -377,62 +385,145 @@ interface Net {
 
 const authOf = (net: Net): Record<string, string> => (net.token ? { Authorization: `Bearer ${net.token}` } : {});
 
-/** GitHub's recursive tree at `commit`, or [] when GitHub doesn't give it. */
-async function readTree(slug: string, commit: string, net: Net): Promise<TreeEntry[]> {
+/** GitHub's file list for a big repo runs to a few MB; past this it isn't read. */
+const MAX_TREE_BYTES = 16 * 1024 * 1024;
+
+/** A body read up to `max` bytes; null when it is longer (the rest is not read). */
+async function readCapped(res: Response, max: number): Promise<Uint8Array | null> {
+  if (!res.body) {
+    return new Uint8Array(0);
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let n = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) {
+      break;
+    }
+    n += value.length;
+    if (n > max) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(n);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.length;
+  }
+  return out;
+}
+
+/** GitHub's recursive file list at `commit`, or why there is none. */
+async function readTree(slug: string, commit: string, net: Net): Promise<{ entries: TreeEntry[]; cut: boolean } | { refused: string }> {
   try {
     const res = await net.doFetch(`https://api.github.com/repos/${slug}/git/trees/${commit}?recursive=1`, {
       headers: { 'User-Agent': net.userAgent, Accept: 'application/vnd.github+json', ...authOf(net) },
       signal: net.signal,
     });
     if (!res.ok) {
-      return [];
+      return { refused: `GitHub answered ${res.status} for the file list; nothing filled` };
     }
-    const body = (await res.json()) as { tree?: unknown };
-    return Array.isArray(body?.tree) ? (body.tree as TreeEntry[]) : [];
+    const bytes = await readCapped(res, MAX_TREE_BYTES);
+    if (!bytes) {
+      return { refused: `the file list is over ${mb(MAX_TREE_BYTES)}; nothing filled` };
+    }
+    const body = JSON.parse(new TextDecoder().decode(bytes)) as { tree?: unknown; truncated?: unknown };
+    return { entries: Array.isArray(body?.tree) ? (body.tree as TreeEntry[]) : [], cut: body?.truncated === true };
   } catch {
-    return [];
+    return { refused: net.signal.aborted ? 'the time ran out before the file list came; nothing filled' : 'GitHub did not give the file list; nothing filled' };
   }
 }
 
-/** The package manifests in the tree the read didn't write: regular files
- *  only (no links, no submodules), unpack's path guards, shallowest first. */
-function manifestsToFill(entries: TreeEntry[], dir: string): { parts: string[]; size: number }[] {
-  const wanted: { parts: string[]; size: number }[] = [];
+/** The path's parts, or null when unpack's guards refuse it (empty, `.`, `..`, a skipped folder). */
+function safeParts(path: string): string[] | null {
+  const parts = path.split('/');
+  const bad = parts.some((p) => p === '' || p === '.' || p === '..') || parts.slice(0, -1).some((p) => SKIP_DIRS.has(p));
+  return bad ? null : parts;
+}
+
+/**
+ * What to fill, in order: the package manifests the read didn't write, those
+ * in a folder named like the repo first (its app: turborepo's
+ * crates/turborepo), then shallowest, then by path. Each Cargo.toml brings the
+ * entry files beside it that decide program or library (CRATE_ENTRY_FILES).
+ * Regular files only (no links, no submodules), through unpack's path guards.
+ */
+function filesToFill(entries: TreeEntry[], dir: string, repoName: string): { parts: string[]; size: number }[] {
+  const blobs = new Map<string, number>();
   for (const e of entries) {
     // 100644 or 100755: a regular file (120000 is a link, 160000 a submodule).
     const regular = e.type === 'blob' && (e.mode === '100644' || e.mode === '100755');
-    if (!regular || typeof e.path !== 'string') {
-      continue;
+    if (regular && typeof e.path === 'string' && safeParts(e.path)) {
+      blobs.set(e.path, typeof e.size === 'number' && e.size >= 0 ? e.size : 0);
     }
-    const parts = e.path.split('/');
-    const unsafe = parts.some((p) => p === '' || p === '.' || p === '..') || parts.slice(0, -1).some((p) => SKIP_DIRS.has(p));
-    if (unsafe || !isPackageManifestName(parts[parts.length - 1]) || existsSync(join(dir, ...parts))) {
-      continue;
-    }
-    wanted.push({ parts, size: typeof e.size === 'number' && e.size >= 0 ? e.size : 0 });
   }
-  return wanted.sort((a, b) => a.parts.length - b.parts.length || a.parts.join('/').localeCompare(b.parts.join('/')));
+  const missing = (path: string): boolean => !existsSync(join(dir, ...path.split('/')));
+  const name = repoName.toLowerCase();
+  const named = (path: string): number => (path.split('/').slice(0, -1).some((p) => p.toLowerCase() === name) ? 0 : 1);
+  const manifests = [...blobs.keys()].filter((p) => isPackageManifestName(p.slice(p.lastIndexOf('/') + 1)) && missing(p));
+  manifests.sort((a, b) => named(a) - named(b) || a.split('/').length - b.split('/').length || (a < b ? -1 : a > b ? 1 : 0));
+
+  const out: { parts: string[]; size: number }[] = [];
+  const seen = new Set<string>();
+  const add = (path: string): void => {
+    if (!seen.has(path)) {
+      seen.add(path);
+      out.push({ parts: path.split('/'), size: blobs.get(path) ?? 0 });
+    }
+  };
+  for (const m of manifests) {
+    add(m);
+    if (m === 'Cargo.toml' || m.endsWith('/Cargo.toml')) {
+      const folder = m.slice(0, -'Cargo.toml'.length);
+      for (const entry of CRATE_ENTRY_FILES) {
+        if (blobs.has(folder + entry) && missing(folder + entry)) {
+          add(folder + entry);
+        }
+      }
+    }
+  }
+  return out;
 }
 
-/** One file's bytes at `commit`: the bytes, null when GitHub doesn't give
- *  them, or 'stop' when the read's time is up. */
-async function download(slug: string, commit: string, parts: string[], net: Net): Promise<Uint8Array | null | 'stop'> {
+/** One file at `commit`: its bytes, 'over' past `max`, GitHub's status when it
+ *  refused, or 'stop' when the read's time is up. */
+async function download(slug: string, commit: string, parts: string[], max: number, net: Net): Promise<Uint8Array | 'over' | 'stop' | number> {
   try {
     const res = await net.doFetch(`https://raw.githubusercontent.com/${slug}/${commit}/${parts.map(encodeURIComponent).join('/')}`, {
       headers: { 'User-Agent': net.userAgent, ...authOf(net) },
       signal: net.signal,
     });
-    return res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => undefined);
+      return res.status;
+    }
+    return (await readCapped(res, max)) ?? 'over';
   } catch {
-    return net.signal.aborted ? 'stop' : null;
+    return net.signal.aborted ? 'stop' : 0;
+  }
+}
+
+/** Write one filled file; false when the disk refuses it (the read stays good). */
+function writeFilled(dir: string, parts: string[], data: Uint8Array): boolean {
+  try {
+    makeDirInside(dir, join(dir, ...parts.slice(0, -1)));
+    safeWriteFile(join(dir, ...parts), data, { root: dir });
+    return true;
+  } catch {
+    return false;
   }
 }
 
 /**
- * Mode B: write the package manifests the cut-short read didn't reach, at
- * `commit`, through unpack's guards and per-file cap, within maxFillFiles /
- * maxFillBytes. Counts go into `read`. A tree or file GitHub doesn't give is
- * left out (the read stays as it was): never an error.
+ * Mode B: write what the cut-short read missed (filesToFill), at `commit`,
+ * within maxFillFiles tries (each a download, or an over-cap file written
+ * empty) and maxFillBytes. Counts go into `read`. Stops at a 403 or 429, or
+ * when the time is up. `note` says what was left out and why, or null when
+ * every wanted file was tried.
  */
 async function fill(
   slug: string,
@@ -441,39 +532,60 @@ async function fill(
   read: { files: number; bytes: number; emptied: string[] },
   limits: ArchiveLimits,
   net: Net,
-): Promise<string[]> {
+): Promise<{ filled: string[]; note: string | null }> {
+  const tree = await readTree(slug, commit, net);
+  if ('refused' in tree) {
+    return { filled: [], note: tree.refused };
+  }
+  const wanted = filesToFill(tree.entries, dir, slug.slice(slug.indexOf('/') + 1));
   const filled: string[] = [];
+  const notes: string[] = tree.cut ? ['GitHub cut the file list short, so some files were never listed'] : [];
+  let tries = 0;
   let bytes = 0;
-  for (const { parts, size } of manifestsToFill(await readTree(slug, commit, net), dir)) {
-    if (filled.length >= limits.maxFillFiles) {
+  for (let i = 0; i < wanted.length; i++) {
+    const { parts, size } = wanted[i];
+    if (tries >= limits.maxFillFiles) {
+      notes.push(`${wanted.length - i} more files not filled (maxFillFiles ${limits.maxFillFiles})`);
       break;
     }
+    tries++;
     const rel = parts.join('/');
     let data: Uint8Array = new Uint8Array(0);
-    if (size <= limits.maxFileBytes) {
+    let over = size > limits.maxFileBytes; // known from the list: written empty, never downloaded
+    if (!over) {
       if (bytes + size > limits.maxFillBytes) {
         continue;
       }
-      const got = await download(slug, commit, parts, net);
+      const got = await download(slug, commit, parts, limits.maxFileBytes, net);
       if (got === 'stop') {
+        notes.push(`the time ran out; ${wanted.length - i} files not filled`);
         break;
       }
-      if (got === null || (got.length <= limits.maxFileBytes && bytes + got.length > limits.maxFillBytes)) {
+      if (typeof got === 'number') {
+        if (got === 403 || got === 429) {
+          notes.push(`GitHub answered ${got}; ${wanted.length - i} files not filled`);
+          break;
+        }
         continue;
       }
-      data = got.length > limits.maxFileBytes ? new Uint8Array(0) : got;
+      over = got === 'over';
+      data = got === 'over' ? new Uint8Array(0) : got;
+      if (bytes + data.length > limits.maxFillBytes) {
+        continue;
+      }
     }
-    if (data.length === 0 && size > 0) {
-      read.emptied.push(rel); // over the cap: it exists, its text is not read, as unpack does
+    if (!writeFilled(dir, parts, data)) {
+      continue;
     }
-    makeDirInside(dir, join(dir, ...parts.slice(0, -1)));
-    safeWriteFile(join(dir, ...parts), data, { root: dir });
+    if (over) {
+      read.emptied.push(rel); // exists, text not read, as unpack does
+    }
     bytes += data.length;
     read.files++;
     read.bytes += data.length;
     filled.push(rel);
   }
-  return filled;
+  return { filled, note: notes.length ? notes.join('; ') : null };
 }
 
 function mb(n: number): string {
