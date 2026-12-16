@@ -146,13 +146,19 @@ export function crateHasBin(crate: CargoCrate): boolean {
   return /^\s*\[\[bin\]\]/m.test(crate.content);
 }
 
+/** The files that say whether a crate builds a program or a library, read by
+ *  {@link crateMainOnly} (one list: the archive fetch's mode B fills these in
+ *  beside a filled Cargo.toml). */
+export const CRATE_ENTRY_FILES: readonly string[] = ['src/main.rs', 'src/lib.rs'];
+
 /** The crate's default program: `src/main.rs`, when there is no `src/lib.rs`
  *  beside it (a library's demo main is not the crate's purpose) and
  *  `autobins = false` doesn't turn it off. A `[[bin]]` table is read by
  *  {@link crateHasBin}. */
 export function crateMainOnly(dir: string, crate: CargoCrate): boolean {
   if (/^\s*autobins\s*=\s*false/m.test(crate.content) || /^\s*\[lib\]/m.test(crate.content)) {return false;}
-  return repoExists(dir, join(crate.rel, 'src/main.rs')) && !repoExists(dir, join(crate.rel, 'src/lib.rs'));
+  const [main, lib] = CRATE_ENTRY_FILES;
+  return repoExists(dir, join(crate.rel, main)) && !repoExists(dir, join(crate.rel, lib));
 }
 
 /** The crate's `[dependencies]`, each with its text, in any form:
