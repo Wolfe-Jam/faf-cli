@@ -113,7 +113,16 @@ export interface FetchArchiveOptions {
 }
 
 /** Why a fill left files out: see FetchedArchive.fillStop. */
-export type FillStop = 'refused' | 'time' | 'cap';
+export type FillStop = 'refused' | 'time' | 'cap' | 'gone';
+
+/** Close a body faf won't read: unread, it holds its connection open. Never throws. */
+async function discard(res: Response): Promise<void> {
+  try {
+    await res.body?.cancel();
+  } catch {
+    // already closed, or not a stream
+  }
+}
 
 export interface FetchedArchive {
   /** The unpacked folder. Read it; don't keep it. */
@@ -139,11 +148,18 @@ export interface FetchedArchive {
    *  short, the time up, GitHub refusing, the cap reached), or null when
    *  every wanted file was tried or no fill ran. */
   fillNote: string | null;
-  /** Mode B: why the fill left files out, as a fixed word, or null when it
-   *  tried every wanted file or no fill ran. `refused` and `time` may give
-   *  more on a retry (GitHub or the disk refused, or the time ran out);
-   *  `cap` will not (one of the fill's own limits, or GitHub's file list
-   *  limit). When both kinds happen, the retry word wins. */
+  /** Mode B: why the read has files missing that a fill would add, as a
+   *  fixed word; null when nothing is missing (the read was whole, or the
+   *  fill tried every wanted file) or no fill was asked for.
+   *  - `refused`: GitHub (or the disk) refused or failed a request; a retry may give more.
+   *  - `time`: the time ran out; a retry may give more.
+   *  - `cap`: one of the fill's limits, GitHub's file list limit, or no
+   *    commit to fill at; a retry gives the same.
+   *  - `gone`: GitHub answered that a listed file is not there (404, 410,
+   *    451); a retry gives the same.
+   *  When a retry word and a fixed word both apply, the retry word wins. A
+   *  caller that retries on `refused` or `time` should bound its retries:
+   *  a repo can refuse the same way every time. */
   fillStop: FillStop | null;
   /** Removes the temp folder. Safe to call more than once. */
   cleanup(): void;
@@ -207,7 +223,7 @@ export async function fetchRepoArchive(url: string, options: FetchArchiveOptions
     throw new FetchArchiveError(`could not download ${slug}: ${(e as Error).message}`, 'download');
   }
   if (res.status === 404) {
-    await res.body?.cancel().catch(() => undefined); // an unread body holds its connection open
+    await discard(res);
     throw new FetchArchiveError(
       `github.com/${slug}${ref ? `@${ref}` : ''} wasn't found: it may be private, renamed, empty, or the ref may not exist`,
       'not-found',
@@ -215,15 +231,22 @@ export async function fetchRepoArchive(url: string, options: FetchArchiveOptions
     );
   }
   if (!res.ok || !res.body) {
-    await res.body?.cancel().catch(() => undefined);
+    await discard(res);
     throw new FetchArchiveError(`GitHub answered ${res.status} for github.com/${slug}`, 'download', res.status);
   }
 
   // A fresh temp folder of faf's own (makeTempDir, with faf's marker file);
   // the repo goes in a subfolder beside the marker, named for the repo, as
   // fetchRepo's clone does.
-  const tmp = makeTempDir('faf-archive-');
-  const dir = makeDirInside(tmp, repoFolderName(slug));
+  let tmp: string;
+  let dir: string;
+  try {
+    tmp = makeTempDir('faf-archive-');
+    dir = makeDirInside(tmp, repoFolderName(slug));
+  } catch (e) {
+    await discard(res);
+    throw e;
+  }
   let cleaned = false;
   const cleanup = (): void => {
     if (cleaned) {
@@ -240,15 +263,17 @@ export async function fetchRepoArchive(url: string, options: FetchArchiveOptions
     }
     // Mode B: only for a cut-short read whose commit is known, so both halves
     // are the same snapshot.
-    const filling =
-      options.fill && read.truncated && read.commit
-        ? await fill(slug, read.commit, dir, read, limits, {
-            doFetch,
-            token,
-            userAgent: options.userAgent ?? 'faf-cli',
-            signal,
-          })
-        : { filled: [], note: null, stop: null };
+    const filling: { filled: string[]; note: string | null; stop: FillStop | null } =
+      !options.fill || !read.truncated
+        ? { filled: [], note: null, stop: null }
+        : !read.commit
+          ? { filled: [], note: 'the archive names no commit to fill at; nothing filled', stop: 'cap' }
+          : await fill(slug, read.commit, dir, read, limits, {
+              doFetch,
+              token,
+              userAgent: options.userAgent ?? 'faf-cli',
+              signal,
+            });
     return { dir, repoUrl, ...read, filled: filling.filled, fillNote: filling.note, fillStop: filling.stop, cleanup };
   } catch (e) {
     cleanup();
@@ -440,15 +465,18 @@ async function readTree(
       signal: net.signal,
     });
     if (!res.ok) {
-      await res.body?.cancel().catch(() => undefined);
+      await discard(res);
       return { refused: `GitHub answered ${res.status} for the file list; nothing filled`, stop: 'refused' };
     }
     const bytes = await readCapped(res, MAX_TREE_BYTES);
     if (!bytes) {
       return { refused: `the file list is over ${mb(MAX_TREE_BYTES)}; nothing filled`, stop: 'cap' };
     }
-    const body = JSON.parse(new TextDecoder().decode(bytes)) as { tree?: unknown; truncated?: unknown };
-    return { entries: Array.isArray(body?.tree) ? (body.tree as TreeEntry[]) : [], cut: body?.truncated === true };
+    const body = JSON.parse(new TextDecoder().decode(bytes)) as { tree?: unknown; truncated?: unknown } | null;
+    if (!Array.isArray(body?.tree)) {
+      return { refused: 'GitHub gave no file list; nothing filled', stop: 'refused' };
+    }
+    return { entries: body.tree as TreeEntry[], cut: body.truncated === true };
   } catch {
     return net.signal.aborted
       ? { refused: 'the time ran out before the file list came; nothing filled', stop: 'time' }
@@ -526,7 +554,7 @@ async function download(slug: string, commit: string, parts: string[], max: numb
       signal: net.signal,
     });
     if (!res.ok) {
-      await res.body?.cancel().catch(() => undefined);
+      await discard(res);
       return res.status;
     }
     return (await readCapped(res, max)) ?? 'over';
@@ -573,6 +601,7 @@ async function fill(
   let missed = 0; // left out one by one: GitHub didn't give it, it didn't fit, or the disk refused it
   let retry: 'refused' | 'time' | null = null; // a retry may give more
   let capped = tree.cut; // a limit: a retry gives the same
+  let gone = false; // GitHub said a listed file is not there: a retry gives the same
   for (let i = 0; i < wanted.length; i++) {
     const { parts, size, needs } = wanted[i];
     if (needs && !existsSync(join(dir, ...needs.split('/')))) {
@@ -602,7 +631,11 @@ async function fill(
         break;
       }
       if (typeof got === 'number') {
-        retry ??= 'refused'; // the list names the file at this commit, so GitHub not giving it can change
+        if (got === 404 || got === 410 || got === 451) {
+          gone = true;
+        } else {
+          retry ??= 'refused'; // 403, 429, 5xx, or no answer (0): may change on a retry
+        }
         if (got === 403 || got === 429) {
           notes.push(`GitHub answered ${got}; ${wanted.length - i} files not filled`);
           break;
@@ -634,7 +667,7 @@ async function fill(
   if (missed) {
     notes.push(`${missed} files left out (GitHub didn't give them, they didn't fit maxFillBytes, the disk refused them, or a crate's lib.rs was missing)`);
   }
-  return { filled, note: notes.length ? notes.join('; ') : null, stop: retry ?? (capped ? 'cap' : null) };
+  return { filled, note: notes.length ? notes.join('; ') : null, stop: retry ?? (capped ? 'cap' : gone ? 'gone' : null) };
 }
 
 function mb(n: number): string {

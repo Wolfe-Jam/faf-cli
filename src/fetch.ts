@@ -10,4 +10,4 @@
 export { fetchRepo, FetchRepoError, githubDescription } from './interop/fetch-repo.js';
 export type { FetchedRepo, FetchRepoOptions, GithubDescriptionOptions } from './interop/fetch-repo.js';
 export { fetchRepoArchive, FetchArchiveError, ARCHIVE_LIMITS } from './interop/fetch-archive.js';
-export type { FetchedArchive, FetchArchiveOptions, ArchiveLimits } from './interop/fetch-archive.js';
+export type { FetchedArchive, FetchArchiveOptions, ArchiveLimits, FillStop } from './interop/fetch-archive.js';
