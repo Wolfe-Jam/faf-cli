@@ -112,6 +112,9 @@ export interface FetchArchiveOptions {
   fill?: boolean;
 }
 
+/** Why a fill left files out: see FetchedArchive.fillStop. */
+export type FillStop = 'refused' | 'time' | 'cap';
+
 export interface FetchedArchive {
   /** The unpacked folder. Read it; don't keep it. */
   dir: string;
@@ -136,6 +139,12 @@ export interface FetchedArchive {
    *  short, the time up, GitHub refusing, the cap reached), or null when
    *  every wanted file was tried or no fill ran. */
   fillNote: string | null;
+  /** Mode B: why the fill left files out, as a fixed word, or null when it
+   *  tried every wanted file or no fill ran. `refused` and `time` may give
+   *  more on a retry (GitHub or the disk refused, or the time ran out);
+   *  `cap` will not (one of the fill's own limits, or GitHub's file list
+   *  limit). When both kinds happen, the retry word wins. */
+  fillStop: FillStop | null;
   /** Removes the temp folder. Safe to call more than once. */
   cleanup(): void;
 }
@@ -198,6 +207,7 @@ export async function fetchRepoArchive(url: string, options: FetchArchiveOptions
     throw new FetchArchiveError(`could not download ${slug}: ${(e as Error).message}`, 'download');
   }
   if (res.status === 404) {
+    await res.body?.cancel().catch(() => undefined); // an unread body holds its connection open
     throw new FetchArchiveError(
       `github.com/${slug}${ref ? `@${ref}` : ''} wasn't found: it may be private, renamed, empty, or the ref may not exist`,
       'not-found',
@@ -205,6 +215,7 @@ export async function fetchRepoArchive(url: string, options: FetchArchiveOptions
     );
   }
   if (!res.ok || !res.body) {
+    await res.body?.cancel().catch(() => undefined);
     throw new FetchArchiveError(`GitHub answered ${res.status} for github.com/${slug}`, 'download', res.status);
   }
 
@@ -237,8 +248,8 @@ export async function fetchRepoArchive(url: string, options: FetchArchiveOptions
             userAgent: options.userAgent ?? 'faf-cli',
             signal,
           })
-        : { filled: [], note: null };
-    return { dir, repoUrl, ...read, filled: filling.filled, fillNote: filling.note, cleanup };
+        : { filled: [], note: null, stop: null };
+    return { dir, repoUrl, ...read, filled: filling.filled, fillNote: filling.note, fillStop: filling.stop, cleanup };
   } catch (e) {
     cleanup();
     if (e instanceof FetchArchiveError) {
@@ -418,23 +429,30 @@ async function readCapped(res: Response, max: number): Promise<Uint8Array | null
 }
 
 /** GitHub's recursive file list at `commit`, or why there is none. */
-async function readTree(slug: string, commit: string, net: Net): Promise<{ entries: TreeEntry[]; cut: boolean } | { refused: string }> {
+async function readTree(
+  slug: string,
+  commit: string,
+  net: Net,
+): Promise<{ entries: TreeEntry[]; cut: boolean } | { refused: string; stop: FillStop }> {
   try {
     const res = await net.doFetch(`https://api.github.com/repos/${slug}/git/trees/${commit}?recursive=1`, {
       headers: { 'User-Agent': net.userAgent, Accept: 'application/vnd.github+json', ...authOf(net) },
       signal: net.signal,
     });
     if (!res.ok) {
-      return { refused: `GitHub answered ${res.status} for the file list; nothing filled` };
+      await res.body?.cancel().catch(() => undefined);
+      return { refused: `GitHub answered ${res.status} for the file list; nothing filled`, stop: 'refused' };
     }
     const bytes = await readCapped(res, MAX_TREE_BYTES);
     if (!bytes) {
-      return { refused: `the file list is over ${mb(MAX_TREE_BYTES)}; nothing filled` };
+      return { refused: `the file list is over ${mb(MAX_TREE_BYTES)}; nothing filled`, stop: 'cap' };
     }
     const body = JSON.parse(new TextDecoder().decode(bytes)) as { tree?: unknown; truncated?: unknown };
     return { entries: Array.isArray(body?.tree) ? (body.tree as TreeEntry[]) : [], cut: body?.truncated === true };
   } catch {
-    return { refused: net.signal.aborted ? 'the time ran out before the file list came; nothing filled' : 'GitHub did not give the file list; nothing filled' };
+    return net.signal.aborted
+      ? { refused: 'the time ran out before the file list came; nothing filled', stop: 'time' }
+      : { refused: 'GitHub did not give the file list; nothing filled', stop: 'refused' };
   }
 }
 
@@ -542,10 +560,10 @@ async function fill(
   read: { files: number; bytes: number; emptied: string[] },
   limits: ArchiveLimits,
   net: Net,
-): Promise<{ filled: string[]; note: string | null }> {
+): Promise<{ filled: string[]; note: string | null; stop: FillStop | null }> {
   const tree = await readTree(slug, commit, net);
   if ('refused' in tree) {
-    return { filled: [], note: tree.refused };
+    return { filled: [], note: tree.refused, stop: tree.stop };
   }
   const wanted = filesToFill(tree.entries, dir, slug.slice(slug.indexOf('/') + 1));
   const filled: string[] = [];
@@ -553,14 +571,18 @@ async function fill(
   let tries = 0;
   let bytes = 0;
   let missed = 0; // left out one by one: GitHub didn't give it, it didn't fit, or the disk refused it
+  let retry: 'refused' | 'time' | null = null; // a retry may give more
+  let capped = tree.cut; // a limit: a retry gives the same
   for (let i = 0; i < wanted.length; i++) {
     const { parts, size, needs } = wanted[i];
     if (needs && !existsSync(join(dir, ...needs.split('/')))) {
       missed++; // a crate's main.rs without its lib.rs would read as a program
+      capped = true; // its lib.rs left out: refused, if so, is counted there
       continue;
     }
     if (tries >= limits.maxFillFiles) {
       notes.push(`${wanted.length - i} more files not filled (maxFillFiles ${limits.maxFillFiles})`);
+      capped = true;
       break;
     }
     const rel = parts.join('/');
@@ -568,6 +590,7 @@ async function fill(
     let over = size > limits.maxFileBytes; // known from the list: written empty, never downloaded
     if (!over && bytes + size > limits.maxFillBytes) {
       missed++;
+      capped = true;
       continue;
     }
     tries++; // a download, or an over-cap file written empty
@@ -575,9 +598,11 @@ async function fill(
       const got = await download(slug, commit, parts, limits.maxFileBytes, net);
       if (got === 'stop') {
         notes.push(`the time ran out; ${wanted.length - i} files not filled`);
+        retry = 'time';
         break;
       }
       if (typeof got === 'number') {
+        retry ??= 'refused'; // the list names the file at this commit, so GitHub not giving it can change
         if (got === 403 || got === 429) {
           notes.push(`GitHub answered ${got}; ${wanted.length - i} files not filled`);
           break;
@@ -589,11 +614,13 @@ async function fill(
       data = got === 'over' ? new Uint8Array(0) : got;
       if (bytes + data.length > limits.maxFillBytes) {
         missed++;
+        capped = true;
         continue;
       }
     }
     if (!writeFilled(dir, parts, data)) {
       missed++;
+      retry ??= 'refused';
       continue;
     }
     if (over) {
@@ -607,7 +634,7 @@ async function fill(
   if (missed) {
     notes.push(`${missed} files left out (GitHub didn't give them, they didn't fit maxFillBytes, the disk refused them, or a crate's lib.rs was missing)`);
   }
-  return { filled, note: notes.length ? notes.join('; ') : null };
+  return { filled, note: notes.length ? notes.join('; ') : null, stop: retry ?? (capped ? 'cap' : null) };
 }
 
 function mb(n: number): string {
