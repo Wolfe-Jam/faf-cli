@@ -71,7 +71,7 @@ export function interrogateCompose(dir: string): ExtractedContext {
   for (const file of files) {
     const body = readRepoFile(dir, file);
     if (body === null) {continue;}
-    for (const m of body.matchAll(/^\s*image:\s*["']?([^\s"'#]+)/gm)) {
+    for (const m of body.matchAll(/^[^\S\r\n\u2028\u2029]*image:\s*["']?([^\s"'#]+)/gm)) {
       const ref = m[1].toLowerCase();
       // strip registry host + tag: ghcr.io/foo/redis:7-alpine → redis
       const name = ref.replace(/:[^/]*$/, '').split('/').pop() ?? ref;

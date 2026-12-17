@@ -105,7 +105,7 @@ export function parsePackageSwift(content: string): PackageSwiftSignals {
   // Both product and target use .plugin( — still a useful signal when no library/exe.
   const hasPluginProduct = /\.plugin\s*\(/.test(lower) && !hasLibraryProduct && !hasExecutableProduct
     ? true
-    : /\bproducts\s*:\s*\[[\s\S]*?\.plugin\s*\(/.test(lower);
+    : productsThenPlugin(lower);
 
   const hasExecutableTarget = /\.executabletarget\s*\(/.test(lower);
   // Plain .target( — executableTarget/testTarget use different selectors
@@ -346,4 +346,12 @@ export function detectSwiftProject(dir: string): SwiftProject | null {
   }
 
   return { appType, framework, packageManager, found };
+}
+
+/** `products: [` followed later by `.plugin(`. Same answer as one lazy regex
+ *  (`products\s*:\s*\[[\s\S]*?\.plugin\s*\(`), in linear time: if any
+ *  `products: [` has a `.plugin(` after it, the first one does. */
+function productsThenPlugin(lower: string): boolean {
+  const at = lower.search(/\bproducts\s*:\s*\[/);
+  return at >= 0 && /\.plugin\s*\(/.test(lower.slice(at));
 }

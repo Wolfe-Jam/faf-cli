@@ -232,7 +232,7 @@ const firstTestName = (keys: Iterable<string>) => {
 };
 
 /** Keys at the start of each line of a table body. */
-const lineKeys = (body: string) => [...body.matchAll(new RegExp(String.raw`^\s*${TOML_KEY}\s*=`, 'gm'))].map((m) => m[1]);
+const lineKeys = (body: string) => [...body.matchAll(new RegExp(String.raw`^[^\S\r\n\u2028\u2029]*${TOML_KEY}\s*=`, 'gm'))].map((m) => m[1]);
 
 /** The test extra, written as its own table, as an inline table in [project]
  *  (`optional-dependencies = { test = [...] }`), or as dotted keys in [project]
@@ -241,9 +241,9 @@ function extraName(toml: string): string | null {
   const own = tableBody(toml, 'project.optional-dependencies');
   if (own !== null) {return firstTestName(lineKeys(own));}
   const project = tableBody(toml, 'project') ?? '';
-  const inline = /^\s*optional-dependencies\s*=\s*\{([^}\r\n]*)\}/m.exec(project)?.[1] ?? '';
+  const inline = /^[^\S\r\n\u2028\u2029]*optional-dependencies\s*=\s*\{([^}\r\n]*)\}/m.exec(project)?.[1] ?? '';
   const inlineKeys = [...inline.matchAll(new RegExp(String.raw`(?:^|,)\s*${TOML_KEY}\s*=`, 'g'))].map((m) => m[1]);
-  const dotted = [...project.matchAll(new RegExp(String.raw`^\s*optional-dependencies\s*\.\s*${TOML_KEY}\s*=`, 'gm'))].map((m) => m[1]);
+  const dotted = [...project.matchAll(new RegExp(String.raw`^[^\S\r\n\u2028\u2029]*optional-dependencies\s*\.\s*${TOML_KEY}\s*=`, 'gm'))].map((m) => m[1]);
   return firstTestName([...inlineKeys, ...dotted]);
 }
 
@@ -290,7 +290,7 @@ const NEXTEST_CONFIG = '.config/nextest.toml';
 /** True when the text has a `[profile.ci.junit]` table with a `path`. */
 const hasCiJunit = (toml: string) => {
   const body = tableBody(toml, 'profile.ci.junit');
-  return body !== null && /^\s*path\s*=/m.test(body);
+  return body !== null && /^[^\S\r\n\u2028\u2029]*path\s*=/m.test(body);
 };
 
 function rustSetup(dir: string): string {
@@ -326,7 +326,7 @@ const mavenModules = (dir: string) => /<modules\s*>/.test(readRepoFile(dir, 'pom
 
 /** A Gradle build that includes subprojects: reports are in each one's build/. */
 const gradleModules = (dir: string) =>
-  ['settings.gradle', 'settings.gradle.kts'].some((f) => /^\s*include\b/m.test(readRepoFile(dir, f) ?? ''));
+  ['settings.gradle', 'settings.gradle.kts'].some((f) => /^[^\S\r\n\u2028\u2029]*include\b/m.test(readRepoFile(dir, f) ?? ''));
 
 /** Join the per-class files into one report: one folder, or every module's. */
 const joinReports = (folder: string, multi: boolean) =>

@@ -14,6 +14,7 @@
 
 import { basename, join, posix } from 'path';
 import { readRepoDir, readRepoFile, repoExists } from '../core/safe-write.js';
+import { upToLast } from './text-scan.js';
 
 export interface CargoCrate {
   /** The crate's folder, relative to the project ('' for the root). */
@@ -42,6 +43,24 @@ export function tableText(content: string, table: string): string | null {
   return seen ? out.join('\n') : null;
 }
 
+/** Every table's lines by its header (`[dependencies.serde]`), read in one
+ *  pass: tableText(content, t) equals tables.get(`[${t}]`) ?? null. */
+export function tableTexts(content: string): Map<string, string> {
+  const parts = new Map<string, string[]>();
+  let current: string[] | null = null;
+  for (const line of content.split('\n')) {
+    const trimmed = line.trim();
+    if (/^\[/.test(trimmed)) {
+      const header = trimmed.replace(/\s*#.*$/, '');
+      current = parts.get(header) ?? [];
+      parts.set(header, current);
+      continue;
+    }
+    if (current) {current.push(line);}
+  }
+  return new Map([...parts].map(([h, ls]) => [h, ls.join('\n')]));
+}
+
 /** One string field of a TOML table: `field = "value"` on one line; null for
  *  a value that isn't a string (`description = { workspace = true }`). */
 export function cargoField(content: string, field: string, table = 'package'): string | null {
@@ -63,7 +82,7 @@ export function cargoField(content: string, field: string, table = 'package'): s
 function workspaceMembers(content: string): string[] {
   const text = tableText(content, 'workspace');
   if (text === null) {return [];}
-  const m = text.match(/^\s*members\s*=\s*\[([\s\S]*?)\]/m);
+  const m = upToLast(text, ']')[0].match(/^[^\S\r\n\u2028\u2029]*members\s*=\s*\[([\s\S]*?)\]/m);
   if (!m) {return [];}
   return [...m[1].replace(/#.*$/gm, '').matchAll(/"([^"]+)"|'([^']+)'/g)].map(x => x[1] ?? x[2]);
 }
@@ -143,7 +162,7 @@ export function crateSource(crate: CargoCrate): string {
 
 /** The crate declares a `[[bin]]`. */
 export function crateHasBin(crate: CargoCrate): boolean {
-  return /^\s*\[\[bin\]\]/m.test(crate.content);
+  return /^[^\S\r\n\u2028\u2029]*\[\[bin\]\]/m.test(crate.content);
 }
 
 /** The files that say whether a crate builds a program or a library, read by
@@ -156,7 +175,7 @@ export const CRATE_ENTRY_FILES: readonly string[] = ['src/main.rs', 'src/lib.rs'
  *  `autobins = false` doesn't turn it off. A `[[bin]]` table is read by
  *  {@link crateHasBin}. */
 export function crateMainOnly(dir: string, crate: CargoCrate): boolean {
-  if (/^\s*autobins\s*=\s*false/m.test(crate.content) || /^\s*\[lib\]/m.test(crate.content)) {return false;}
+  if (/^[^\S\r\n\u2028\u2029]*autobins\s*=\s*false/m.test(crate.content) || /^[^\S\r\n\u2028\u2029]*\[lib\]/m.test(crate.content)) {return false;}
   const [main, lib] = CRATE_ENTRY_FILES;
   return repoExists(dir, join(crate.rel, main)) && !repoExists(dir, join(crate.rel, lib));
 }
@@ -204,8 +223,10 @@ function crateDependencies(content: string): Map<string, string> {
     }
     add(m[1], `${m[2] ?? ''}=${value}`);
   }
-  for (const m of content.matchAll(/^\s*\[dependencies\.("[^"]+"|[A-Za-z0-9_-]+)\]\s*$/gm)) {
-    add(m[1], tableText(content, `dependencies.${m[1]}`) ?? '');
+  let tables: Map<string, string> | null = null; // read once, not once per header
+  for (const m of content.matchAll(/^[^\S\r\n\u2028\u2029]*\[dependencies\.("[^"]+"|[A-Za-z0-9_-]+)\]\s*$/gm)) {
+    tables ??= tableTexts(content);
+    add(m[1], tables.get(`[dependencies.${m[1]}]`) ?? '');
   }
   return deps;
 }
@@ -247,6 +268,6 @@ export function crateWebFramework(crate: CargoCrate): string | null {
 /** The crate is a library: `src/lib.rs` or a `[lib]` table. */
 export function crateIsLib(dir: string, crate: CargoCrate): string | null {
   if (repoExists(dir, join(crate.rel, 'src/lib.rs'))) {return 'src/lib.rs';}
-  if (/^\s*\[lib\]/m.test(crate.content)) {return '[lib]';}
+  if (/^[^\S\r\n\u2028\u2029]*\[lib\]/m.test(crate.content)) {return '[lib]';}
   return null;
 }

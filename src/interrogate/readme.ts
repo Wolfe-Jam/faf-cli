@@ -8,6 +8,7 @@
  */
 
 import { readRepoFile, repoExists } from '../core/safe-write.js';
+import { scanUpToLast } from '../detect/text-scan.js';
 import { type ExtractedContext, dropSetextTitle, firstSentence, isCallout, isValidExtraction, EXTRACTION_LIMITS, SECTION_HEADINGS } from './types.js';
 
 /** Strip badge / image lines + blank lines from the top of a README */
@@ -211,7 +212,7 @@ export function interrogateReadme(dir: string): ExtractedContext {
   if (content === null) {return {};}
   // HTML comment blocks (asset notes, TODO markers, marketing briefs) are not
   // prose — strip before any extraction so their text can't seed a slot.
-  content = content.replace(/<!--[\s\S]*?-->/g, '');
+  content = scanUpToLast(content, '-->', (t) => t.replace(/<!--[\s\S]*?-->/g, ''));
 
   const result: ExtractedContext = {};
 
@@ -242,7 +243,7 @@ export function interrogateReadmeSourced(dir: string): Record<string, ReadmeFind
   if (!name) {return {};}
   const raw = readRepoFile(dir, name);
   if (raw === null) {return {};}
-  const content = raw.replace(/<!--[\s\S]*?-->/g, '');
+  const content = scanUpToLast(raw, '-->', (t) => t.replace(/<!--[\s\S]*?-->/g, ''));
   const out: Record<string, ReadmeFind> = {};
   const take = (path: string, pattern: RegExp): boolean => {
     const s = sectionWithHeading(content, pattern);

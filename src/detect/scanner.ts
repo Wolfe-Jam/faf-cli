@@ -1416,7 +1416,7 @@ function readText(dir: string, name: string): string {
 /** The repo configures Clippy: a clippy.toml, or a `[lints.clippy]` table in Cargo.toml. */
 function configuresClippy(dir: string): boolean {
   if (repoExists(dir, 'clippy.toml') || repoExists(dir, '.clippy.toml')) {return true;}
-  return /^\s*\[(workspace\.)?lints\.clippy\]/m.test(readText(dir, 'Cargo.toml'));
+  return /^[^\S\r\n\u2028\u2029]*\[(workspace\.)?lints\.clippy\]/m.test(readText(dir, 'Cargo.toml'));
 }
 
 /** Detect a tech-stack list for the `tech_stack` chunk.

@@ -60,9 +60,9 @@ export function parseCsproj(content: string): ParsedCsproj {
   const sdkElem = content.match(/<Sdk\b[^>]*\bName\s*=\s*"([^"]+)"/i);
   const sdk = (sdkAttr?.[1] || sdkElem?.[1] || '').trim();
 
-  const outputType = (content.match(/<OutputType>\s*([^<]+?)\s*<\/OutputType>/i)?.[1] || '').trim();
-  const tfSingle = content.match(/<TargetFramework>\s*([^<]+?)\s*<\/TargetFramework>/i)?.[1];
-  const tfMulti = content.match(/<TargetFrameworks>\s*([^<]+?)\s*<\/TargetFrameworks>/i)?.[1];
+  const outputType = (content.match(/<OutputType>([^<]+)<\/OutputType>/i)?.[1] || '').trim();
+  const tfSingle = content.match(/<TargetFramework>([^<]+)<\/TargetFramework>/i)?.[1];
+  const tfMulti = content.match(/<TargetFrameworks>([^<]+)<\/TargetFrameworks>/i)?.[1];
   const targetFramework = (tfMulti || tfSingle || '').trim();
 
   const isTestProject = /<IsTestProject>\s*true\s*<\/IsTestProject>/i.test(content);

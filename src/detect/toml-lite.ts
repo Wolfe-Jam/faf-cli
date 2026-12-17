@@ -102,22 +102,27 @@ function topLevelItems(body: string): string[] {
   return items;
 }
 
-/** Brackets still open in `text` (strings skipped). */
-function openBrackets(text: string): number {
-  let depth = 0;
-  let quote: string | null = null;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (quote) {
-      if (c === '\\' && quote === '"') {i++; continue;}
-      if (c === quote) {quote = null;}
-      continue;
+/** Brackets still open (strings skipped), counted as the text arrives: each
+ *  line of a multi-line array is read once, not the whole value again per line. */
+class OpenBrackets {
+  depth = 0;
+  private quote: string | null = null;
+  private skip = false;
+
+  add(text: string): number {
+    for (const c of text) {
+      if (this.skip) {this.skip = false; continue;}
+      if (this.quote) {
+        if (c === '\\' && this.quote === '"') {this.skip = true; continue;}
+        if (c === this.quote) {this.quote = null;}
+        continue;
+      }
+      if (c === '"' || c === "'") {this.quote = c;}
+      else if (c === '[' || c === '{') {this.depth++;}
+      else if (c === ']' || c === '}') {this.depth--;}
     }
-    if (c === '"' || c === "'") {quote = c;}
-    else if (c === '[' || c === '{') {depth++;}
-    else if (c === ']' || c === '}') {depth--;}
+    return this.depth;
   }
-  return depth;
 }
 
 /** The table `name`, created when absent. */
@@ -186,7 +191,13 @@ export function readToml(content: string): TomlTables {
     const triple = rawValue.startsWith('"""') ? '"""' : rawValue.startsWith("'''") ? "'''" : null;
     if (triple) {
       let text = rawValue.slice(3);
-      while (!text.includes(triple) && i + 1 < lines.length) {text += `\n${lines[++i]}`;}
+      // Look for the closer in each new line only (a closer never spans the line break)
+      let closed = text.includes(triple);
+      while (!closed && i + 1 < lines.length) {
+        const next = lines[++i];
+        text += `\n${next}`;
+        closed = next.includes(triple);
+      }
       if (current !== null) {
         const parts = keyParts(rawKey);
         const key = parts.pop() ?? '';
@@ -198,7 +209,13 @@ export function readToml(content: string): TomlTables {
       continue;
     }
     // Arrays and inline tables can run over several lines
-    while (openBrackets(value) > 0 && i + 1 < lines.length) {value += `\n${stripComment(lines[++i])}`;}
+    const brackets = new OpenBrackets();
+    brackets.add(value);
+    while (brackets.depth > 0 && i + 1 < lines.length) {
+      const next = `\n${stripComment(lines[++i])}`;
+      value += next;
+      brackets.add(next);
+    }
     if (current !== null) {setValue(tables, current, rawKey, value);}
   }
   return tables;
