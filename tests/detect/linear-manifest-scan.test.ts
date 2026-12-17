@@ -13,7 +13,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, dirname } from 'path';
 import { authorFafFromRepo } from '../../src/detect/git-repo.js';
-import { scanUpToLast } from '../../src/detect/text-scan.js';
+import { scanUpToLast, stripConditionalPropertyGroups } from '../../src/detect/text-scan.js';
 
 const SIZE = 500 * 1024; // under the 512 KB per-file cap a remote read keeps
 const fill = (unit: string) => unit.repeat(Math.ceil(SIZE / unit.length));
@@ -45,8 +45,19 @@ const HOSTILE: Array<[string, Record<string, string>]> = [
   ['gradle-settings-block-comment', { 'build.gradle': '', 'settings.gradle': fill('/* ') }],
   ['cargo-members-openers', { 'Cargo.toml': '[workspace]\n' + fill('members = [\n') }],
   ['swift-products-openers', { 'Package.swift': '// swift-tools-version:5.9\n' + fill('products: [') }],
-  ['pyproject-unclosed-triple-quote', { 'pyproject.toml': '[project]\nname = "acme"\ndescription = \"\"\"\n' + fill('a\n') }],
+  ['pyproject-unclosed-triple-quote', { 'pyproject.toml': '[project]\nname = "acme"\ndescription = """\n' + fill('a\n') }],
   ['readme-comment-openers', { 'README.md': '# Acme\n\n' + fill('<!--') }],
+  // openers with one closer at the very end, so a cut at the last closer keeps everything
+  ['cargo-blank-lines-one-closer', { 'Cargo.toml': '[package]\nname = "a"\nversion = "0.1.0"\n[workspace]\n' + fill('\n') + ']\n' }],
+  ['csproj-propertygroup-no-condition', { 'Acme.csproj': '<Project Sdk="Microsoft.NET.Sdk">' + fill('<PropertyGroup ') + '</PropertyGroup>' }],
+  // a run of whitespace under `^\s*` (multiline) or inside a tag
+  ['cargo-blank-lines', { 'Cargo.toml': '[package]\nname = "a"\nversion = "0.1.0"\n' + fill('\n') }],
+  ['gradle-settings-blank-lines', { 'build.gradle': '', 'settings.gradle': fill('\n') }],
+  ['pyproject-blank-lines', { 'pyproject.toml': '[project]\nname = "acme"\n' + fill('\n') }],
+  ['pom-packaging-spaces', { 'pom.xml': '<project><packaging>' + fill(' ') }],
+  ['pom-groupid-spaces', { 'pom.xml': '<project><dependency><groupId>' + fill(' ') + '</dependency></project>' }],
+  ['csproj-outputtype-spaces', { 'Acme.csproj': '<Project Sdk="Microsoft.NET.Sdk"><OutputType>' + fill(' ') }],
+  ['pyproject-unclosed-array', { 'pyproject.toml': '[project]\nname = "acme"\ndependencies = [\n' + fill('"a",\n') }],
 ];
 
 describe('BRAKE: hostile manifests are detected in linear time', () => {
@@ -75,4 +86,45 @@ describe('ENGINE: scanUpToLast changes no result', () => {
       expect(replaced).toBe(text.replace(re, ''));
     });
   }
+});
+
+// Random strings from a few tokens: the rewritten scans against the regexes they replace.
+function randomText(tokens: string[], seed: number, max = 24): string {
+  let x = seed;
+  const next = () => ((x = (x * 1103515245 + 12345) % 2147483648) / 2147483648);
+  let out = '';
+  const n = Math.floor(next() * max);
+  for (let i = 0; i < n; i++) {out += tokens[Math.floor(next() * tokens.length)];}
+  return out;
+}
+
+describe('ENGINE: the linear rewrites give the old results', () => {
+  test('stripConditionalPropertyGroups equals the PropertyGroup regex', () => {
+    const re = /<PropertyGroup\b(?=[^>]*\bCondition\s*=)[^>]*[^/]>[\s\S]*?<\/PropertyGroup>/g;
+    const tokens = ['<PropertyGroup', '</PropertyGroup>', ' Condition="a"', 'Condition', ' =', '>', '/', '/>', 'x', 'Groupy', ' ', '\n'];
+    for (let seed = 1; seed <= 30000; seed++) {
+      const text = randomText(tokens, seed);
+      expect(stripConditionalPropertyGroups(text)).toBe(text.replace(re, ''));
+    }
+  });
+
+  test('a caret that cannot cross a line gives the same captures', () => {
+    const before = /^\s*members\s*=\s*\[([\s\S]*?)\]/gm;
+    const after = /^[^\S\r\n\u2028\u2029]*members\s*=\s*\[([\s\S]*?)\]/gm;
+    const tokens = ['\n', '\r\n', ' ', '\t', 'members', ' = ', '[', ']', 'x', '\u2028', '#'];
+    for (let seed = 1; seed <= 30000; seed++) {
+      const text = randomText(tokens, seed);
+      expect([...text.matchAll(after)].map(m => m[1])).toEqual([...text.matchAll(before)].map(m => m[1]));
+    }
+  });
+
+  test('a tag read whole, then trimmed, gives the same value', () => {
+    const before = /<module>\s*([^<]+?)\s*<\/module>/gi;
+    const after = /<module>([^<]+)<\/module>/gi;
+    const tokens = ['<module>', '</module>', '<MODULE>', ' ', '\n', 'a', 'b c', '<'];
+    for (let seed = 1; seed <= 30000; seed++) {
+      const text = randomText(tokens, seed);
+      expect([...text.matchAll(after)].map(m => m[1].trim())).toEqual([...text.matchAll(before)].map(m => m[1].trim()));
+    }
+  });
 });

@@ -146,7 +146,7 @@ function listAfter(text: string, key: RegExp): string[] {
 /** The keys of a TOML table (`[packages]`), comments left out. */
 function tableKeys(text: string, table: string): string[] {
   const body = tableText(text, table) ?? '';
-  return [...body.matchAll(/^\s*["']?([A-Za-z0-9][A-Za-z0-9._-]*)["']?\s*=/gm)].map(x => x[1]);
+  return [...body.matchAll(/^[^\S\r\n\u2028\u2029]*["']?([A-Za-z0-9][A-Za-z0-9._-]*)["']?\s*=/gm)].map(x => x[1]);
 }
 
 /** The Python requirement names a manifest declares at runtime. */
@@ -154,7 +154,7 @@ function pythonRequirements(file: string, text: string): string[] {
   const names: (string | null)[] = [];
   if (file === 'pyproject.toml') {
     const project = tableText(text, 'project') ?? '';
-    names.push(...listAfter(project, /^\s*dependencies\s*=/m).map(requirementName));
+    names.push(...listAfter(project, /^[^\S\r\n\u2028\u2029]*dependencies\s*=/m).map(requirementName));
     names.push(...tableKeys(text, 'tool.poetry.dependencies').map(pyName));
   } else if (file === 'setup.py') {
     names.push(...listAfter(text, /install_requires\s*=/).map(requirementName));

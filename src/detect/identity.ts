@@ -5,7 +5,7 @@ import { crateSource, mainCrate } from './cargo.js';
 import { detectCsharpProject, listRootCsprojs, parseCsproj } from './csharp.js';
 import { stripSwiftComments } from './swift.js';
 import { readToml, tomlHas, tomlString } from './toml-lite.js';
-import { scanUpToLast } from './text-scan.js';
+import { scanUpToLast, stripConditionalPropertyGroups } from './text-scan.js';
 import spec from './identity-detection.json';
 
 /**
@@ -257,7 +257,7 @@ function goIdentity(dir: string): ManifestIdentity | null {
   if (content === null) {return null;}
   const text = content.replace(/\/\/[^\n]*/g, '');
   // `module path` or the block form `module (\n\tpath\n)`
-  const mod = text.match(/^\s*module\s*(?:\(\s*)?("[^"]+"|[^\s()]+)/m)?.[1];
+  const mod = text.match(/^[^\S\r\n\u2028\u2029]*module\s*(?:\(\s*)?("[^"]+"|[^\s()]+)/m)?.[1];
   return { name: mod ? goModuleName(mod) : null, description: null, source: 'go.mod' };
 }
 
@@ -298,8 +298,7 @@ function csharpIdentity(dir: string): ManifestIdentity | null {
   // A conditional PropertyGroup holds for some builds only
   const files = listRootCsprojs(dir).map(f => ({
     f,
-    c: scanUpToLast(xmlClean(readRepoFile(dir, f) ?? ''), '</PropertyGroup>', (t) =>
-      t.replace(/<PropertyGroup\b(?=[^>]*\bCondition\s*=)[^>]*[^/]>[\s\S]*?<\/PropertyGroup>/g, '')),
+    c: stripConditionalPropertyGroups(xmlClean(readRepoFile(dir, f) ?? '')),
   }));
   const nonTest = files.filter(x => !isTestCsproj(x.f, x.c));
   const pick = nonTest.find(x => basename(x.f, '.csproj') === project.projectName) ?? nonTest[0]
@@ -368,7 +367,7 @@ function gradleDescription(build: string): string | null {
 function gradleIncludes(settings: string): string[] {
   const out: string[] = [];
   const text = scanUpToLast(settings.replace(/\/\/[^\n]*/g, ''), '*/', (t) => t.replace(/\/\*[\s\S]*?\*\//g, ''));
-  for (const stmt of text.matchAll(/^\s*include\s*\(?((?:\s*["'][^"'\n]+["']\s*,?)+)\)?/gm)) {
+  for (const stmt of text.matchAll(/^[^\S\r\n\u2028\u2029]*include\s*\(?((?:\s*["'][^"'\n]+["']\s*,?)+)\)?/gm)) {
     for (const q of stmt[1].matchAll(/["']([^"'\n]+)["']/g)) {
       const path = q[1].replace(/^:/, '').replace(/:/g, '/');
       if (path) {out.push(path);}
@@ -409,7 +408,7 @@ function gradleIdentity(dir: string, opts: IdentityOptions): ManifestIdentity | 
   const buildFile = buildOf('');
   if (!settingsFile && !buildFile) {return null;}
   const settings = settingsFile ? readRepoFile(dir, settingsFile) ?? '' : '';
-  const name = declaredName(settings.match(/^\s*rootProject\.name\s*=\s*(["'])([^"'\n]+)\1/m)?.[2], 'gradle');
+  const name = declaredName(settings.match(/^[^\S\r\n\u2028\u2029]*rootProject\.name\s*=\s*(["'])([^"'\n]+)\1/m)?.[2], 'gradle');
   const description = declaredText(buildFile ? gradleDescription(readRepoFile(dir, buildFile) ?? '') : null);
   const root: ManifestIdentity = {
     name,

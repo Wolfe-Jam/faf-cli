@@ -64,7 +64,7 @@ export function cargoField(content: string, field: string, table = 'package'): s
 function workspaceMembers(content: string): string[] {
   const text = tableText(content, 'workspace');
   if (text === null) {return [];}
-  const m = upToLast(text, ']')[0].match(/^\s*members\s*=\s*\[([\s\S]*?)\]/m);
+  const m = upToLast(text, ']')[0].match(/^[^\S\r\n\u2028\u2029]*members\s*=\s*\[([\s\S]*?)\]/m);
   if (!m) {return [];}
   return [...m[1].replace(/#.*$/gm, '').matchAll(/"([^"]+)"|'([^']+)'/g)].map(x => x[1] ?? x[2]);
 }
@@ -144,7 +144,7 @@ export function crateSource(crate: CargoCrate): string {
 
 /** The crate declares a `[[bin]]`. */
 export function crateHasBin(crate: CargoCrate): boolean {
-  return /^\s*\[\[bin\]\]/m.test(crate.content);
+  return /^[^\S\r\n\u2028\u2029]*\[\[bin\]\]/m.test(crate.content);
 }
 
 /** The files that say whether a crate builds a program or a library, read by
@@ -157,7 +157,7 @@ export const CRATE_ENTRY_FILES: readonly string[] = ['src/main.rs', 'src/lib.rs'
  *  `autobins = false` doesn't turn it off. A `[[bin]]` table is read by
  *  {@link crateHasBin}. */
 export function crateMainOnly(dir: string, crate: CargoCrate): boolean {
-  if (/^\s*autobins\s*=\s*false/m.test(crate.content) || /^\s*\[lib\]/m.test(crate.content)) {return false;}
+  if (/^[^\S\r\n\u2028\u2029]*autobins\s*=\s*false/m.test(crate.content) || /^[^\S\r\n\u2028\u2029]*\[lib\]/m.test(crate.content)) {return false;}
   const [main, lib] = CRATE_ENTRY_FILES;
   return repoExists(dir, join(crate.rel, main)) && !repoExists(dir, join(crate.rel, lib));
 }
@@ -205,7 +205,7 @@ function crateDependencies(content: string): Map<string, string> {
     }
     add(m[1], `${m[2] ?? ''}=${value}`);
   }
-  for (const m of content.matchAll(/^\s*\[dependencies\.("[^"]+"|[A-Za-z0-9_-]+)\]\s*$/gm)) {
+  for (const m of content.matchAll(/^[^\S\r\n\u2028\u2029]*\[dependencies\.("[^"]+"|[A-Za-z0-9_-]+)\]\s*$/gm)) {
     add(m[1], tableText(content, `dependencies.${m[1]}`) ?? '');
   }
   return deps;
@@ -248,6 +248,6 @@ export function crateWebFramework(crate: CargoCrate): string | null {
 /** The crate is a library: `src/lib.rs` or a `[lib]` table. */
 export function crateIsLib(dir: string, crate: CargoCrate): string | null {
   if (repoExists(dir, join(crate.rel, 'src/lib.rs'))) {return 'src/lib.rs';}
-  if (/^\s*\[lib\]/m.test(crate.content)) {return '[lib]';}
+  if (/^[^\S\r\n\u2028\u2029]*\[lib\]/m.test(crate.content)) {return '[lib]';}
   return null;
 }

@@ -196,7 +196,7 @@ export function extractTestNames(content: string, lang: Language): string[] {
     }
     case 'python': {
       // def test_name(...) — function name IS the test name.
-      const re = /^\s*def\s+(test_[a-zA-Z_0-9]+)\s*\(/gm;
+      const re = /^[^\S\r\n\u2028\u2029]*def\s+(test_[a-zA-Z_0-9]+)\s*\(/gm;
       let m: RegExpExecArray | null;
       while ((m = re.exec(content)) !== null) {names.push(m[1]);}
       break;

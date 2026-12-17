@@ -260,22 +260,22 @@ function extractMavenSignals(content: string): {
   modules: string[];
 } {
   const packaging =
-    (content.match(/<packaging>\s*([^<]+?)\s*<\/packaging>/i)?.[1] || 'jar').trim().toLowerCase();
+    (content.match(/<packaging>([^<]+)<\/packaging>/i)?.[1] || 'jar').trim().toLowerCase();
   const parents = new Set<string>();
   const parentBlock = upToLast(content, '</parent>', true)[0].match(/<parent>([\s\S]*?)<\/parent>/i);
   if (parentBlock) {
-    const g = parentBlock[1].match(/<groupId>\s*([^<]+?)\s*<\/groupId>/i)?.[1]?.trim();
-    const a = parentBlock[1].match(/<artifactId>\s*([^<]+?)\s*<\/artifactId>/i)?.[1]?.trim();
+    const g = parentBlock[1].match(/<groupId>([^<]+)<\/groupId>/i)?.[1]?.trim();
+    const a = parentBlock[1].match(/<artifactId>([^<]+)<\/artifactId>/i)?.[1]?.trim();
     if (g && a) {parents.add(`${g}:${a}`.toLowerCase());}
   }
   const artifacts = new Set<string>();
   for (const m of upToLast(content, '</dependency>', true)[0].matchAll(/<dependency>([\s\S]*?)<\/dependency>/gi)) {
-    const g = m[1].match(/<groupId>\s*([^<]+?)\s*<\/groupId>/i)?.[1]?.trim();
-    const a = m[1].match(/<artifactId>\s*([^<]+?)\s*<\/artifactId>/i)?.[1]?.trim();
+    const g = m[1].match(/<groupId>([^<]+)<\/groupId>/i)?.[1]?.trim();
+    const a = m[1].match(/<artifactId>([^<]+)<\/artifactId>/i)?.[1]?.trim();
     if (g && a) {artifacts.add(`${g}:${a}`.toLowerCase());}
   }
   const modules: string[] = [];
-  for (const m of content.matchAll(/<module>\s*([^<]+?)\s*<\/module>/gi)) {
+  for (const m of content.matchAll(/<module>([^<]+)<\/module>/gi)) {
     modules.push(m[1].trim());
   }
   return { packaging, parents, artifacts, modules };

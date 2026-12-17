@@ -95,7 +95,7 @@ function pythonCommands(dir: string): Commands {
   else if (noxTests) {out.test = `nox -s ${noxTests}`;}
   else if (usesPytest(dir)) {out.test = `${run}pytest`;}
   // Poetry writes [build-system] into every project; `package-mode = false` says it builds nothing
-  const noPackage = /^\s*package-mode\s*=\s*false\b/m.test(text(dir, 'pyproject.toml'));
+  const noPackage = /^[^\S\r\n\u2028\u2029]*package-mode\s*=\s*false\b/m.test(text(dir, 'pyproject.toml'));
   if (py.buildBackend && !noPackage) {out.build = PY_BUILD[py.packageManager] ?? 'python -m build';}
   if (repoExists(dir, 'ruff.toml') || repoExists(dir, '.ruff.toml') || (pyproject !== null && tomlHas(pyproject, 'tool.ruff'))) {
     out.lint = `${run}ruff check .`;
