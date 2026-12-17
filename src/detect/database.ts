@@ -23,6 +23,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
 import { join } from 'path';
 import { crateDependsOn, crateSource, mainCrate, tableText } from './cargo.js';
+import { scanUpToLast, upToLast } from './text-scan.js';
 
 export interface DatabaseFact {
   /** The database it names, for the `database` slot (`PostgreSQL`). */
@@ -174,8 +175,8 @@ function pythonRequirements(file: string, text: string): string[] {
 
 /** pom.xml with its comments and test-scope `<dependency>` blocks left out. */
 function pomRuntime(text: string): string {
-  const plain = text.replace(/<!--[\s\S]*?-->/g, '');
-  return [...plain.matchAll(/<dependency>[\s\S]*?<\/dependency>/g)]
+  const plain = scanUpToLast(text, '-->', (t) => t.replace(/<!--[\s\S]*?-->/g, ''));
+  return [...upToLast(plain, '</dependency>')[0].matchAll(/<dependency>[\s\S]*?<\/dependency>/g)]
     .map(m => m[0])
     .filter(block => !/<scope>\s*test\s*<\/scope>/.test(block))
     .join('\n');
@@ -183,7 +184,7 @@ function pomRuntime(text: string): string {
 
 /** A Gradle build's dependency lines, comments and test configurations left out. */
 function gradleRuntime(text: string): string {
-  return text.replace(/\/\*[\s\S]*?\*\//g, '').split('\n')
+  return scanUpToLast(text, '*/', (t) => t.replace(/\/\*[\s\S]*?\*\//g, '')).split('\n')
     .map(l => l.replace(/(^|\s)\/\/.*$/, ''))
     .filter(l => !/^\s*(test|androidTest|testFixtures)\w*\s*[(\s"']/.test(l))
     .join('\n');
@@ -250,7 +251,7 @@ export function detectDatabase(dir: string): DatabaseCheck {
     const text = readSmall(join(dir, file));
     if (text === null) {continue;}
     checked.push(file);
-    const refs = [...text.replace(/<!--[\s\S]*?-->/g, '').matchAll(/PackageReference\s+Include\s*=\s*"([^"]+)"/gi)].map(m => m[1].toLowerCase());
+    const refs = [...scanUpToLast(text, '-->', (t) => t.replace(/<!--[\s\S]*?-->/g, '')).matchAll(/PackageReference\s+Include\s*=\s*"([^"]+)"/gi)].map(m => m[1].toLowerCase());
     for (const [dep, name] of Object.entries(DOTNET)) {
       const key = dep.toLowerCase();
       if (refs.some(r => r === key || r.startsWith(`${key}.`))) {return hit(dep, name, file);}

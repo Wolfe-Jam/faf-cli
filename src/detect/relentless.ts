@@ -13,6 +13,7 @@
  */
 
 import { readRepoFile } from '../core/safe-write.js';
+import { scanUpToLast } from './text-scan.js';
 import { dropSetextTitle, firstSentence, isCallout, isValidExtraction, EXTRACTION_LIMITS, SECTION_HEADINGS } from '../interrogate/types.js';
 
 interface PkgJson {
@@ -118,8 +119,7 @@ function cleanReadme(dir: string): string {
   const txt = readRepoFile(dir, 'README.md');
   if (txt === null) {return '';}
   // A setext title ("Title" over "---") is the title, not the first paragraph.
-  return dropSetextTitle(txt
-    .replace(/<!--[\s\S]*?-->/g, '') // HTML comment blocks (asset notes, TODOs — not prose)
+  return dropSetextTitle(scanUpToLast(txt, '-->', (t) => t.replace(/<!--[\s\S]*?-->/g, '')) // HTML comment blocks (asset notes, TODOs — not prose)
     .split('\n'))
     .filter((l) => !/^\s*\[!\[/.test(l) && !/^\s*!\[/.test(l) && !/^\s*\[[^\]]+\]:\s*\S/.test(l) && !/^\s*https?:\/\/\S*\)?\s*$/.test(l)) // badges, ref-defs, wrapped badge URL tails
     .join('\n')

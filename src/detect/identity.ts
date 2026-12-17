@@ -5,6 +5,7 @@ import { crateSource, mainCrate } from './cargo.js';
 import { detectCsharpProject, listRootCsprojs, parseCsproj } from './csharp.js';
 import { stripSwiftComments } from './swift.js';
 import { readToml, tomlHas, tomlString } from './toml-lite.js';
+import { scanUpToLast } from './text-scan.js';
 import spec from './identity-detection.json';
 
 /**
@@ -263,10 +264,10 @@ function goIdentity(dir: string): ManifestIdentity | null {
 /** XML with comments and processing instructions removed, and each CDATA
  *  section's text escaped in place (so its `<` is text, not a tag). */
 function xmlClean(content: string): string {
-  return content
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<\?[\s\S]*?\?>/g, '')
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+  let text = scanUpToLast(content, '-->', (t) => t.replace(/<!--[\s\S]*?-->/g, ''));
+  text = scanUpToLast(text, '?>', (t) => t.replace(/<\?[\s\S]*?\?>/g, ''));
+  return scanUpToLast(text, ']]>', (t) =>
+    t.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, c: string) => c.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')));
 }
 
 /** Entities in XML text as characters; null for text holding markup. */
@@ -297,7 +298,8 @@ function csharpIdentity(dir: string): ManifestIdentity | null {
   // A conditional PropertyGroup holds for some builds only
   const files = listRootCsprojs(dir).map(f => ({
     f,
-    c: xmlClean(readRepoFile(dir, f) ?? '').replace(/<PropertyGroup\b(?=[^>]*\bCondition\s*=)[^>]*[^/]>[\s\S]*?<\/PropertyGroup>/g, ''),
+    c: scanUpToLast(xmlClean(readRepoFile(dir, f) ?? ''), '</PropertyGroup>', (t) =>
+      t.replace(/<PropertyGroup\b(?=[^>]*\bCondition\s*=)[^>]*[^/]>[\s\S]*?<\/PropertyGroup>/g, '')),
   }));
   const nonTest = files.filter(x => !isTestCsproj(x.f, x.c));
   const pick = nonTest.find(x => basename(x.f, '.csproj') === project.projectName) ?? nonTest[0]
@@ -365,7 +367,7 @@ function gradleDescription(build: string): string | null {
  *  (`:spring-boot-project:spring-boot` → spring-boot-project/spring-boot). */
 function gradleIncludes(settings: string): string[] {
   const out: string[] = [];
-  const text = settings.replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  const text = scanUpToLast(settings.replace(/\/\/[^\n]*/g, ''), '*/', (t) => t.replace(/\/\*[\s\S]*?\*\//g, ''));
   for (const stmt of text.matchAll(/^\s*include\s*\(?((?:\s*["'][^"'\n]+["']\s*,?)+)\)?/gm)) {
     for (const q of stmt[1].matchAll(/["']([^"'\n]+)["']/g)) {
       const path = q[1].replace(/^:/, '').replace(/:/g, '/');

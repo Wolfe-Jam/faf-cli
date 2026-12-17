@@ -14,6 +14,7 @@
 
 import { basename, join, posix } from 'path';
 import { readRepoDir, readRepoFile, repoExists } from '../core/safe-write.js';
+import { upToLast } from './text-scan.js';
 
 export interface CargoCrate {
   /** The crate's folder, relative to the project ('' for the root). */
@@ -63,7 +64,7 @@ export function cargoField(content: string, field: string, table = 'package'): s
 function workspaceMembers(content: string): string[] {
   const text = tableText(content, 'workspace');
   if (text === null) {return [];}
-  const m = text.match(/^\s*members\s*=\s*\[([\s\S]*?)\]/m);
+  const m = upToLast(text, ']')[0].match(/^\s*members\s*=\s*\[([\s\S]*?)\]/m);
   if (!m) {return [];}
   return [...m[1].replace(/#.*$/gm, '').matchAll(/"([^"]+)"|'([^']+)'/g)].map(x => x[1] ?? x[2]);
 }

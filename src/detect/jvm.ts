@@ -1,6 +1,7 @@
 import { join } from 'path';
 import { readRepoDir, readRepoFile, repoExists, statRepoFile } from '../core/safe-write.js';
 import spec from './jvm-detection.json';
+import { upToLast } from './text-scan.js';
 
 /**
  * JVM (Java / Kotlin) detection — CONTENT-AWARE pom / gradle classification.
@@ -186,7 +187,7 @@ function extractGradlePlugins(content: string, catalog: Catalog): Set<string> {
     plugins.add(m[1].toLowerCase());
   }
   // plugins { application · java · `java-library` } bare / backtick ids
-  for (const block of content.matchAll(/plugins\s*\{([\s\S]*?)\}/g)) {
+  for (const block of upToLast(content, '}')[0].matchAll(/plugins\s*\{([\s\S]*?)\}/g)) {
     for (const raw of block[1].split(/[\n;]/)) {
       const line = raw.replace(/\/\/.*$/, '').trim();
       if (!line || line.startsWith('id') || line.startsWith('kotlin') || line.startsWith('alias')) {
@@ -261,14 +262,14 @@ function extractMavenSignals(content: string): {
   const packaging =
     (content.match(/<packaging>\s*([^<]+?)\s*<\/packaging>/i)?.[1] || 'jar').trim().toLowerCase();
   const parents = new Set<string>();
-  const parentBlock = content.match(/<parent>([\s\S]*?)<\/parent>/i);
+  const parentBlock = upToLast(content, '</parent>', true)[0].match(/<parent>([\s\S]*?)<\/parent>/i);
   if (parentBlock) {
     const g = parentBlock[1].match(/<groupId>\s*([^<]+?)\s*<\/groupId>/i)?.[1]?.trim();
     const a = parentBlock[1].match(/<artifactId>\s*([^<]+?)\s*<\/artifactId>/i)?.[1]?.trim();
     if (g && a) {parents.add(`${g}:${a}`.toLowerCase());}
   }
   const artifacts = new Set<string>();
-  for (const m of content.matchAll(/<dependency>([\s\S]*?)<\/dependency>/gi)) {
+  for (const m of upToLast(content, '</dependency>', true)[0].matchAll(/<dependency>([\s\S]*?)<\/dependency>/gi)) {
     const g = m[1].match(/<groupId>\s*([^<]+?)\s*<\/groupId>/i)?.[1]?.trim();
     const a = m[1].match(/<artifactId>\s*([^<]+?)\s*<\/artifactId>/i)?.[1]?.trim();
     if (g && a) {artifacts.add(`${g}:${a}`.toLowerCase());}
