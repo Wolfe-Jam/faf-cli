@@ -5,4 +5,4 @@
  * `faf-cli/fetch` exports the same function beside the git clone.
  */
 export { fetchRepoArchive, FetchArchiveError, ARCHIVE_LIMITS } from './interop/fetch-archive.js';
-export type { FetchedArchive, FetchArchiveOptions, ArchiveLimits } from './interop/fetch-archive.js';
+export type { FetchedArchive, FetchArchiveOptions, ArchiveLimits, FillStop } from './interop/fetch-archive.js';

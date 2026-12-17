@@ -172,7 +172,10 @@ export async function githubDescription(repo: string, options: GithubDescription
       },
       signal: AbortSignal.timeout(options.timeoutMs ?? 10_000),
     });
-    if (!res.ok) {return null;}
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => undefined); // unread, it holds its connection open
+      return null;
+    }
     const d = ((await res.json()) as { description?: unknown }).description;
     return typeof d === 'string' && d.trim() ? d.trim() : null;
   } catch {

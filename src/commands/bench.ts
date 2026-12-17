@@ -314,6 +314,7 @@ async function submitReceipt(receipt: Record<string, string>, endpoint: string):
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(receipt),
     });
+    await res.body?.cancel().catch(() => undefined); // the answer's body is not read
     console.log(dim(res.ok ? `  ✪ submitted to ${endpoint}` : `  submit failed (${res.status})`));
   } catch {
     console.log(dim('  submit skipped (endpoint unreachable)'));
