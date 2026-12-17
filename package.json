@@ -1,6 +1,6 @@
 {
   "name": "faf-cli",
-  "version": "8.17.0",
+  "version": "8.17.1",
   "description": "Persistent AI context + memory — .faf and .fafm, IANA-registered. faf auto gives every stack its build, test and lint commands from what the repo declares, run with its own tools. Anthropic-merged.",
   "type": "module",
   "icon": "https://faf.one/orange-smiley.svg",

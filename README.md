@@ -158,11 +158,13 @@ faf memory show
 
 **`mcp` narrows to `mcp-stateless` or `mcp-database` from the repo's facts, and for every type the app type owns the slots: `faf score` says when 100% is out of reach.**
 
+**8.17.1:** `fetchRepoArchive`'s opt-in `fill` brings in each crate's entry files with its manifest, stays within its caps, and says what it left out in `fillNote` ([#343](https://github.com/Wolfe-Jam/faf-cli/pull/343)).
+
 - **MCP server variants** ([#338](https://github.com/Wolfe-Jam/faf-cli/pull/338)): a database driver, client or ORM among a manifest's runtime dependencies makes an MCP server `mcp-database` (17 slots, `database` filled from the fact); none makes it `mcp-stateless` (15 slots). `# found:` says which: `mcp-stateless: no database in package.json`.
 - **More MCP servers found**: from the v2 TypeScript SDK (`@modelcontextprotocol/server`) and from Rust's `rmcp` with its `server` feature; a client-only use is not a server.
 - **`slotignored` comes only from the app type**: one written by hand into a slot the type counts is opened by `faf auto`, and `faf edit project.type` sets the slots for the new type.
 - **`faf score` says when 100% is out of reach**: `94% is the highest score possible while these stay: stack.hosting 'None'.`, then `Fix it yourself, ask your AI, or report it to team@faf.one`.
-- **`fetchRepoArchive` mode B** ([#337](https://github.com/Wolfe-Jam/faf-cli/pull/337)): opt-in `fill` brings in the package manifests a cut-short read missed, at the same commit.
+- **`fetchRepoArchive` mode B** ([#337](https://github.com/Wolfe-Jam/faf-cli/pull/337)): opt-in `fill` brings in the package manifests a cut-short read missed, at the same commit (with each crate's entry files since 8.17.1).
 
 #### v8.16.0 — The Root Edition
 
@@ -286,7 +288,7 @@ src/
 bun run test                   # the full suite: WJTTC tiers + e2e
 ```
 
-3,395 tests run on every pull request and push to main, on Ubuntu and macOS; Windows runs them too, and Node 22 / 24 jobs smoke-test the build and the packed CLI.
+3,405 tests run on every pull request and push to main, on Ubuntu and macOS; Windows runs them too, and Node 22 / 24 jobs smoke-test the build and the packed CLI.
 
 - **WJTTC Build Resilience** — regression classes locked.
 - **WJTTC Kernel Stress** — WASM kernel boundary tests.
