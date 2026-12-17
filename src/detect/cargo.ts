@@ -43,6 +43,24 @@ export function tableText(content: string, table: string): string | null {
   return seen ? out.join('\n') : null;
 }
 
+/** Every table's lines by its header (`[dependencies.serde]`), read in one
+ *  pass: tableText(content, t) equals tables.get(`[${t}]`) ?? null. */
+export function tableTexts(content: string): Map<string, string> {
+  const parts = new Map<string, string[]>();
+  let current: string[] | null = null;
+  for (const line of content.split('\n')) {
+    const trimmed = line.trim();
+    if (/^\[/.test(trimmed)) {
+      const header = trimmed.replace(/\s*#.*$/, '');
+      current = parts.get(header) ?? [];
+      parts.set(header, current);
+      continue;
+    }
+    if (current) {current.push(line);}
+  }
+  return new Map([...parts].map(([h, ls]) => [h, ls.join('\n')]));
+}
+
 /** One string field of a TOML table: `field = "value"` on one line; null for
  *  a value that isn't a string (`description = { workspace = true }`). */
 export function cargoField(content: string, field: string, table = 'package'): string | null {
@@ -205,8 +223,10 @@ function crateDependencies(content: string): Map<string, string> {
     }
     add(m[1], `${m[2] ?? ''}=${value}`);
   }
+  let tables: Map<string, string> | null = null; // read once, not once per header
   for (const m of content.matchAll(/^[^\S\r\n\u2028\u2029]*\[dependencies\.("[^"]+"|[A-Za-z0-9_-]+)\]\s*$/gm)) {
-    add(m[1], tableText(content, `dependencies.${m[1]}`) ?? '');
+    tables ??= tableTexts(content);
+    add(m[1], tables.get(`[dependencies.${m[1]}]`) ?? '');
   }
   return deps;
 }

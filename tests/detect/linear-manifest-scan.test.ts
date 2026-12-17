@@ -14,6 +14,7 @@ import { tmpdir } from 'os';
 import { join, dirname } from 'path';
 import { authorFafFromRepo } from '../../src/detect/git-repo.js';
 import { scanUpToLast, stripConditionalPropertyGroups } from '../../src/detect/text-scan.js';
+import { tableText, tableTexts } from '../../src/detect/cargo.js';
 
 const SIZE = 500 * 1024; // under the 512 KB per-file cap a remote read keeps
 const fill = (unit: string) => unit.repeat(Math.ceil(SIZE / unit.length));
@@ -57,6 +58,8 @@ const HOSTILE: Array<[string, Record<string, string>]> = [
   ['pom-packaging-spaces', { 'pom.xml': '<project><packaging>' + fill(' ') }],
   ['pom-groupid-spaces', { 'pom.xml': '<project><dependency><groupId>' + fill(' ') + '</dependency></project>' }],
   ['csproj-outputtype-spaces', { 'Acme.csproj': '<Project Sdk="Microsoft.NET.Sdk"><OutputType>' + fill(' ') }],
+  ['gemspec-blank-lines', { 'acme.gemspec': fill('\n') }],
+  ['cargo-many-dependency-tables', { 'Cargo.toml': '[package]\nname = "a"\nversion = "0.1.0"\n' + fill('[dependencies.a]\n \n') }],
   ['pyproject-unclosed-array', { 'pyproject.toml': '[project]\nname = "acme"\ndependencies = [\n' + fill('"a",\n') }],
 ];
 
@@ -115,6 +118,17 @@ describe('ENGINE: the linear rewrites give the old results', () => {
     for (let seed = 1; seed <= 30000; seed++) {
       const text = randomText(tokens, seed);
       expect([...text.matchAll(after)].map(m => m[1])).toEqual([...text.matchAll(before)].map(m => m[1]));
+    }
+  });
+
+  test('tableTexts reads each table as tableText does', () => {
+    const tokens = ['[package]', '[dependencies.a]', '[dependencies."b"]', '[a] # note', ' [a]', '\n', 'x = 1', ' ', '#', '['];
+    for (let seed = 1; seed <= 30000; seed++) {
+      const text = randomText(tokens, seed);
+      const all = tableTexts(text);
+      for (const t of ['package', 'dependencies.a', 'dependencies."b"', 'a']) {
+        expect(all.get(`[${t}]`) ?? null).toBe(tableText(text, t));
+      }
     }
   });
 

@@ -493,7 +493,7 @@ function rubyIdentity(dir: string): ManifestIdentity | null {
   const head = content.match(/Gem::Specification\.new\s*\(?\s*(?:(["'])([^"'\n]+)\1)?[^\n]*?\bdo\s*\|\s*(\w+)\s*\|/);
   const v = head?.[3] ?? '\\w+';
   const field = (key: string) => {
-    const at = content.search(new RegExp(`^\\s*${v}\\.${key}\\s*=`, 'm'));
+    const at = content.search(new RegExp(`^[^\\S\\r\\n\\u2028\\u2029]*${v}\\.${key}\\s*=`, 'm'));
     return at < 0 ? null : rubyString(content.slice(at).replace(new RegExp(`^\\s*${v}\\.${key}\\s*=`), ''));
   };
   return {

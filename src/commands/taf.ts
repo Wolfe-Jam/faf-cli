@@ -232,7 +232,7 @@ const firstTestName = (keys: Iterable<string>) => {
 };
 
 /** Keys at the start of each line of a table body. */
-const lineKeys = (body: string) => [...body.matchAll(new RegExp(String.raw`^\s*${TOML_KEY}\s*=`, 'gm'))].map((m) => m[1]);
+const lineKeys = (body: string) => [...body.matchAll(new RegExp(String.raw`^[^\S\r\n\u2028\u2029]*${TOML_KEY}\s*=`, 'gm'))].map((m) => m[1]);
 
 /** The test extra, written as its own table, as an inline table in [project]
  *  (`optional-dependencies = { test = [...] }`), or as dotted keys in [project]
@@ -243,7 +243,7 @@ function extraName(toml: string): string | null {
   const project = tableBody(toml, 'project') ?? '';
   const inline = /^[^\S\r\n\u2028\u2029]*optional-dependencies\s*=\s*\{([^}\r\n]*)\}/m.exec(project)?.[1] ?? '';
   const inlineKeys = [...inline.matchAll(new RegExp(String.raw`(?:^|,)\s*${TOML_KEY}\s*=`, 'g'))].map((m) => m[1]);
-  const dotted = [...project.matchAll(new RegExp(String.raw`^\s*optional-dependencies\s*\.\s*${TOML_KEY}\s*=`, 'gm'))].map((m) => m[1]);
+  const dotted = [...project.matchAll(new RegExp(String.raw`^[^\S\r\n\u2028\u2029]*optional-dependencies\s*\.\s*${TOML_KEY}\s*=`, 'gm'))].map((m) => m[1]);
   return firstTestName([...inlineKeys, ...dotted]);
 }
 
