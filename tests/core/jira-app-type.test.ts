@@ -12,6 +12,11 @@
 import { describe, test, expect } from 'bun:test';
 import { stringify } from 'yaml';
 import { APP_TYPE_CATEGORIES, SLOTS, appTypeSlots, slotsForType, scoreFafYaml } from '../../src/index.js';
+import type { FafData } from '../../src/core/types.js';
+import { renderClaudeMd, fafMetaTag } from '../../src/interop/claude.js';
+import { renderAgentsMd } from '../../src/interop/agents.js';
+import { renderGeminiMd } from '../../src/interop/gemini.js';
+import { renderCursorrules } from '../../src/interop/cursorrules.js';
 
 const JIRA_ACTIVE = [
   'project.name',
@@ -55,23 +60,26 @@ describe('ENGINE: the jira type scores 8 slots', () => {
   });
 
   test('slotsForType marks the language and every stack and monorepo slot slotignored', () => {
-    const out = slotsForType(jiraFaf(SIX_WS)) as { project: Record<string, unknown>; stack: Record<string, unknown> };
+    const out = slotsForType(jiraFaf(SIX_WS), { addSections: true }) as Record<string, Record<string, unknown>>;
     expect(out.project.main_language).toBe('slotignored');
     expect(out.project.name).toBe('Acme Checkout');
-    for (const p of appTypeSlots('jira')!.slotignored.filter(x => x.startsWith('stack.'))) {
-      expect(out.stack[p.slice('stack.'.length)]).toBe('slotignored');
+    const ignored = appTypeSlots('jira')!.slotignored.filter(x => x !== 'project.main_language');
+    expect(ignored.some(p => p.startsWith('monorepo.'))).toBe(true);
+    for (const p of ignored) {
+      const [section, field] = p.split('.');
+      expect([p, out[section][field]]).toEqual([p, 'slotignored']);
     }
   });
 
   test('a filled jira .faf scores 100% on 8 active slots', () => {
-    const r = scoreFafYaml(stringify(slotsForType(jiraFaf(SIX_WS))));
+    const r = scoreFafYaml(stringify(slotsForType(jiraFaf(SIX_WS), { addSections: true })));
     expect(r.active).toBe(8);
     expect(r.populated).toBe(8);
     expect(r.score).toBe(100);
   });
 
   test('missing W\'s count against it: 5 of 8 filled', () => {
-    const r = scoreFafYaml(stringify(slotsForType(jiraFaf({ who: SIX_WS.who, what: SIX_WS.what, why: SIX_WS.why }))));
+    const r = scoreFafYaml(stringify(slotsForType(jiraFaf({ who: SIX_WS.who, what: SIX_WS.what, why: SIX_WS.why }), { addSections: true })));
     expect(r.active).toBe(8);
     expect(r.populated).toBe(5);
     expect(r.score).toBe(Math.round((5 / 8) * 100));
@@ -80,7 +88,7 @@ describe('ENGINE: the jira type scores 8 slots', () => {
   test('a language the file states is kept, and then counts', () => {
     const data = jiraFaf(SIX_WS);
     (data.project as Record<string, unknown>).main_language = 'TypeScript';
-    const out = slotsForType(data) as { project: Record<string, unknown> };
+    const out = slotsForType(data, { addSections: true }) as { project: Record<string, unknown> };
     expect(out.project.main_language).toBe('TypeScript');
   });
 });
@@ -91,6 +99,30 @@ describe('BRAKE: other types keep their project slots', () => {
       const out = slotsForType({ project: { name: 'x', type } }) as { project: Record<string, unknown> };
       expect([type, out.project.main_language]).toEqual([type, undefined]);
       expect(out.project.goal).toBeUndefined();
+    }
+  });
+});
+
+describe('BRAKE: without addSections, slotsForType writes what it wrote before', () => {
+  test('no type adds a stack or monorepo section the file does not have', () => {
+    for (const type of Object.keys(APP_TYPE_CATEGORIES)) {
+      const out = slotsForType({ project: { name: 'x', type }, stack: { runtime: 'Node' } });
+      expect([type, 'monorepo' in out]).toEqual([type, false]);
+    }
+  });
+});
+
+describe('BRAKE: a slotignored language is never printed as the language', () => {
+  test('CLAUDE.md, AGENTS.md, GEMINI.md, .cursorrules and the meta tag skip it', () => {
+    const data = slotsForType(jiraFaf(SIX_WS), { addSections: true }) as unknown as FafData;
+    for (const [name, text] of [
+      ['meta', fafMetaTag(data)],
+      ['claude', renderClaudeMd(data)],
+      ['agents', renderAgentsMd(data)],
+      ['gemini', renderGeminiMd(data)],
+      ['cursor', renderCursorrules(data)],
+    ] as const) {
+      expect([name, String(text).includes('slotignored')]).toEqual([name, false]);
     }
   });
 });

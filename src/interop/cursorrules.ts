@@ -16,7 +16,7 @@ export function renderCursorrules(data: FafData, factsRef = 'project.faf'): stri
   lines.push(`# Authored from ${factsRef} — ${data.project?.name ?? 'Project'}`);
   lines.push('');
 
-  if (data.project?.main_language) {
+  if (filled(data.project?.main_language)) {
     lines.push(`language: ${data.project.main_language}`);
   }
 

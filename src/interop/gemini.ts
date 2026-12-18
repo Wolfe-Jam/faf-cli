@@ -55,7 +55,7 @@ export function renderGeminiMd(data: FafData, factsRef = 'project.faf'): string 
 
   if (data.project?.name) {lines.push(`Project: ${data.project.name}`);}
   if (data.project?.goal) {lines.push(`Goal: ${data.project.goal}`);}
-  if (data.project?.main_language) {lines.push(`Language: ${data.project.main_language}`);}
+  if (filled(data.project?.main_language)) {lines.push(`Language: ${data.project.main_language}`);}
 
   if (setupCmds.length) {
     lines.push('');

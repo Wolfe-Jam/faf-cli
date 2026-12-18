@@ -299,11 +299,16 @@ function applyAppType(filled: Record<string, unknown>, base: Record<string, unkn
  *  project.type` saves it: a slot the type uses that says `slotignored` opens
  *  (empty), and a slot it leaves out with no real value becomes `slotignored`.
  *  Real values are kept; `faf auto` fills the opened slots from the repo. A
- *  type faf does not know changes nothing. */
-export function slotsForType(data: Record<string, unknown>): Record<string, unknown> {
-  // A section the file doesn't have gets made when the type leaves a slot in
-  // it out: the scorer reads `slotignored`, not the type, so a missing
-  // `stack:` would count every stack slot as empty.
+ *  type faf does not know changes nothing (check `appTypeSlots(type)` for
+ *  null). With `addSections`, for a .faf built without `faf init`, a missing
+ *  `stack:` or `monorepo:` section is made so its left-out slots can say
+ *  `slotignored`; `faf edit` leaves it off. */
+export function slotsForType(data: Record<string, unknown>, opts: { addSections?: boolean } = {}): Record<string, unknown> {
+  if (!opts.addSections) {return applyAppType(data, data);}
+  // addSections: a section the file doesn't have (or holds null) is made when
+  // the type leaves a slot in it out. The scorer reads `slotignored`, not the
+  // type, so a .faf built without `faf init` and with no `stack:` would count
+  // every stack slot as empty. A section that isn't a mapping is left as it is.
   const type = isMapping(data.project) ? data.project.type : undefined;
   let base = data;
   for (const slot of SLOTS) {
