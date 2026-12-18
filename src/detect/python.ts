@@ -415,6 +415,18 @@ function pickMember(dir: string, members: string[]): Declared | null {
     ?? null;
 }
 
+/** The uv workspace member that names a workspace whose root declares no
+ *  package: the member {@link detectPythonProject} reads for the project's
+ *  identity (one rule), with its manifest and runtime dependencies. Null for a
+ *  root that is a package itself, or when no member is picked. */
+export function mainUvMember(dir: string): { manifest: string; dependencies: ReadonlyMap<string, string> } | null {
+  const pyText = readRepoFile(dir, 'pyproject.toml');
+  const root = readDeclared(dir, '');
+  if (pyText === null || !root || root.name) {return null;}
+  const member = pickMember(dir, uvMembers(dir, readToml(pyText)));
+  return member ? { manifest: member.manifest, dependencies: member.dependencies } : null;
+}
+
 /** The package manager a lockfile or tool table names, or ''. */
 function packageManagerOf(dir: string, py: TomlTables | null): string {
   if (repoExists(dir, 'uv.lock') || (py !== null && tomlHas(py, 'tool.uv'))) {return 'uv';}

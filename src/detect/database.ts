@@ -16,6 +16,10 @@
  *     `Npgsql.EntityFrameworkCore.PostgreSQL`);
  *   - Package.swift: package URLs.
  *
+ * Then, when no root manifest declares one, a workspace root's main member
+ * (the one that names the project: workspace-member.ts for npm and pnpm,
+ * python.ts's mainUvMember for uv): its package.json or Python manifests.
+ *
  * `checked` lists the manifests read. A repo with no manifest faf reads has
  * nothing checked, so "no database" is not a fact there: callers decide
  * nothing from it (an `mcp` server stays `mcp`).
@@ -24,6 +28,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
 import { join } from 'path';
 import { crateDependsOn, crateSource, mainCrate, tableText } from './cargo.js';
 import { scanUpToLast, upToLast } from './text-scan.js';
+import { mainNpmMember } from './workspace-member.js';
+import { mainUvMember } from './python.js';
 
 export interface DatabaseFact {
   /** The database it names, for the `database` slot (`PostgreSQL`). */
@@ -190,7 +196,20 @@ function gradleRuntime(text: string): string {
     .join('\n');
 }
 
-/** The database the root's manifests declare, and the manifests read. */
+/** The npm database dependency a package.json's runtime dependencies declare. */
+function npmDatabase(text: string): [string, string] | null {
+  try {
+    const pkg = JSON.parse(text) as Record<string, unknown>;
+    const deps = { ...(pkg.optionalDependencies as object ?? {}), ...(pkg.dependencies as object ?? {}) } as Record<string, unknown>;
+    for (const [dep, name] of Object.entries(NPM)) {
+      if (Object.prototype.hasOwnProperty.call(deps, dep)) {return [dep, name];}
+    }
+  } catch { /* not JSON: nothing declared */ }
+  return null;
+}
+
+/** The database the root's manifests declare (then a workspace root's main
+ *  member's), and the manifests read. */
 export function detectDatabase(dir: string): DatabaseCheck {
   const checked: string[] = [];
   const hit = (dep: string, name: string, file: string): DatabaseCheck => ({ database: { name, dependency: dep, file }, checked: [...checked] });
@@ -198,13 +217,8 @@ export function detectDatabase(dir: string): DatabaseCheck {
   const pkgText = readSmall(join(dir, 'package.json'));
   if (pkgText !== null) {
     checked.push('package.json');
-    try {
-      const pkg = JSON.parse(pkgText) as Record<string, unknown>;
-      const deps = { ...(pkg.optionalDependencies as object ?? {}), ...(pkg.dependencies as object ?? {}) } as Record<string, unknown>;
-      for (const [dep, name] of Object.entries(NPM)) {
-        if (Object.prototype.hasOwnProperty.call(deps, dep)) {return hit(dep, name, 'package.json');}
-      }
-    } catch { /* not JSON: nothing declared */ }
+    const found = npmDatabase(pkgText);
+    if (found) {return hit(found[0], found[1], 'package.json');}
   }
 
   let names: string[] = [];
@@ -264,6 +278,22 @@ export function detectDatabase(dir: string): DatabaseCheck {
     const plain = swift.split('\n').map(l => l.replace(/(^|\s)\/\/.*$/, '')).join('\n');
     for (const [dep, name] of Object.entries(SWIFT)) {
       if (new RegExp(`/${escape(dep)}(\\.git)?"`).test(plain)) {return hit(dep, name, 'Package.swift');}
+    }
+  }
+
+  // A workspace root's main member, only once no root manifest declared one
+  const npmMember = mainNpmMember(dir);
+  if (npmMember) {
+    checked.push(npmMember.file);
+    const found = npmDatabase(npmMember.content);
+    if (found) {return hit(found[0], found[1], npmMember.file);}
+  }
+  const uvMember = mainUvMember(dir);
+  if (uvMember) {
+    checked.push(uvMember.manifest);
+    for (const [dep, file] of uvMember.dependencies) {
+      const found = python.get(dep);
+      if (found) {return hit(found[0], found[1], file);}
     }
   }
 
