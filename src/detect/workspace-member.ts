@@ -1,53 +1,44 @@
 /**
- * The workspace member that names the project, for npm (and pnpm) and uv
- * workspaces: the same rule a Cargo workspace uses (`pickMember`, as
- * `mainCrate` applies it). A monorepo's app often lives in a member, so a
- * fact the root's own manifest doesn't declare may be declared there.
+ * The npm or pnpm workspace member that names the project: the rule a Cargo
+ * workspace uses (`pickMember`, as `mainCrate` applies it). A monorepo's app
+ * often lives in a member, so a fact the root's manifest doesn't declare may
+ * be declared there. (A uv workspace's member is python.ts's `mainUvMember`.)
  *
- * Members come only from what the root declares (`workspaces`,
- * `pnpm-workspace.yaml`, `[tool.uv.workspace] members`): a folder nothing
- * declares is not read. A `*` expands in a pattern's last segment only, as
- * Cargo members do; `**` and `!` patterns are passed over.
+ * Read only for a workspace root, one that is not a package itself: a
+ * `package.json` that is `private` or has no `name` (a root that names a
+ * package is the project, whatever its `examples/*` members hold). Members
+ * come only from what the root declares: `pnpm-workspace.yaml` when there is
+ * one (pnpm ignores `workspaces`), else `workspaces`. A `*` expands in a
+ * pattern's last segment only, as Cargo members do; `**` patterns are passed
+ * over, and a `!` pattern takes its folders out.
  */
 import { join } from 'path';
 import { parse as parseYaml } from 'yaml';
 import { readRepoFile } from '../core/safe-write.js';
 import { expandMember, pickMember } from './cargo.js';
-import { readToml, tomlString, tomlStrings } from './toml-lite.js';
+
+/** A member manifest larger than this is not read (the root's own cap). */
+const MAX_MEMBER_MANIFEST = 512 * 1024;
 
 export interface WorkspaceMember {
   /** The member's folder, relative to the project. */
   rel: string;
-  /** Its manifest's text (package.json or pyproject.toml). */
+  /** Its package.json text. */
   content: string;
-  /** The manifest's name, without an npm scope (`@acme/server` → `server`), or null. */
+  /** Its `name`, without an npm scope (`@acme/server` → `server`), or null. */
   name: string | null;
-  /** The manifest file, relative to the project (`packages/server/package.json`). */
+  /** The manifest, relative to the project (`packages/server/package.json`). */
   file: string;
 }
 
 function patternsOf(value: unknown): string[] {
   const list = Array.isArray(value) ? value : (value as { packages?: unknown } | null)?.packages;
-  return Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string' && !p.startsWith('!') && !p.includes('**')) : [];
-}
-
-function members(dir: string, patterns: string[], manifest: string, nameOf: (text: string) => string | null): WorkspaceMember[] {
-  const out: WorkspaceMember[] = [];
-  for (const pattern of patterns) {
-    for (const rel of expandMember(dir, pattern)) {
-      if (rel === '' || rel === '.' || out.some(m => m.rel === rel)) {continue;}
-      const file = `${rel}/${manifest}`;
-      const content = readRepoFile(dir, join(rel, manifest));
-      if (content === null) {continue;}
-      out.push({ rel, content, name: nameOf(content), file });
-    }
-  }
-  return out;
+  return Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string' && !p.includes('**')) : [];
 }
 
 function npmName(text: string): string | null {
   try {
-    const name = (JSON.parse(text) as { name?: unknown }).name;
+    const name = (JSON.parse(text) as { name?: unknown } | null)?.name;
     return typeof name === 'string' && name ? name.replace(/^@[^/]+\//, '') : null;
   } catch {
     return null;
@@ -56,22 +47,28 @@ function npmName(text: string): string | null {
 
 /** The npm or pnpm workspace member that names the project, or null. */
 export function mainNpmMember(dir: string): WorkspaceMember | null {
-  let patterns: string[] = [];
-  const root = readRepoFile(dir, 'package.json');
-  if (root !== null) {
-    try { patterns = patternsOf((JSON.parse(root) as { workspaces?: unknown }).workspaces); } catch { patterns = []; }
-  }
+  const rootText = readRepoFile(dir, 'package.json');
+  let root: Record<string, unknown> | null = null;
+  try { root = rootText === null ? null : JSON.parse(rootText) as Record<string, unknown>; } catch { root = null; }
   const pnpm = readRepoFile(dir, 'pnpm-workspace.yaml');
-  if (pnpm !== null) {
-    try { patterns = [...patterns, ...patternsOf(parseYaml(pnpm) as unknown)]; } catch { /* not YAML: no members */ }
-  }
-  return patterns.length ? pickMember(dir, members(dir, patterns, 'package.json', npmName)) : null;
-}
+  if (root !== null && root.private !== true && typeof root.name === 'string' && root.name) {return null;}
 
-/** The uv workspace member that names the project, or null. */
-export function mainUvMember(dir: string): WorkspaceMember | null {
-  const root = readRepoFile(dir, 'pyproject.toml');
-  if (root === null) {return null;}
-  const patterns = tomlStrings(readToml(root), 'tool.uv.workspace', 'members').filter(p => !p.includes('**'));
-  return patterns.length ? pickMember(dir, members(dir, patterns, 'pyproject.toml', (t) => tomlString(readToml(t), 'project', 'name'))) : null;
+  let patterns: string[] = [];
+  if (pnpm !== null) {
+    try { patterns = patternsOf(parseYaml(pnpm) as unknown); } catch { patterns = []; }
+  } else if (root !== null) {
+    patterns = patternsOf(root.workspaces);
+  }
+  const excluded = new Set(patterns.filter(p => p.startsWith('!')).flatMap(p => expandMember(dir, p.slice(1))));
+
+  const members: WorkspaceMember[] = [];
+  for (const pattern of patterns.filter(p => !p.startsWith('!'))) {
+    for (const rel of expandMember(dir, pattern)) {
+      if (rel === '' || rel === '.' || excluded.has(rel) || members.some(m => m.rel === rel)) {continue;}
+      const content = readRepoFile(dir, join(rel, 'package.json'));
+      if (content === null || content.length > MAX_MEMBER_MANIFEST) {continue;}
+      members.push({ rel, content, name: npmName(content), file: `${rel}/package.json` });
+    }
+  }
+  return pickMember(dir, members);
 }
