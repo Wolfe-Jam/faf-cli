@@ -19,6 +19,7 @@ export { SLOTS, BASE_SLOTS, ENTERPRISE_SLOTS, SLOT_BY_PATH, slotsByCategory, PLA
 // it scores 0 until filled, and a repo fact fills it. `slotignored` comes only
 // from the app-type.
 export { EXPLICIT_NONE, SLOTIGNORED, isExplicitNone } from './core/slots.js';
+export { APP_TYPE_CATEGORIES, APP_TYPE_ADDS, APP_TYPE_LEAVES_OUT, appTypeUsesSlot, appTypeSlots } from './core/slots.js';
 export { TIERS, getTier, getNextTier } from './core/tiers.js';
 export { FAF_HEX } from './ui/colors.js';
 export { enrichScore, scoreFafYaml } from './core/scorer.js';
@@ -165,7 +166,7 @@ export type { TurboCatResult, DiscoveredFormat } from './detect/turbo-cat.js';
 // the single source MCPs compose instead of forking their own.
 export { relentlessContext, relentlessContextDetailed } from './detect/relentless.js';
 export type { SeededContext, SeededContextDetailed, SourcedValue } from './detect/relentless.js';
-export { assembleFreshFaf, updateExistingFaf, fillEmpties } from './detect/assemble.js';
+export { assembleFreshFaf, updateExistingFaf, fillEmpties, slotsForType } from './detect/assemble.js';
 // Intent suggestions — the goal + six W's the repo suggests; faf go (and the
 // /faf-go skill, CFM's faf_go via buildTableOf8) confirm them. Never written by init/auto.
 export { suggestIntent, suggestionNote, isIntentPath, INTENT_PATHS } from './core/suggest.js';

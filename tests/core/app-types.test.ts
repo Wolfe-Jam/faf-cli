@@ -1,7 +1,7 @@
 /**
  * WJTTC — app-types canonical ladder (v6.6.0)
  *
- * ENGINE: locks the 29-type ladder, slot allocation, and the universal-
+ * ENGINE: locks the 30-type ladder, slot allocation, and the universal-
  *         category extension to small types (cli/library/mcp/frontend/
  *         data-science).
  *
@@ -29,13 +29,14 @@ const CATEGORY_SIZES: Record<SlotCategory, number> = {
   enterprise_ops: 3,
 };
 
-describe('WJTTC ENGINE: app-types canonical ladder (29 types)', () => {
-  test('exactly 29 types defined', () => {
-    expect(Object.keys(APP_TYPE_CATEGORIES).length).toBe(29);
+describe('WJTTC ENGINE: app-types canonical ladder (30 types)', () => {
+  test('exactly 30 types defined', () => {
+    expect(Object.keys(APP_TYPE_CATEGORIES).length).toBe(30);
   });
 
   test('all canonical types present', () => {
     const expected = [
+      'jira',
       'intent',
       'documentation',
       'encyclopedia',
