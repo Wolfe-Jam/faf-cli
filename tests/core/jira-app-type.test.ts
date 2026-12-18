@@ -125,4 +125,17 @@ describe('BRAKE: a slotignored language is never printed as the language', () =>
       expect([name, String(text).includes('slotignored')]).toEqual([name, false]);
     }
   });
+
+  test('any other language value prints as before: a list stays', () => {
+    const data = { project: { name: 'x', goal: 'g', type: 'cli', main_language: ['TypeScript', 'Rust'] } } as unknown as FafData;
+    for (const [name, text] of [
+      ['meta', fafMetaTag(data)],
+      ['claude', renderClaudeMd(data)],
+      ['agents', renderAgentsMd(data)],
+      ['gemini', renderGeminiMd(data)],
+      ['cursor', renderCursorrules(data)],
+    ] as const) {
+      expect([name, String(text).includes('TypeScript,Rust')]).toEqual([name, true]);
+    }
+  });
 });

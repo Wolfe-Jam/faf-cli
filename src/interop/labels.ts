@@ -35,6 +35,13 @@ export function titleLabel(key: string): string {
     .join(' ');
 }
 
+/** False only for the value `slotignored`: a slot its app-type leaves out,
+ *  which is never printed as the slot's value. Any other value (a list, a
+ *  number) is left to the caller's own check. */
+export function notSlotIgnored(v: unknown): boolean {
+  return !(typeof v === 'string' && v.trim() === 'slotignored');
+}
+
 /** A slot value that carries real content (not empty, not slotignored). */
 export function filled(v: unknown): v is string {
   return typeof v === 'string' && v.trim() !== '' && v.trim() !== 'slotignored';

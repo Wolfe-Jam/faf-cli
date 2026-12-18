@@ -3,7 +3,7 @@ import type { FafData } from '../core/types.js';
 import { FAF_CONTEXT_FILES } from '../core/safe-write.js';
 import { fafMetaTag } from './claude.js';
 import { injectFafBlock } from './inject.js';
-import { asWrittenData, filled, sixWsFilled, slotLabel } from './labels.js';
+import { asWrittenData, filled, notSlotIgnored, sixWsFilled, slotLabel } from './labels.js';
 
 /** Render .cursorrules content from .faf data */
 export function renderCursorrules(data: FafData, factsRef = 'project.faf'): string {
@@ -16,7 +16,7 @@ export function renderCursorrules(data: FafData, factsRef = 'project.faf'): stri
   lines.push(`# Authored from ${factsRef} — ${data.project?.name ?? 'Project'}`);
   lines.push('');
 
-  if (filled(data.project?.main_language)) {
+  if (data.project?.main_language && notSlotIgnored(data.project.main_language)) {
     lines.push(`language: ${data.project.main_language}`);
   }
 

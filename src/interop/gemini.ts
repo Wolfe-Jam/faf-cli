@@ -3,7 +3,7 @@ import type { FafData } from '../core/types.js';
 import { FAF_CONTEXT_FILES } from '../core/safe-write.js';
 import { fafMetaTag } from './claude.js';
 import { injectFafBlock } from './inject.js';
-import { asWrittenData, filled, sixWsFilled, slotLabel } from './labels.js';
+import { asWrittenData, filled, notSlotIgnored, sixWsFilled, slotLabel } from './labels.js';
 import { splitCommandNote } from './command-note.js';
 
 /** A value carrying real content — non-empty, not slotignored, non-empty array. */
@@ -55,7 +55,7 @@ export function renderGeminiMd(data: FafData, factsRef = 'project.faf'): string 
 
   if (data.project?.name) {lines.push(`Project: ${data.project.name}`);}
   if (data.project?.goal) {lines.push(`Goal: ${data.project.goal}`);}
-  if (filled(data.project?.main_language)) {lines.push(`Language: ${data.project.main_language}`);}
+  if (data.project?.main_language && notSlotIgnored(data.project.main_language)) {lines.push(`Language: ${data.project.main_language}`);}
 
   if (setupCmds.length) {
     lines.push('');
