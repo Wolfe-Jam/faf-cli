@@ -80,7 +80,7 @@ Write the keys faf writes. Six slots also have a shorter Mk4 name, and the scori
 |---|---|
 | A typed `None` marks a slot as ignored | A typed `None` / `N/A` counts as **empty**; only the app-type decides `slotignored` |
 | `Score = (Filled + Ignored) / 21` | `Score = filled ÷ active` |
-| 21 slots, always constant | 33 slots, always; the app-type selects 9–33 of them |
+| 21 slots, always constant | 33 slots, always; the app-type selects 8–33 of them |
 | faf-cli scored slots 1–21 (to 7.16) | Every FAF app scores all 33 (always-33) |
 
 More on `slotignored`: [SLOT-IGNORE.md](./SLOT-IGNORE.md). The February text is in git history.

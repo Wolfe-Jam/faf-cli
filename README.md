@@ -158,10 +158,10 @@ faf memory show
 
 **A Jira project gets its own app type, scored on its name, goal and six W's, and faf-cli's app-type table is public, so other tools read it instead of keeping a copy.**
 
-- **The `jira` app type** ([#347](https://github.com/Wolfe-Jam/faf-cli/pull/347)): 8 slots, `project.name`, `project.goal` and the six W's. Language, stack and monorepo are `slotignored`: they belong to the linked repo's own `.faf`. Set it with `faf edit project.type jira`.
-- **The app-type table is public**: `appTypeSlots(type)` lists a type's active and `slotignored` slots; `slotsForType(data, { addSections: true })` writes them into a `.faf` built without `faf init`.
+- **The `jira` app type** ([#347](https://github.com/Wolfe-Jam/faf-cli/pull/347)): a Jira project with no code of its own scores 8 slots, `project.name`, `project.goal` and the six W's. Language, stack and monorepo are `slotignored`: they belong to the linked repo's own `.faf`. Set it with `faf edit project.type jira`.
+- **The app-type table is public**: `appTypeSlots(type)` lists a type's active and `slotignored` slots; `slotsForType(data, { addSections: true })` writes `slotignored` into the slots it leaves out, in a `.faf` built without `faf init`.
 - **`fillStop`** ([#346](https://github.com/Wolfe-Jam/faf-cli/pull/346)): `fetchRepoArchive`'s fill says why it left files out: `refused` or `time` (a retry may give more), `cap` or `gone` (a retry gives the same).
-- **Linear-time reads** ([#345](https://github.com/Wolfe-Jam/faf-cli/pull/345)): a manifest or README of unclosed blocks or long blank runs now reads in milliseconds, with the same results.
+- **Linear-time reads** ([#345](https://github.com/Wolfe-Jam/faf-cli/pull/345)): a manifest or README of unclosed blocks or long blank runs took seconds to minutes; it now reads in linear time, with the same results.
 
 #### v8.17.0 — The MCP Variant Edition
 
