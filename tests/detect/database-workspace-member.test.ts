@@ -221,4 +221,21 @@ describe('BRAKE: only the picked member, only runtime dependencies, only inside 
     });
     expect(detectDatabase(dir).database).toBeNull();
   });
+
+  test('a private root with dependencies of its own may be the server: a lone examples/* member is not read', () => {
+    const dir = repo({
+      'package.json': json({ name: 'acme-mcp', private: true, workspaces: ['examples/*'], dependencies: SDK }),
+      'examples/todo/package.json': json({ name: 'todo-example', dependencies: { pg: '^8.0.0' } }),
+    });
+    expect(detectDatabase(dir).database).toBeNull();
+    expect(narrowMcpType('mcp', detectDatabase(dir)).type).toBe('mcp-stateless');
+  });
+
+  test('a member manifest over 512 KB in bytes is not read, though shorter in characters', () => {
+    const dir = repo({
+      'package.json': json({ private: true, workspaces: ['packages/*'] }),
+      'packages/acme-mcp/package.json': json({ name: 'acme-mcp', dependencies: { pg: '^8.0.0' }, description: '\u20ac'.repeat(200 * 1024) }),
+    });
+    expect(detectDatabase(dir).database).toBeNull();
+  });
 });

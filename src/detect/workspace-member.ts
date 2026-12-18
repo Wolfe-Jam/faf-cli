@@ -6,13 +6,16 @@
  *
  * Read only for a workspace root, one that is not a package itself: a
  * `package.json` that is `private` or has no `name` (a root that names a
- * package is the project, whatever its `examples/*` members hold). Members
+ * package is the project, whatever its `examples/*` members hold). A private
+ * root that declares runtime dependencies of its own may be the app itself
+ * (an unpublished server): then only a member named like the project is read,
+ * never a lone `examples/*` or `docs` member. Members
  * come only from what the root declares: `pnpm-workspace.yaml` when there is
  * one (pnpm ignores `workspaces`), else `workspaces`. A `*` expands in a
  * pattern's last segment only, as Cargo members do; `**` patterns are passed
  * over, and a `!` pattern takes its folders out.
  */
-import { join } from 'path';
+import { basename, join } from 'path';
 import { parse as parseYaml } from 'yaml';
 import { readRepoFile } from '../core/safe-write.js';
 import { expandMember, pickMember } from './cargo.js';
@@ -66,9 +69,12 @@ export function mainNpmMember(dir: string): WorkspaceMember | null {
     for (const rel of expandMember(dir, pattern)) {
       if (rel === '' || rel === '.' || excluded.has(rel) || members.some(m => m.rel === rel)) {continue;}
       const content = readRepoFile(dir, join(rel, 'package.json'));
-      if (content === null || content.length > MAX_MEMBER_MANIFEST) {continue;}
+      if (content === null || Buffer.byteLength(content) > MAX_MEMBER_MANIFEST) {continue;}
       members.push({ rel, content, name: npmName(content), file: `${rel}/package.json` });
     }
   }
-  return pickMember(dir, members);
+  const picked = pickMember(dir, members);
+  const deps = root === null ? {} : { ...(root.dependencies as object ?? {}), ...(root.optionalDependencies as object ?? {}) };
+  if (picked && Object.keys(deps).length > 0 && picked.name?.toLowerCase() !== basename(dir).toLowerCase()) {return null;}
+  return picked;
 }
