@@ -34,6 +34,7 @@ Work surfaces use ✪ for Trophy (not the social emoji 🏆). Sub-Trophy tiers u
 
 | App-type | Categories that count | Active slots |
 |---|---|---|
+| `jira` | project, human, less language | 8 |
 | `documentation` · `intent` · `encyclopedia` | project, human | 9 |
 | `skills` | project, human + framework | 10 |
 | `agent-plugin` | project, human + framework, hosting | 11 |

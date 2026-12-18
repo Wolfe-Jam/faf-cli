@@ -180,6 +180,8 @@ export const NO_CLASSIFYING_SIGNALS = 'no classifying signals — fallback';
 export const APP_TYPE_LEAVES_OUT: Readonly<Record<string, ReadonlySet<string>>> = {
   framework: new Set(['stack.css_framework', 'stack.ui_library', 'stack.database', 'stack.connection', 'stack.hosting']),
   'mcp-stateless': new Set(['stack.database', 'stack.connection']),
+  // jira: a Jira project with no code; its language comes from the linked repo's own .faf
+  jira: new Set(['project.main_language']),
 };
 
 /** The MCP server types. `mcp` is the general one; `faf auto` narrows it to
@@ -210,8 +212,9 @@ export function appTypeUsesSlot(type: unknown, slot: SlotDef): boolean | null {
   return !APP_TYPE_LEAVES_OUT[type]?.has(slot.path);
 }
 
-/** App-type to active category mapping. The canonical 27-type ladder —
- *  detectable apps + `encyclopedia` (curated knowledge) + `intent` (seed).
+/** App-type to active category mapping. The canonical type ladder —
+ *  detectable apps + `encyclopedia` (curated knowledge) + `intent` (seed)
+ *  + `jira` (a Jira project with no code).
  *  About is NOT an app_type — it is a repo role (`about.represents`).
  *  (See v6.6.md doctrine memory + fafipedia-vs-grokipedia-architecture.)
  *  Sorted ascending by active slot count for readability.
@@ -224,6 +227,10 @@ export function appTypeUsesSlot(type: unknown, slot: SlotDef): boolean | null {
  *  - Order is by ascending slot count, not insertion order.
  */
 export const APP_TYPE_CATEGORIES: Record<string, SlotCategory[]> = {
+  // jira: a Jira project, with no codebase of its own: name, goal and the
+  // six W's. Language and stack belong to the linked repo's .faf, so they are
+  // left out (APP_TYPE_LEAVES_OUT): 8 slots.
+  jira: ['project', 'human'],
   // 9 slots — minimal (project meta + human only)
   documentation: ['project', 'human'],
   // intent: the human-intent SEED type, produced by builder.faf.one — a human
@@ -300,3 +307,16 @@ export const APP_TYPE_CATEGORIES: Record<string, SlotCategory[]> = {
   // 33 slots — full enterprise
   enterprise: ['project', 'frontend', 'backend', 'universal', 'human', 'enterprise_infra', 'enterprise_app', 'enterprise_ops'],
 };
+
+/** The slots `type` scores (`active`) and the ones it leaves out
+ *  (`slotignored`), as slot paths in SLOTS order; null when faf does not know
+ *  the type. The same table `faf init`, `faf auto` and `faf edit project.type`
+ *  apply: a tool that writes a .faf without them reads it here instead of
+ *  keeping a copy. */
+export function appTypeSlots(type: string): { active: string[]; slotignored: string[] } | null {
+  if (appTypeUsesSlot(type, SLOTS[0]) === null) {return null;}
+  const active: string[] = [];
+  const slotignored: string[] = [];
+  for (const slot of SLOTS) {(appTypeUsesSlot(type, slot) ? active : slotignored).push(slot.path);}
+  return { active, slotignored };
+}

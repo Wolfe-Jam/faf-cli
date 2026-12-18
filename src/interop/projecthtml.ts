@@ -3,7 +3,7 @@ import { deprecate } from 'node:util';
 import type { FafData, ScoreResult } from '../core/types.js';
 import { FAF_HEX } from '../ui/colors.js';
 import { writeRendered } from '../core/render-hash.js';
-import { asWrittenData, factText } from './labels.js';
+import { asWrittenData, factText, notSlotIgnored } from './labels.js';
 
 /**
  * project.html — the visual render of project.faf.
@@ -129,7 +129,7 @@ function renderPage(
 
   const projectMeta: [string, unknown][] = [
     ['goal', data.project?.goal],
-    ['main_language', data.project?.main_language],
+    ['main_language', notSlotIgnored(data.project?.main_language) ? data.project?.main_language : undefined],
     ['type', data.project?.type],
     ['framework', (data.project as Record<string, unknown> | undefined)?.framework],
     ['faf_version', data.faf_version],

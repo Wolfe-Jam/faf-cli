@@ -3,7 +3,7 @@ import type { FafData } from '../core/types.js';
 import { FAF_CONTEXT_FILES } from '../core/safe-write.js';
 import { fafMetaTag } from './claude.js';
 import { injectFafBlock } from './inject.js';
-import { asWrittenData, titleLabel } from './labels.js';
+import { asWrittenData, notSlotIgnored, titleLabel } from './labels.js';
 import { splitCommandNote, commandOnly } from './command-note.js';
 import { ciSection, readRepoInstructions, releaseSection, type RepoInstructions } from './agents-release-ci.js';
 
@@ -79,7 +79,7 @@ export function renderAgentsMd(data: FafData, factsRef = 'project.faf', repo?: R
 
   // §1 Orientation — one line: what it is · language · type · version
   const bits: string[] = [];
-  if (data.project?.main_language) {bits.push(String(data.project.main_language));}
+  if (data.project?.main_language && notSlotIgnored(data.project.main_language)) {bits.push(String(data.project.main_language));}
   if (present(data.project?.type)) {bits.push(`type: ${String(data.project?.type)}`);}
   if (present(data.project?.version)) {bits.push(`v${String(data.project?.version)}`);}
   let orientation = data.project?.goal ? String(data.project.goal).trim() : '';

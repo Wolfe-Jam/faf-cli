@@ -277,9 +277,14 @@ function applyAppType(filled: Record<string, unknown>, base: Record<string, unkn
   const type = isMapping(project) ? project.type : undefined;
   const out = { ...filled };
   for (const slot of SLOTS) {
-    if (slot.category === 'human' || slot.category === 'project') {continue;}
+    if (slot.category === 'human') {continue;}
     const uses = appTypeUsesSlot(type, slot);
     if (uses === null) {return filled;}
+    if (slot.category === 'project') {
+      // name, goal and language stay as written; a type may leave one out (jira: the language)
+      if (!uses) {markLeftOutSlot(out, slot);}
+      continue;
+    }
     if (uses) {
       const added = typeof type === 'string' && APP_TYPE_ADDS[type]?.has(slot.path) === true;
       keepUsedSlot(out, base, slot, slot.path.startsWith('stack.') ? facts[slot.path.slice('stack.'.length)] : undefined, added);
@@ -294,9 +299,24 @@ function applyAppType(filled: Record<string, unknown>, base: Record<string, unkn
  *  project.type` saves it: a slot the type uses that says `slotignored` opens
  *  (empty), and a slot it leaves out with no real value becomes `slotignored`.
  *  Real values are kept; `faf auto` fills the opened slots from the repo. A
- *  type faf does not know changes nothing. */
-export function slotsForType(data: Record<string, unknown>): Record<string, unknown> {
-  return applyAppType(data, data);
+ *  type faf does not know changes nothing (check `appTypeSlots(type)` for
+ *  null). With `addSections`, for a .faf built without `faf init`, a missing
+ *  `stack:` or `monorepo:` section is made so its left-out slots can say
+ *  `slotignored`; `faf edit` leaves it off. */
+export function slotsForType(data: Record<string, unknown>, opts: { addSections?: boolean } = {}): Record<string, unknown> {
+  if (!opts.addSections) {return applyAppType(data, data);}
+  // addSections: a section the file doesn't have (or holds null) is made when
+  // the type leaves a slot in it out. The scorer reads `slotignored`, not the
+  // type, so a .faf built without `faf init` and with no `stack:` would count
+  // every stack slot as empty. A section that isn't a mapping is left as it is.
+  const type = isMapping(data.project) ? data.project.type : undefined;
+  let base = data;
+  for (const slot of SLOTS) {
+    if (appTypeUsesSlot(type, slot) !== false) {continue;}
+    const section = slot.path.slice(0, slot.path.indexOf('.'));
+    if (base[section] === undefined || base[section] === null) {base = { ...base, [section]: {} };}
+  }
+  return applyAppType(base, base);
 }
 
 /** A slot the app-type uses takes no `slotignored` from detection: each name
