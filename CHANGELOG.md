@@ -1,5 +1,5 @@
 <!-- faf: faf-cli | TypeScript | cli | CLI for the .faf format — IANA-registered AI context that versions with your code -->
-<!-- faf: doc=changelog | latest=v8.17.1 | canonical=project.faf | family=FAF -->
+<!-- faf: doc=changelog | latest=v8.18.0 | canonical=project.faf | family=FAF -->
 
 # Changelog
 
@@ -7,6 +7,25 @@ All notable changes to faf-cli will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [8.18.0] - 2026-12-18 — The Jira Edition
+
+A Jira project gets its own app type, scored on its name, goal and six W's, and faf-cli's app-type table is public, so other tools read it instead of keeping a copy.
+
+### Added
+
+- **The `jira` app type** ([#347](https://github.com/Wolfe-Jam/faf-cli/pull/347)): a Jira project with no code of its own scores 8 slots, `project.name`, `project.goal` and the six W's. `project.main_language` and every `stack.*` and `monorepo.*` slot are `slotignored`: they belong to the linked repo's own `.faf`. faf never detects `jira` from a repo; set it with `faf edit project.type jira`.
+- **The app-type table is public** ([#347](https://github.com/Wolfe-Jam/faf-cli/pull/347)): `appTypeSlots(type)` gives the active and `slotignored` slot paths, or `null` for a type faf doesn't know; `slotsForType(data, { addSections: true })` writes `slotignored` into the slots a type leaves out, making a missing `stack:` or `monorepo:` section; also `appTypeUsesSlot`, `APP_TYPE_CATEGORIES`, `APP_TYPE_ADDS` and `APP_TYPE_LEAVES_OUT`. Without `addSections`, `slotsForType` writes what `faf edit project.type` always has.
+- **`fillStop`** on the fetched archive ([#346](https://github.com/Wolfe-Jam/faf-cli/pull/346)): why a fill left files out, as a fixed word. `refused` or `time`: a retry may give more. `cap` or `gone`: a retry gives the same. `null`: nothing is missing, or no fill was asked for. Type `FillStop`, from `faf-cli/fetch` and `faf-cli/fetch-archive`. `fillNote` now also speaks in two cases where it was `null`: a cut-short read with no commit (`the archive names no commit to fill at; nothing filled`, `cap`) and a file list with no `tree` (`GitHub gave no file list; nothing filled`, `refused`).
+
+### Fixed
+
+- **A left-out language is never printed as the language** ([#347](https://github.com/Wolfe-Jam/faf-cli/pull/347)): `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.cursorrules`, `project.html` and the faf meta tag skip a `slotignored` language.
+- **Every response body faf doesn't read is closed** ([#346](https://github.com/Wolfe-Jam/faf-cli/pull/346)): the archive's 404 or error answer, a refused file list, the GitHub description lookup and `faf bench`'s submit. An unread body holds its connection open.
+
+### Changed
+
+- **Manifests and READMEs are read in linear time** ([#345](https://github.com/Wolfe-Jam/faf-cli/pull/345)): a file of unclosed blocks (`<!--` with no `-->`), or a long run of blank lines or spaces, took seconds to minutes; it now takes milliseconds to about two seconds at 500 KB, growing in step with the size. The results are the same.
 
 ## [8.17.1] - 2026-12-16
 

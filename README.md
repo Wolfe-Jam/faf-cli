@@ -154,21 +154,18 @@ faf memory etch "a durable fact" --id my-fact
 faf memory show
 ```
 
-### What's New in v8.17.0 — The MCP Variant Edition
+### What's New in v8.18.0 — The Jira Edition
 
-**`mcp` narrows to `mcp-stateless` or `mcp-database` from the repo's facts, and for every type the app type owns the slots: `faf score` says when 100% is out of reach.**
+**A Jira project gets its own app type, scored on its name, goal and six W's, and faf-cli's app-type table is public, so other tools read it instead of keeping a copy.**
 
-**8.17.1:** `fetchRepoArchive`'s opt-in `fill` brings in each crate's entry files with its manifest, stays within its caps, and says what it left out in `fillNote` ([#343](https://github.com/Wolfe-Jam/faf-cli/pull/343)).
+- **The `jira` app type** ([#347](https://github.com/Wolfe-Jam/faf-cli/pull/347)): a Jira project with no code of its own scores 8 slots, `project.name`, `project.goal` and the six W's. Language, stack and monorepo are `slotignored`: they belong to the linked repo's own `.faf`. Set it with `faf edit project.type jira`.
+- **The app-type table is public**: `appTypeSlots(type)` lists a type's active and `slotignored` slots; `slotsForType(data, { addSections: true })` writes `slotignored` into the slots it leaves out, in a `.faf` built without `faf init`.
+- **`fillStop`** ([#346](https://github.com/Wolfe-Jam/faf-cli/pull/346)): `fetchRepoArchive`'s fill says why it left files out: `refused` or `time` (a retry may give more), `cap` or `gone` (a retry gives the same).
+- **Linear-time reads** ([#345](https://github.com/Wolfe-Jam/faf-cli/pull/345)): a manifest or README of unclosed blocks or long blank runs took seconds to minutes; it now reads in linear time, with the same results.
 
-- **MCP server variants** ([#338](https://github.com/Wolfe-Jam/faf-cli/pull/338)): a database driver, client or ORM among a manifest's runtime dependencies makes an MCP server `mcp-database` (17 slots, `database` filled from the fact); none makes it `mcp-stateless` (15 slots). `# found:` says which: `mcp-stateless: no database in package.json`.
-- **More MCP servers found**: from the v2 TypeScript SDK (`@modelcontextprotocol/server`) and from Rust's `rmcp` with its `server` feature; a client-only use is not a server.
-- **`slotignored` comes only from the app type**: one written by hand into a slot the type counts is opened by `faf auto`, and `faf edit project.type` sets the slots for the new type.
-- **`faf score` says when 100% is out of reach**: `94% is the highest score possible while these stay: stack.hosting 'None'.`, then `Fix it yourself, ask your AI, or report it to team@faf.one`.
-- **`fetchRepoArchive` mode B** ([#337](https://github.com/Wolfe-Jam/faf-cli/pull/337)): opt-in `fill` brings in the package manifests a cut-short read missed, at the same commit (with each crate's entry files since 8.17.1).
+#### v8.17.0 — The MCP Variant Edition
 
-#### v8.16.0 — The Root Edition
-
-**project.faf is created only in the repo's root folder, and its language and type come from the code itself** ([#331](https://github.com/Wolfe-Jam/faf-cli/pull/331)): `faf init` and `faf auto` refuse anywhere else and say where the root is; `faf git <url>` prints, never writes another repo's context as yours.
+**`mcp` narrows to `mcp-stateless` or `mcp-database` from the repo's facts, and for every type the app type owns the slots: `faf score` says when 100% is out of reach** ([#338](https://github.com/Wolfe-Jam/faf-cli/pull/338)). 8.17.1 completed `fetchRepoArchive`'s opt-in `fill` ([#343](https://github.com/Wolfe-Jam/faf-cli/pull/343)).
 
 Earlier editions: [CHANGELOG.md](./CHANGELOG.md) · [Releases](https://github.com/Wolfe-Jam/faf-cli/releases)
 
@@ -231,6 +228,7 @@ For a specific agent: [Grok, xAI & Cursor 👀](docs/faf-cli-for-agents.md) · [
 
 Pivotal releases — full history in [CHANGELOG.md](./CHANGELOG.md):
 
+- **v8.18 — Jira** — a `jira` app type for Jira projects with no code; the app-type table is public.
 - **v8.17 — MCP Variant** — `mcp` narrows to `mcp-stateless` or `mcp-database` from the facts; the app type owns the slots.
 - **v8.16 — Root** — project.faf only in the repo's root folder; language and type from the code itself.
 - **v8.15 — Every Command** — build, test and lint commands for every stack, from what the repo declares, run with its own tools.
@@ -288,7 +286,7 @@ src/
 bun run test                   # the full suite: WJTTC tiers + e2e
 ```
 
-3,405 tests run on every pull request and push to main, on Ubuntu and macOS; Windows runs them too, and Node 22 / 24 jobs smoke-test the build and the packed CLI.
+3,459 tests run on every pull request and push to main, on Ubuntu and macOS; Windows runs them too, and Node 22 / 24 jobs smoke-test the build and the packed CLI.
 
 - **WJTTC Build Resilience** — regression classes locked.
 - **WJTTC Kernel Stress** — WASM kernel boundary tests.
