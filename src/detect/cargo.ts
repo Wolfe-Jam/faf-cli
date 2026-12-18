@@ -130,7 +130,7 @@ function workspaceCrates(dir: string, root: string): CargoCrate[] {
  *  common prefix names, else the one in a folder named like the project whose
  *  name shares its stem (turborepo's crates/turborepo, crate `turbo`; not a
  *  helper crate in tools/<project>). Names match in any case. */
-function pickMember(dir: string, members: CargoCrate[]): CargoCrate | null {
+export function pickMember<T extends { rel: string; name: string | null }>(dir: string, members: T[]): T | null {
   const named = members.filter(m => m.name);
   if (named.length === 0) {return null;}
   const folder = basename(dir).toLowerCase();

@@ -24,6 +24,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
 import { join } from 'path';
 import { crateDependsOn, crateSource, mainCrate, tableText } from './cargo.js';
 import { scanUpToLast, upToLast } from './text-scan.js';
+import { mainNpmMember, mainUvMember } from './workspace-member.js';
 
 export interface DatabaseFact {
   /** The database it names, for the `database` slot (`PostgreSQL`). */
@@ -190,7 +191,21 @@ function gradleRuntime(text: string): string {
     .join('\n');
 }
 
-/** The database the root's manifests declare, and the manifests read. */
+/** The npm database dependency a package.json's runtime dependencies declare. */
+function npmDatabase(text: string): [string, string] | null {
+  try {
+    const pkg = JSON.parse(text) as Record<string, unknown>;
+    const deps = { ...(pkg.optionalDependencies as object ?? {}), ...(pkg.dependencies as object ?? {}) } as Record<string, unknown>;
+    for (const [dep, name] of Object.entries(NPM)) {
+      if (Object.prototype.hasOwnProperty.call(deps, dep)) {return [dep, name];}
+    }
+  } catch { /* not JSON: nothing declared */ }
+  return null;
+}
+
+/** The database the root's manifests declare, and the manifests read. For an
+ *  npm, pnpm, uv or Cargo workspace, the member that names the project is read
+ *  too (after the root's own manifest). */
 export function detectDatabase(dir: string): DatabaseCheck {
   const checked: string[] = [];
   const hit = (dep: string, name: string, file: string): DatabaseCheck => ({ database: { name, dependency: dep, file }, checked: [...checked] });
@@ -198,13 +213,14 @@ export function detectDatabase(dir: string): DatabaseCheck {
   const pkgText = readSmall(join(dir, 'package.json'));
   if (pkgText !== null) {
     checked.push('package.json');
-    try {
-      const pkg = JSON.parse(pkgText) as Record<string, unknown>;
-      const deps = { ...(pkg.optionalDependencies as object ?? {}), ...(pkg.dependencies as object ?? {}) } as Record<string, unknown>;
-      for (const [dep, name] of Object.entries(NPM)) {
-        if (Object.prototype.hasOwnProperty.call(deps, dep)) {return hit(dep, name, 'package.json');}
-      }
-    } catch { /* not JSON: nothing declared */ }
+    const found = npmDatabase(pkgText);
+    if (found) {return hit(found[0], found[1], 'package.json');}
+  }
+  const npmMember = mainNpmMember(dir);
+  if (npmMember) {
+    checked.push(npmMember.file);
+    const found = npmDatabase(npmMember.content);
+    if (found) {return hit(found[0], found[1], npmMember.file);}
   }
 
   let names: string[] = [];
@@ -217,6 +233,14 @@ export function detectDatabase(dir: string): DatabaseCheck {
     for (const req of pythonRequirements(file, text)) {
       const found = python.get(req);
       if (found) {return hit(found[0], found[1], file);}
+    }
+  }
+  const uvMember = mainUvMember(dir);
+  if (uvMember) {
+    checked.push(uvMember.file);
+    for (const req of pythonRequirements('pyproject.toml', uvMember.content)) {
+      const found = python.get(req);
+      if (found) {return hit(found[0], found[1], uvMember.file);}
     }
   }
 
