@@ -14,6 +14,7 @@ import { detectRubyProject } from './ruby.js';
 import { detectSwiftProject } from './swift.js';
 import { primaryPython, publishesToPypi, pythonRuntime } from './python.js';
 import { scriptRunner, stackCommands, usesPytest } from './commands.js';
+import { mainNpmMember } from './workspace-member.js';
 
 interface PackageJson {
   name?: string;
@@ -775,6 +776,14 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
     return { type: 'mcp', found };
   }
 
+  // A workspace whose server lives in a member: the member that names the
+  // project declares the MCP SDK in its own dependencies (#349).
+  const mcpMember = npmMemberMcpSdk(dir);
+  if (mcpMember) {
+    found.push(`${mcpMember} (MCP SDK)`);
+    return { type: 'mcp', found };
+  }
+
   // A Rust MCP server: the app crate builds a binary and depends on rmcp, the
   // official Rust MCP SDK, with its `server` feature (on by default). A
   // program that uses rmcp only as a client (an agent, a CLI) is not a server.
@@ -1455,6 +1464,25 @@ export function detectTechStack(
   }
 
   return stack;
+}
+
+/** The MCP SDK package names an npm server depends on. */
+const NPM_MCP_SDKS = ['@modelcontextprotocol/sdk', '@modelcontextprotocol/server'];
+
+/** The member that names an npm workspace project, when its own runtime
+ *  dependencies include an MCP SDK: "<member manifest> <sdk>". Null otherwise. */
+function npmMemberMcpSdk(dir: string): string | null {
+  const member = mainNpmMember(dir);
+  if (!member) {return null;}
+  let deps: unknown;
+  try {
+    deps = (JSON.parse(member.content) as { dependencies?: unknown } | null)?.dependencies;
+  } catch {
+    return null;
+  }
+  if (!deps || typeof deps !== 'object') {return null;}
+  const sdk = NPM_MCP_SDKS.find(name => Object.prototype.hasOwnProperty.call(deps, name));
+  return sdk ? `${member.file} ${sdk}` : null;
 }
 
 /** The crate depends on rmcp with its `server` feature: named in `features`,
