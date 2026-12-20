@@ -1,4 +1,4 @@
-import { join } from 'path';
+import { basename, join } from 'path';
 import { mainCrate, crateDependencyText, crateDependsOn, crateHasBin, crateIsLib, crateMainOnly, crateSource, crateWebFramework, RUST_DESKTOP } from './cargo.js';
 import type { CargoCrate } from './cargo.js';
 import { readRepoDir, readRepoFile, repoExists, statRepoFile, withRepoRoot } from '../core/safe-write.js';
@@ -14,6 +14,7 @@ import { detectRubyProject } from './ruby.js';
 import { detectSwiftProject } from './swift.js';
 import { primaryPython, publishesToPypi, pythonRuntime } from './python.js';
 import { scriptRunner, stackCommands, usesPytest } from './commands.js';
+import { mainNpmMember, type WorkspaceMember } from './workspace-member.js';
 
 interface PackageJson {
   name?: string;
@@ -846,6 +847,16 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
     return { type: 'enterprise', found };
   }
 
+  // ─── 12b. mcp in a member — the server lives in a workspace member (#349).
+  //        Only after the root's own signals (bin, frameworks) have had their
+  //        say, and only for a member named as an MCP server that declares the
+  //        SDK: a platform whose main package uses the SDK (n8n) is not one. ──
+  const mcpMember = npmMemberMcpSdk(dir);
+  if (mcpMember) {
+    found.push(`${mcpMember} (MCP SDK)`);
+    return { type: 'mcp', found };
+  }
+
   // ─── 13. monorepo-root — private workspace, multi-package, no specific FW story ──
   const monoSignal = detectMonorepoRootSignal(dir, pkg);
   if (monoSignal) {
@@ -1455,6 +1466,44 @@ export function detectTechStack(
   }
 
   return stack;
+}
+
+/** The MCP SDK package names an npm server depends on. */
+const NPM_MCP_SDKS = ['@modelcontextprotocol/sdk', '@modelcontextprotocol/server'];
+
+/** Folders whose members show or test a project; they never name it. */
+const NON_PROJECT_FOLDERS = new Set(['examples', 'example', 'docs', 'doc', 'demo', 'demos', 'samples', 'sample', 'fixtures', 'test', 'tests', 'playground']);
+
+/** `mcp` as a word: `acme-mcp`, `mcp-server`, `mcp` (not `mcpaas`). */
+const MCP_WORD = /(^|[^a-z0-9])mcp([^a-z0-9]|$)/i;
+
+/** The member that names an npm workspace project, when it is named as an MCP
+ *  server (`mcp` in its package name or folder), sits outside example and docs
+ *  folders, and declares an MCP SDK in its dependencies, read as the root's are.
+ *  Returns "<member manifest> <sdk>", or null. */
+function npmMemberMcpSdk(dir: string): string | null {
+  const member = mainNpmMember(dir);
+  if (!member || !namedAsMcpServer(member)) {return null;}
+  const deps = runtimeDependencies(member.content);
+  const sdk = NPM_MCP_SDKS.find(name => !!deps?.[name]);
+  return sdk ? `${member.file} ${sdk}` : null;
+}
+
+/** A member outside example and docs folders whose package name or folder says `mcp`. */
+function namedAsMcpServer(member: WorkspaceMember): boolean {
+  const top = member.rel.replace(/^\.\//, '').split('/')[0]?.toLowerCase() ?? '';
+  if (NON_PROJECT_FOLDERS.has(top)) {return false;}
+  return MCP_WORD.test(member.name ?? '') || MCP_WORD.test(basename(member.rel));
+}
+
+/** A manifest's `dependencies` object, or undefined when missing, malformed or unparseable. */
+function runtimeDependencies(content: string): Record<string, unknown> | undefined {
+  try {
+    const d = (JSON.parse(content) as { dependencies?: unknown } | null)?.dependencies;
+    return d && typeof d === 'object' && !Array.isArray(d) ? d as Record<string, unknown> : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The crate depends on rmcp with its `server` feature: named in `features`,
