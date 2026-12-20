@@ -348,12 +348,7 @@ export function clojureRepo(dir: string, count?: LanguageCount): ClojureProject 
   if (!hasClojureManifest(dir) || otherStackAtRoot(dir)) {return null;}
   const project = detectClojureProject(dir);
   if (!project) {return null;}
-  const c = count ?? languageCount(dir);
-  const code = c.bytes.reduce((n, [, b]) => n + b, 0);
-  // Clojure leads whatever code there is; with too little to weigh, no package.json either
-  const leads = code === 0 || c.bytes[0]?.[0] === 'Clojure';
-  if (code < MIN_CODE_BYTES) {return leads && readRepoFile(dir, 'package.json') === null ? project : null;}
-  return leads ? project : null;
+  return clojureLeadsCode(dir, count ?? languageCount(dir)) ? project : null;
 }
 
 /** A frontend at the root that is not Clojure's own server: shadow-cljs, or a
@@ -441,6 +436,14 @@ export function clojureCommands(dir: string): Record<string, string> {
     }
   }
   return out;
+}
+
+/** Clojure leads whatever code there is; with too little to weigh, there is
+ *  no package.json either. */
+function clojureLeadsCode(dir: string, c: LanguageCount): boolean {
+  const code = c.bytes.reduce((n, [, b]) => n + b, 0);
+  const leads = code === 0 || c.bytes[0]?.[0] === 'Clojure';
+  return leads && (code >= MIN_CODE_BYTES || readRepoFile(dir, 'package.json') === null);
 }
 
 /**
