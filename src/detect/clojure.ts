@@ -340,7 +340,7 @@ function otherStackAtRoot(dir: string): boolean {
  * The gate every Clojure reader passes first (#353 review): the Clojure
  * project at `dir` when the repo is Clojure's — a deps.edn or project.clj, no
  * other stack's manifest at the root, and Clojure the language with the most
- * code (with too little code to weigh: no package.json either). Null
+ * code, however little (with under 10 KB: no package.json either). Null
  * otherwise, so a stray deps.edn changes nothing in another stack's repo.
  * `count` is faf's count, or the forge's; faf counts when none is given.
  */
@@ -350,8 +350,10 @@ export function clojureRepo(dir: string, count?: LanguageCount): ClojureProject 
   if (!project) {return null;}
   const c = count ?? languageCount(dir);
   const code = c.bytes.reduce((n, [, b]) => n + b, 0);
-  if (code < MIN_CODE_BYTES) {return readRepoFile(dir, 'package.json') === null ? project : null;}
-  return c.bytes[0]?.[0] === 'Clojure' ? project : null;
+  // Clojure leads whatever code there is; with too little to weigh, no package.json either
+  const leads = code === 0 || c.bytes[0]?.[0] === 'Clojure';
+  if (code < MIN_CODE_BYTES) {return leads && readRepoFile(dir, 'package.json') === null ? project : null;}
+  return leads ? project : null;
 }
 
 /** A frontend at the root that is not Clojure's own server: shadow-cljs, or a

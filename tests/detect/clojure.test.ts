@@ -262,6 +262,20 @@ describe('BRAKE: a stray Clojure file changes nothing in another stack\'s repo (
     expect(JSON.stringify(faf(rails).commands ?? {})).not.toContain('lein');
   });
 
+  test('under 10 KB, a stack outside the manifest list (Deno, Scala, C, a bare .py) is not taken over', () => {
+    const DEPS = '{:deps {compojure/compojure {:mvn/version "1.7.2"} org.postgresql/postgresql {:mvn/version "42"}}}\n';
+    for (const files of [
+      { 'deno.json': '{}\n', 'main.ts': code(3, 'export const x = 1;\n') },
+      { 'build.sbt': 'name := "a"\n', 'src/main/scala/A.scala': code(3, 'object A\n') },
+      { 'Makefile': 'all:\n', 'main.c': code(3, 'int x = 1;\n') },
+      { 'app.py': code(2, 'x = 1\n') },
+    ]) {
+      const f = faf(repo({ ...files, 'deps.edn': DEPS }));
+      expect(f.project.main_language).not.toBe('Clojure');
+      expect(JSON.stringify(f)).not.toContain('Compojure');
+    }
+  });
+
   test('bb.edn alone never names the language: a small JS library stays JavaScript, a Zig CLI stays Zig', () => {
     const js = repo({ 'package.json': json({ name: 'j', main: 'index.js' }), 'index.js': code(3, 'module.exports = 1;\n'), 'bb.edn': '{:tasks {test (shell "npm test")}}\n' });
     const zig = repo({ 'build.zig': 'const std = @import("std");\n', 'src/main.zig': code(3, 'pub fn main() void {}\n'), 'bb.edn': '{:tasks {}}\n' });
