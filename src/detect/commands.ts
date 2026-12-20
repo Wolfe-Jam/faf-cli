@@ -5,6 +5,7 @@ import { primaryPython } from './python.js';
 import { parseGemfileGems } from './ruby.js';
 import { stripSwiftComments } from './swift.js';
 import { readToml, tomlHas } from './toml-lite.js';
+import { clojureCommands } from './clojure.js';
 
 /**
  * Build, test and lint commands per stack, from what the repo declares (stack
@@ -254,7 +255,7 @@ function dartCommands(dir: string): Commands {
 /** Every non-JS, non-Rust/Zig/Go stack's declared commands, first stack first. */
 export function stackCommands(dir: string): Commands {
   const out: Commands = {};
-  for (const read of [pythonCommands, jvmCommands, csharpCommands, rubyCommands, swiftCommands, dartCommands]) {
+  for (const read of [pythonCommands, jvmCommands, csharpCommands, rubyCommands, swiftCommands, dartCommands, clojureCommands]) {
     fill(out, read(dir));
   }
   return out;

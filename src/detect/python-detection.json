@@ -206,6 +206,8 @@
     "pubspec.yaml",
     "composer.json",
     "mix.exs",
+    "deps.edn",
+    "project.clj",
     "deno.json",
     "deno.jsonc",
     "tsconfig.json"

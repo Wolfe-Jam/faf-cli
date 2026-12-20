@@ -51,7 +51,7 @@ const PROJECT_MARKERS: readonly string[] = [
   '.git', 'package.json', 'deno.json', 'deno.jsonc', 'pyproject.toml', 'setup.py', 'setup.cfg',
   'requirements.txt', 'Pipfile', 'Cargo.toml', 'go.mod', 'pom.xml', 'build.gradle', 'build.gradle.kts',
   'Gemfile', 'gems.rb', 'Package.swift', 'pubspec.yaml', 'build.zig', 'build.zig.zon', 'composer.json',
-  'mix.exs', 'gleam.toml', 'CMakeLists.txt', 'Makefile', 'SKILL.md', 'project.faf',
+  'mix.exs', 'gleam.toml', 'deps.edn', 'project.clj', 'CMakeLists.txt', 'Makefile', 'SKILL.md', 'project.faf',
 ];
 const MARKER_EXTENSIONS = ['.csproj', '.fsproj', '.vbproj', '.sln', '.gemspec'];
 

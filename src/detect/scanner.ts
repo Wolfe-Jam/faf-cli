@@ -14,6 +14,7 @@ import { detectRubyProject } from './ruby.js';
 import { detectSwiftProject } from './swift.js';
 import { primaryPython, publishesToPypi, pythonRuntime } from './python.js';
 import { scriptRunner, stackCommands, usesPytest } from './commands.js';
+import { clojureLeads, clojureRuntime, detectClojureProject, hasClojureManifest } from './clojure.js';
 import { mainNpmMember, type WorkspaceMember } from './workspace-member.js';
 
 interface PackageJson {
@@ -349,6 +350,7 @@ function hasLanguageManifest(d: string): boolean {
   if (repoExists(d, 'go.mod')) {return true;}
   if (repoExists(d, 'Cargo.toml')) {return true;}
   if (repoExists(d, 'Gemfile')) {return true;}
+  if (repoExists(d, 'deps.edn') || repoExists(d, 'project.clj')) {return true;}
   if (repoExists(d, 'pom.xml') || fileExists(d, 'build.gradle*')) {return true;}
   if (listRootCsprojs(d).length > 0) {return true;}
   const pkg = readPackageJson(d);
@@ -526,6 +528,7 @@ export function detectLanguage(dir: string): string {
     return 'Java';
   }
   if (repoExists(dir, 'Package.swift')) {return 'Swift';}
+  if (hasClojureManifest(dir)) {return 'Clojure';}
   if (repoExists(dir, 'build.zig')) {return 'Zig';}
   if (repoExists(dir, 'pubspec.yaml')) {return 'Dart';}
   // setup.cfg, Pipfile or requirements.txt: Python when it is the repo's own stack
@@ -728,6 +731,16 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
   if (jvm && twin('Java', jvm.found)) {
     found.push(jvm.found);
     return { type: jvm.appType, found };
+  }
+
+  // ─── 7a3b. clojure — content-aware deps.edn / project.clj (#351).
+  //        Top-level deps only: a router or server stack → backend, tools.cli →
+  //        cli, else library. A ClojureScript/JS frontend with no server is
+  //        left to the JS ladder (logseq), and Clojure must out-weigh JS/TS. ─
+  const clojure = detectClojureProject(dir);
+  if (clojure && clojureLeads(count ??= languageCount(dir)) && twin('Clojure', clojure.found)) {
+    found.push(clojure.found);
+    return { type: clojure.appType, found };
   }
 
   // ─── 7a4. ruby — content-aware Gemfile classification.
@@ -994,8 +1007,9 @@ export function detectProjectType(dir: string): string {
 /** Detect the runtime from a runtime file or manifest — `''` when there is
  *  no evidence. */
 export function detectRuntime(dir: string): string {
-  if (repoExists(dir, 'bunfig.toml')) {return 'Bun';}
-  if (repoExists(dir, 'deno.json') || repoExists(dir, 'deno.jsonc')) {return 'Deno';}
+  // A Clojure server runs on the JVM, whatever bunfig.toml its frontend keeps
+  const first = clojureRuntime(dir) || jsRuntimeConfig(dir);
+  if (first) {return first;}
   // A Python repo whose package.json is tooling only runs on Python
   const python = primaryPython(dir);
   if (python) {return pythonRuntime(python);}
@@ -1005,6 +1019,12 @@ export function detectRuntime(dir: string): string {
   if (listRootCsprojs(dir).length > 0) {return '.NET';}
   if (repoExists(dir, 'pubspec.yaml')) {return 'Dart';}
   return '';
+}
+
+/** Bun or Deno, when the repo keeps its config file; `''` otherwise. */
+function jsRuntimeConfig(dir: string): string {
+  if (repoExists(dir, 'bunfig.toml')) {return 'Bun';}
+  return repoExists(dir, 'deno.json') || repoExists(dir, 'deno.jsonc') ? 'Deno' : '';
 }
 
 /** The JS package managers package.json's `packageManager` field names. */
@@ -1027,6 +1047,8 @@ function manifestPackageManager(dir: string): string {
   if (repoExists(dir, 'pom.xml')) {return 'maven';}
   const gradle = ['build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts'];
   if (gradle.some(f => repoExists(dir, f))) {return 'gradle';}
+  const clojure = detectClojureProject(dir);
+  if (clojure) {return clojure.manifest === 'project.clj' ? 'leiningen' : 'tools.deps';}
   return primaryPython(dir)?.packageManager ?? '';
 }
 
@@ -1313,7 +1335,7 @@ export function detectKeyFiles(dir: string): string[] {
     // Manifests
     'package.json', 'Cargo.toml', 'pyproject.toml', 'go.mod',
     'setup.py', 'setup.cfg', 'requirements.txt', 'Pipfile',
-    'build.zig', 'build.zig.zon',
+    'build.zig', 'build.zig.zon', 'deps.edn', 'project.clj', 'shadow-cljs.edn', 'bb.edn',
     // Entry points (TS/JS)
     'src/index.ts', 'src/index.js', 'src/main.ts', 'src/cli.ts',
     // Entry points (Rust)
@@ -1336,7 +1358,7 @@ export function detectKeyFiles(dir: string): string[] {
  *  Returns a Record<string, string> mapping command name → shell command. */
 /** Another stack's manifest at the root (package.json aside). */
 function otherStackManifest(dir: string): boolean {
-  return ['Cargo.toml', 'go.mod', 'pyproject.toml', 'setup.py', 'setup.cfg', 'Gemfile', 'pom.xml', 'build.zig', 'Package.swift', 'pubspec.yaml', 'mix.exs', 'composer.json']
+  return ['Cargo.toml', 'go.mod', 'pyproject.toml', 'setup.py', 'setup.cfg', 'Gemfile', 'pom.xml', 'build.zig', 'Package.swift', 'pubspec.yaml', 'mix.exs', 'composer.json', 'deps.edn', 'project.clj']
     .some(f => repoExists(dir, f)) || fileExists(dir, 'build.gradle*') || fileExists(dir, 'requirements*.txt') || listRootCsprojs(dir).length > 0;
 }
 
@@ -1442,6 +1464,9 @@ export function detectTechStack(
 
   // Language goes first
   if (language && language !== 'Unknown') {stack.push(language);}
+  // A Clojure server's framework (Compojure, Reitit…), read from deps.edn / project.clj
+  const clojureFw = language === 'Clojure' ? detectClojureProject(dir)?.framework : '';
+  if (clojureFw) {stack.push(clojureFw);}
 
   // Notable frameworks (frontend / backend / database / build)
   const notableCategories = new Set(['frontend', 'backend', 'database', 'build', 'css', 'state', 'monorepo']);

@@ -16,6 +16,7 @@ import type { FafData } from '../core/types.js';
 import { assembleFreshFaf } from './assemble.js';
 import { detectLanguage, readPackageJson } from './scanner.js';
 import { languageCountFrom, mainLanguageFromBytes } from './language-bytes.js';
+import { clojureOverJs } from './clojure.js';
 import { repoNameFromUrl } from './git-url.js';
 
 // The URL gate and repo name live in git-url.ts (no imports), so the fetch
@@ -58,7 +59,8 @@ export function authorFafFromRepo(dir: string, opts: AuthorFafFromRepoOptions = 
   const meta = (data as FafData & { _meta?: { found?: string[]; language?: string } })._meta;
   const polyglot = meta?.found?.some((f) => f.startsWith('polyglot:')) ?? false;
   if (opts.languages && data.project && !polyglot) {
-    const picked = mainLanguageFromBytes(detectLanguage(dir), languageCountFrom(opts.languages));
+    const forge = languageCountFrom(opts.languages);
+    const picked = mainLanguageFromBytes(clojureOverJs(dir, detectLanguage(dir), forge), forge);
     data.project.main_language = picked.language;
     if (meta) {
       if (picked.why) {

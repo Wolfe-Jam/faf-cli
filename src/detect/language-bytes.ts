@@ -62,6 +62,8 @@ const EXT: Record<string, string> = {
   '.groovy': 'Groovy',
   '.clj': 'Clojure',
   '.cljs': 'Clojure',
+  '.cljc': 'Clojure',
+  '.bb': 'Clojure',
   '.cs': 'C#',
   '.fs': 'F#',
   '.vb': 'Visual Basic .NET',
@@ -425,7 +427,8 @@ const FAMILY_LABEL: Record<string, string> = {
  */
 export function languageBacked(language: string, count: LanguageCount): { backed: boolean; share: number; hint: string } {
   const fam = FAMILY[language] ?? language;
-  const label = FAMILY_LABEL[fam] ?? language;
+  // Clojure shares the JVM family, but its hint names it: "Clojure/Java is N%"
+  const label = language === 'Clojure' ? 'Clojure/Java' : FAMILY_LABEL[fam] ?? language;
   const code = count.bytes.reduce((n, [, b]) => n + b, 0);
   if (code < MIN_CODE_BYTES) {
     return { backed: true, share: 1, hint: '' };

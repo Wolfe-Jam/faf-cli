@@ -1,5 +1,6 @@
 import { detectDatabase, narrowMcpType } from './database.js';
 import { languageCount, mainLanguageFromBytes } from './language-bytes.js';
+import { clojureDatabases, clojureOverJs, detectClojureProject } from './clojure.js';
 import type { FafData, SlotDef } from '../core/types.js';
 import { basename } from 'path';
 import { manifestIdentity } from './identity.js';
@@ -67,7 +68,8 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
   const isPolyglot = detection.found.some(f => f.startsWith('polyglot:'));
   // Not polyglot: the manifest's language when the repo's bytes back it (the
   // twin check), else the language with the most code (language-bytes.ts).
-  const byBytes = isPolyglot ? null : mainLanguageFromBytes(detectLanguage(dir), counted);
+  // A Clojure manifest beside a JS one: the language with more bytes (#351)
+  const byBytes = isPolyglot ? null : mainLanguageFromBytes(clojureOverJs(dir, detectLanguage(dir), counted), counted);
   const language = (isPolyglot && detectPolyglotLanguage(dir)) || byBytes?.language || detectLanguage(dir);
   const runtime = detectRuntime(dir);
   const pkgManager = detectPackageManager(dir);
@@ -75,6 +77,8 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
   const hosting = detectHosting(dir);
   const buildTool = detectBuildTool(dir);
   const python = primaryPython(dir);
+  const clojure = detectClojureProject(dir);
+  const clojureDbs = clojure ? clojureDatabases(clojure) : [];
 
   // Find specific frameworks by category
   // A project with the kit is a SvelteKit project, whatever plain Svelte scores.
@@ -119,7 +123,7 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
         // SvelteKit IS the backend (server routes, form actions, hooks)
         facts[field] = isSvelte
           ? (hasSvelteKit ? 'SvelteKit' : (backendFw?.name ?? ''))
-          : (backendFw?.name ?? (python?.appType === 'backend' ? python.framework : ''));
+          : (backendFw?.name ?? ((python?.appType === 'backend' ? python.framework : '') || (clojure?.framework ?? '')));
         break;
       case 'api_type':
         // SvelteKit uses form actions + server routes
@@ -128,10 +132,11 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
       case 'runtime': facts[field] = runtime; break;
       case 'database':
         // A database framework detection found, else the one the manifest declares
-        facts[field] = dbFw?.name ?? dbCheck.database?.name ?? '';
+        // A Clojure project names every database its dependencies declare
+        facts[field] = dbFw?.name ?? dbCheck.database?.name ?? clojureDbs.map(([, n]) => n).join(', ');
         break;
       case 'connection':
-        facts[field] = dbFw?.name ?? dbCheck.database?.dependency ?? '';
+        facts[field] = dbFw?.name ?? dbCheck.database?.dependency ?? clojureDbs.map(([d]) => d).join(', ');
         break;
       case 'hosting':
         // Svelte adapter → hosting platform (adapter-vercel = Vercel, etc.)
