@@ -21,6 +21,7 @@ import { dirname, join } from 'path';
 import { authorFafFromRepo } from '../../src/detect/git-repo.js';
 import { detectProjectTypeWithRationale, detectLanguage } from '../../src/detect/scanner.js';
 import { readEdnForms } from '../../src/detect/clojure.js';
+import { languageBacked } from '../../src/detect/language-bytes.js';
 
 let root = '';
 beforeAll(() => { root = mkdtempSync(join(tmpdir(), 'faf-clojure-')); });
@@ -125,19 +126,14 @@ describe('ENGINE: Clojure manifests are read', () => {
     expect(got.found.join(' ')).toContain('deps.edn (Clojure library)');
   });
 
-  test('.cljc and .bb count as Clojure: a .cljc-only library has a language', () => {
-    const f = faf(repo({ 'src/a.cljc': code(8), 'tasks.bb': code(4) }));
+  test('.cljc counts as Clojure: a .cljc-only library has a language', () => {
+    const f = faf(repo({ 'src/a.cljc': code(12) }));
     expect(f.project.main_language).toBe('Clojure');
   });
 
-  test('a deps.edn in a C repo is a hint named Clojure/Java, not Java/Kotlin', () => {
-    const got = detectProjectTypeWithRationale(repo({
-      'deps.edn': '{:deps {compojure/compojure {:mvn/version "1.7.2"}}}\n',
-      'tools/x.clj': code(1),
-      'src/main.c': code(200, 'int x = 1;\n'),
-    }));
-    expect(got.type).not.toBe('backend');
-    expect(got.found.join(' ')).toContain('a hint, Clojure/Java is under 1% of the code');
+  test('the type hint names Clojure as Clojure/Java, not Java/Kotlin', () => {
+    expect(languageBacked('Clojure', { bytes: [['C', 200_000], ['Clojure', 1_000]], notebooks: 0, aside: [], partial: false }).hint)
+      .toBe('Clojure/Java is under 1% of the code');
   });
 });
 
@@ -159,6 +155,17 @@ describe('BRAKE: only real Clojure servers, never another stack\'s repo', () => 
     }, 'logseq'));
     expect(f.project.type).toBe('frontend');
     expect(f.stack.runtime).not.toBe('JVM');
+  });
+
+  test('a ClojureScript app keeps its package.json test and lint commands', () => {
+    const f = faf(repo({
+      'deps.edn': '{:deps {rum/rum {:mvn/version "0.12.11"}}}\n',
+      'shadow-cljs.edn': '{:builds {}}\n',
+      'package.json': json({ name: 'app', scripts: { test: 'x', lint: 'y' }, dependencies: { react: '^18.0.0' } }),
+      'src/main/app.cljs': code(30),
+    }));
+    expect(f.commands.test).toBe('npm run test');
+    expect(f.commands.lint).toBe('npm run lint');
   });
 
   test('a stray deps.edn in a TypeScript app: TypeScript stays, no JVM, no Clojure type', () => {
@@ -202,7 +209,111 @@ describe('BRAKE: only real Clojure servers, never another stack\'s repo', () => 
   });
 });
 
+describe('BRAKE: a stray Clojure file changes nothing in another stack\'s repo (#353 review)', () => {
+  const SERVER_DEPS = '{:deps {compojure/compojure {:mvn/version "1.7.2"} org.postgresql/postgresql {:mvn/version "42"}}\n :aliases {:build {:exec-fn b/uber}}}\n';
+
+  test('Django with a deps.edn stays Python: name, type, runtime', () => {
+    const f = faf(repo({
+      'pyproject.toml': '[project]\nname = "x"\ndependencies = ["django>=5"]\n',
+      'manage.py': 'import django\n',
+      'app/views.py': code(40, 'x = 1\n'),
+      'deps.edn': '{:paths ["src"] :deps {org.clojure/clojure {:mvn/version "1.11.1"}}}\n',
+    }));
+    expect(f.project.name).toBe('x');
+    expect(f.project.main_language).toBe('Python');
+    expect(f.stack.runtime).not.toBe('JVM');
+  });
+
+  test('a small FastAPI app with a deps.edn keeps its backend type and framework', () => {
+    const f = faf(repo({
+      'pyproject.toml': '[project]\nname = "x"\ndependencies = ["fastapi"]\n',
+      'main.py': code(3, 'x = 1\n'),
+      'deps.edn': '{:deps {}}\n',
+    }));
+    expect(f.project.type).toBe('backend');
+    expect(f.stack.backend).toBe('FastAPI');
+  });
+
+  test('a TypeScript Express app with a server deps.edn: Node.js, no Clojure databases, no clojure commands', () => {
+    const f = faf(repo({
+      'tsconfig.json': '{}\n',
+      'package.json': json({ name: 'api', scripts: { test: 'jest' }, dependencies: { express: '^4' }, devDependencies: { typescript: '^5' } }),
+      'src/index.ts': code(40, 'export const x = 1;\n'),
+      'deps.edn': SERVER_DEPS,
+    }));
+    expect(f.project.main_language).toBe('TypeScript');
+    expect(f.stack.runtime).toBe('Node.js');
+    expect(JSON.stringify(f)).not.toContain('PostgreSQL');
+    expect(JSON.stringify(f.commands ?? {})).not.toContain('clojure');
+  });
+
+  test('a Rails app with a deps.edn: no JVM runtime', () => {
+    const f = faf(repo({ 'Gemfile': "gem 'rails'\n", 'config.ru': 'run App\n', 'app/a.rb': code(40, 'x = 1\n'), 'deps.edn': '{:deps {medley/medley {:mvn/version "1"}}}\n' }));
+    expect(f.stack?.runtime).not.toBe('JVM');
+  });
+
+  test('under 10 KB: a TS CLI, a Rust CLI and Rails keep their types beside Clojure manifests', () => {
+    const ts = repo({ 'package.json': json({ name: 't', bin: { t: 'cli.js' }, devDependencies: { typescript: '^5' } }), 'src/cli.ts': code(5, 'export const x = 1;\n'), 'deps.edn': SERVER_DEPS });
+    const rust = repo({ 'Cargo.toml': '[package]\nname = "r"\nversion = "0.1.0"\n', 'src/main.rs': code(4, 'fn main() {}\n'), 'deps.edn': '{:deps {}}\n' });
+    const rails = repo({ 'Gemfile': "gem 'rails'\n", 'config.ru': 'run App\n', 'app/a.rb': code(4, 'x = 1\n'), 'project.clj': '(defproject x "1" :dependencies [])\n' });
+    expect(detectProjectTypeWithRationale(ts).type).toBe('cli');
+    expect(detectProjectTypeWithRationale(rust).type).toBe('cli');
+    expect(detectProjectTypeWithRationale(rails).type).not.toBe('library');
+    expect(JSON.stringify(faf(rails).commands ?? {})).not.toContain('lein');
+  });
+
+  test('bb.edn alone never names the language: a small JS library stays JavaScript, a Zig CLI stays Zig', () => {
+    const js = repo({ 'package.json': json({ name: 'j', main: 'index.js' }), 'index.js': code(3, 'module.exports = 1;\n'), 'bb.edn': '{:tasks {test (shell "npm test")}}\n' });
+    const zig = repo({ 'build.zig': 'const std = @import("std");\n', 'src/main.zig': code(3, 'pub fn main() void {}\n'), 'bb.edn': '{:tasks {}}\n' });
+    expect(faf(js).project.main_language).toBe('JavaScript');
+    expect(faf(zig).project.main_language).toBe('Zig');
+  });
+
+  test('.bb files (BitBake recipes) are not Clojure', () => {
+    const f = faf(repo({ 'conf/layer.conf': 'BBPATH .= ":${LAYERDIR}"\n', 'recipes-core/foo/foo_1.0.bb': code(40, 'SRC_URI = "x"\n'), 'scripts/a.py': code(15, 'x = 1\n') }));
+    expect(f.project.main_language).toBe('Python');
+  });
+
+  test('pom.xml + a server deps.edn: no Compojure or database facts from the deps.edn', () => {
+    const f = faf(repo({
+      'pom.xml': '<project><modelVersion>4.0.0</modelVersion><groupId>a</groupId><artifactId>b</artifactId><version>1</version></project>\n',
+      'deps.edn': SERVER_DEPS,
+      'src/a.clj': code(12),
+    }));
+    expect(JSON.stringify(f)).not.toContain('Compojure');
+  });
+});
+
+describe('ENGINE: Clojure dependencies read right (#353 review)', () => {
+  test('Leiningen bare [ring "1.9.6"] with :main is a backend', () => {
+    const dir = repo({ 'project.clj': '(defproject app "0.1.0" :dependencies [[org.clojure/clojure "1.11.1"] [ring "1.9.6"]] :main app.core)\n', 'src/app/core.clj': code(12) });
+    expect(detectProjectTypeWithRationale(dir).type).toBe('backend');
+  });
+
+  test('http-kit beside tools.cli is the CLI\'s client: cli, not backend (babashka)', () => {
+    const dir = repo({ 'deps.edn': '{:deps {http-kit/http-kit {:mvn/version "2.7"} org.clojure/tools.cli {:mvn/version "1"}}}\n', 'src/a.clj': code(12) });
+    expect(detectProjectTypeWithRationale(dir).type).toBe('cli');
+  });
+});
+
 describe('ENGINE: the EDN reader', () => {
+  test('#_ anywhere: #_#_ pairs, a trailing #_ in a map, a trailing top-level #_', () => {
+    expect(readEdnForms('{:deps {compojure/compojure {:mvn/version "1.7.1"} #_#_ring/ring-devel {:mvn/version "1.9.6"}}}')).toEqual([
+      { map: [[':deps', { map: [['compojure/compojure', { map: [[':mvn/version', '1.7.1']] }]] }]] },
+    ]);
+    expect(readEdnForms('{:a 1} #_{:old true}')).toEqual([{ map: [[':a', 1]] }]);
+    expect(readEdnForms('[1 #_]')).toEqual([[1]]);
+  });
+
+  test("#'var is one form, ##Inf reads", () => {
+    expect(readEdnForms("[#'a/b 1 ##Inf]")).toEqual([['a/b', 1, 'Inf']]);
+  });
+
+  test('a project.clj with #\'var in :aliases still reads its deps and :main', () => {
+    const dir = repo({ 'project.clj': '(defproject a "1" :dependencies [[compojure "1"]] :aliases {"x" ["run" #\'a.b/c]} :main a.b)\n', 'src/a.clj': code(12) });
+    expect(detectProjectTypeWithRationale(dir).type).toBe('backend');
+  });
+
   test('comments, #_ discards, metadata, sets, tagged literals, strings with ; and }', () => {
     const forms = readEdnForms('; head\n{:a ^:m {:b 1} #_ :dropped :c #{1 2} :d #inst "2026-01-01" :e "x ; } y"}\n');
     expect(forms).toEqual([{ map: [[':a', { map: [[':b', 1]] }], [':c', [1, 2]], [':d', '2026-01-01'], [':e', 'x ; } y']] }]);

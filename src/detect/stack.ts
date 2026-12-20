@@ -1,6 +1,6 @@
 import { detectDatabase, narrowMcpType } from './database.js';
 import { languageCount, mainLanguageFromBytes } from './language-bytes.js';
-import { clojureDatabases, clojureOverJs, detectClojureProject } from './clojure.js';
+import { clojureDatabases, clojureOverJs, clojureRepo } from './clojure.js';
 import type { FafData, SlotDef } from '../core/types.js';
 import { basename } from 'path';
 import { manifestIdentity } from './identity.js';
@@ -77,7 +77,7 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
   const hosting = detectHosting(dir);
   const buildTool = detectBuildTool(dir);
   const python = primaryPython(dir);
-  const clojure = detectClojureProject(dir);
+  const clojure = clojureRepo(dir, counted);
   const clojureDbs = clojure ? clojureDatabases(clojure) : [];
 
   // Find specific frameworks by category

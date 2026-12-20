@@ -1,5 +1,5 @@
-import { readRepoFile } from '../core/safe-write.js';
-import { MIN_CODE_BYTES, type LanguageCount } from './language-bytes.js';
+import { readRepoDir, readRepoFile } from '../core/safe-write.js';
+import { languageCount, MIN_CODE_BYTES, type LanguageCount } from './language-bytes.js';
 
 /**
  * Clojure detection — CONTENT-AWARE deps.edn / project.clj classification (#351).
@@ -29,9 +29,18 @@ export interface ClojureProject {
   found: string;
 }
 
-/** Files that make a folder a Clojure project. bb.edn (babashka tasks) and
- *  shadow-cljs.edn name the language, not a type. */
-export const CLOJURE_MANIFESTS = ['deps.edn', 'project.clj', 'shadow-cljs.edn', 'bb.edn', 'build.boot'];
+/** The manifests that make a folder a Clojure project. bb.edn (babashka
+ *  tasks), build.boot and shadow-cljs.edn sit in other stacks' repos too, so
+ *  they name neither the language nor a type. */
+export const CLOJURE_MANIFESTS = ['deps.edn', 'project.clj'];
+
+/** Another stack's manifest at the root: then the repo is that stack's, and a
+ *  deps.edn beside it is tooling (a Python app's, a Rails app's). */
+const OTHER_STACK_FILES = [
+  'Cargo.toml', 'go.mod', 'pyproject.toml', 'setup.py', 'setup.cfg', 'Pipfile', 'Gemfile', 'gems.rb',
+  'pom.xml', 'build.gradle', 'build.gradle.kts', 'build.zig', 'Package.swift', 'pubspec.yaml', 'mix.exs',
+  'composer.json', 'gleam.toml',
+];
 
 /** A manifest larger than this is not read. */
 const MAX_MANIFEST = 512 * 1024;
@@ -44,10 +53,14 @@ const SERVER_DEPS: ReadonlyArray<[dep: string, framework: string]> = [
   ['metosin/reitit', 'Reitit'], ['metosin/reitit-ring', 'Reitit'], ['metosin/reitit-http', 'Reitit'],
   ['compojure/compojure', 'Compojure'], ['compojure', 'Compojure'],
   ['yada/yada', 'yada'], ['yada', 'yada'],
-  ['ring/ring-jetty-adapter', 'Ring'], ['ring/ring', 'Ring'], ['info.sunng/ring-jetty9-adapter', 'Ring'],
+  ['ring/ring-jetty-adapter', 'Ring'], ['ring/ring', 'Ring'], ['ring', 'Ring'], ['info.sunng/ring-jetty9-adapter', 'Ring'],
   ['http-kit/http-kit', 'http-kit'], ['http-kit', 'http-kit'],
   ['aleph/aleph', 'Aleph'], ['aleph', 'Aleph'],
 ];
+
+/** Server stacks that are also HTTP clients: beside a CLI library they are
+ *  the CLI's client (babashka), not a server. */
+const ALSO_CLIENTS = new Set(['http-kit/http-kit', 'http-kit', 'aleph/aleph', 'aleph']);
 
 /** Argument parsers that make a Clojure program a CLI. */
 const CLI_DEPS = ['org.clojure/tools.cli', 'babashka/cli', 'cli-matic/cli-matic', 'cli-matic'];
@@ -98,10 +111,19 @@ class Reader {
         while (this.i < s.length && s[this.i] !== '\n') {this.i++;}
       } else if (c === ',' || /\s/.test(c)) {
         this.i++;
+      } else if (c === '#' && s[this.i + 1] === '_') {
+        this.discard();
       } else {
         return;
       }
     }
+  }
+
+  /** `#_` drops the next form, wherever it sits (`#_#_ a b`, a trailing `#_`). */
+  private discard(): void {
+    this.i += 2;
+    this.skip();
+    if (this.i < this.s.length && !')]}'.includes(this.s[this.i])) {this.form();}
   }
 
   private form(): Edn {
@@ -132,14 +154,19 @@ class Reader {
     return { map };
   }
 
-  /** `#_` discard, `#{}` set, `#"…"` regex, `#(…)` fn, or a tagged literal. */
+  /** `#'` var, `##` value, `#{}` set, `#"…"` regex, `#(…)` fn, or a tagged literal. */
   dispatch(): Edn {
     const d = this.s[this.i + 1];
-    if (d === '_') {
+    if (d === "'") {
+      // `#'ns/var`: the var
       this.i += 2;
-      this.must();
       this.skip();
       return this.must();
+    }
+    if (d === '#') {
+      // `##Inf`, `##NaN`
+      this.i += 2;
+      return this.atom();
     }
     if (d === '{') {
       this.i += 2;
@@ -298,9 +325,33 @@ function projectCljFacts(dir: string): ManifestFacts | null {
   return { manifest: 'project.clj', dependencies, aliases: new Map(), main, name };
 }
 
-/** True when a Clojure manifest is at the root. */
+/** True when a Clojure manifest (deps.edn, project.clj) is at the root. */
 export function hasClojureManifest(dir: string): boolean {
   return CLOJURE_MANIFESTS.some(f => readRepoFile(dir, f) !== null);
+}
+
+/** True when another stack's manifest is at the root. */
+function otherStackAtRoot(dir: string): boolean {
+  if (OTHER_STACK_FILES.some(f => readRepoFile(dir, f) !== null)) {return true;}
+  return (readRepoDir(dir) ?? []).some(e => /^requirements.*\.txt$/.test(e.name) || /\.(cs|fs|vb)proj$/.test(e.name));
+}
+
+/**
+ * The gate every Clojure reader passes first (#353 review): the Clojure
+ * project at `dir` when the repo is Clojure's — a deps.edn or project.clj, no
+ * other stack's manifest at the root, and Clojure the language with the most
+ * code (with too little code to weigh: no package.json either). Null
+ * otherwise, so a stray deps.edn changes nothing in another stack's repo.
+ * `count` is faf's count, or the forge's; faf counts when none is given.
+ */
+export function clojureRepo(dir: string, count?: LanguageCount): ClojureProject | null {
+  if (!hasClojureManifest(dir) || otherStackAtRoot(dir)) {return null;}
+  const project = detectClojureProject(dir);
+  if (!project) {return null;}
+  const c = count ?? languageCount(dir);
+  const code = c.bytes.reduce((n, [, b]) => n + b, 0);
+  if (code < MIN_CODE_BYTES) {return readRepoFile(dir, 'package.json') === null ? project : null;}
+  return c.bytes[0]?.[0] === 'Clojure' ? project : null;
 }
 
 /** A frontend at the root that is not Clojure's own server: shadow-cljs, or a
@@ -327,13 +378,13 @@ export function detectClojureProject(dir: string): ClojureProject | null {
   const facts = depsEdnFacts(dir) ?? projectCljFacts(dir);
   if (!facts) {return null;}
   const has = new Set(facts.dependencies);
-  const server = SERVER_DEPS.find(([d]) => has.has(d));
+  const cliDep = CLI_DEPS.find(d => has.has(d));
+  const server = SERVER_DEPS.find(([d]) => has.has(d) && !(cliDep && ALSO_CLIENTS.has(d)));
   if (server) {
     return { ...project(facts, 'backend', server[1]), found: `${facts.manifest} ${server[0]} (${server[1]})` };
   }
   if (jsFrontendAtRoot(dir)) {return null;}
-  const cli = CLI_DEPS.find(d => has.has(d));
-  if (cli) {return { ...project(facts, 'cli', ''), found: `${facts.manifest} ${cli} (CLI)` };}
+  if (cliDep) {return { ...project(facts, 'cli', ''), found: `${facts.manifest} ${cliDep} (CLI)` };}
   if (facts.main) {return { ...project(facts, 'cli', ''), found: 'project.clj :main (CLI)' };}
   return { ...project(facts, 'library', ''), found: `${facts.manifest} (Clojure library)` };
 }
@@ -345,7 +396,7 @@ function project(f: ManifestFacts, appType: ClojureAppType, framework: string): 
 /** The runtime a Clojure project names: the JVM for a server, or for a
  *  project with no package.json (a ClojureScript frontend's tooling is not). */
 export function clojureRuntime(dir: string): string {
-  const p = detectClojureProject(dir);
+  const p = clojureRepo(dir);
   return p && (p.appType === 'backend' || readRepoFile(dir, 'package.json') === null) ? 'JVM' : '';
 }
 
@@ -366,7 +417,7 @@ export function clojureDatabases(project: ClojureProject): Array<[string, string
 
 /** The project's commands: Leiningen's own, or a deps.edn alias named for the job. */
 export function clojureCommands(dir: string): Record<string, string> {
-  const p = detectClojureProject(dir);
+  const p = clojureRepo(dir);
   if (!p) {return {};}
   if (p.manifest === 'project.clj') {
     return p.appType === 'library' ? { test: 'lein test' } : { test: 'lein test', start: 'lein run', build: 'lein uberjar' };
@@ -392,24 +443,10 @@ export function clojureCommands(dir: string): Record<string, string> {
 
 /**
  * The main language when a Clojure manifest sits beside a JS one (a tsconfig
- * or TypeScript in package.json): the language with more bytes. A stray
- * deps.edn in a TypeScript repo keeps TypeScript; metabase is Clojure.
+ * or TypeScript in package.json): Clojure when the repo passes the gate
+ * (metabase), else the manifest's answer. A stray deps.edn keeps TypeScript.
  */
 export function clojureOverJs(dir: string, fromManifest: string, count: LanguageCount): string {
   if (fromManifest !== 'TypeScript' && fromManifest !== 'JavaScript') {return fromManifest;}
-  if (!hasClojureManifest(dir)) {return fromManifest;}
-  return bytesOf(count, ['Clojure']) > bytesOf(count, ['TypeScript', 'JavaScript']) ? 'Clojure' : fromManifest;
-}
-
-/** True when Clojure has more code than JavaScript and TypeScript together, or
- *  there is too little code to weigh: the Clojure type step's gate, so a stray
- *  deps.edn never types a TypeScript repo. */
-export function clojureLeads(count: LanguageCount): boolean {
-  const code = count.bytes.reduce((n, [, b]) => n + b, 0);
-  if (code < MIN_CODE_BYTES) {return true;}
-  return bytesOf(count, ['Clojure']) > bytesOf(count, ['TypeScript', 'JavaScript']);
-}
-
-function bytesOf(count: LanguageCount, langs: string[]): number {
-  return count.bytes.filter(([l]) => langs.includes(l)).reduce((n, [, b]) => n + b, 0);
+  return clojureRepo(dir, count) ? 'Clojure' : fromManifest;
 }

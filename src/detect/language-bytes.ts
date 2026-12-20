@@ -63,7 +63,6 @@ const EXT: Record<string, string> = {
   '.clj': 'Clojure',
   '.cljs': 'Clojure',
   '.cljc': 'Clojure',
-  '.bb': 'Clojure',
   '.cs': 'C#',
   '.fs': 'F#',
   '.vb': 'Visual Basic .NET',
