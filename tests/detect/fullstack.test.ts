@@ -108,6 +108,15 @@ describe('ENGINE: the server language leads, and a JS frontend makes it fullstac
     expect(ts.commands?.lint).toBe('npm run lint');
   });
 
+  test('the forge flipping the language keeps a Makefile\'s commands (ground truth)', () => {
+    const dir = repo({ ...GIN, ...reactTs({ scripts: { dev: 'vite' } }), 'Makefile': 'build:\n\tgo build\ntest:\n\tgo test ./...\nlint:\n\tgolangci-lint run\n', 'main.go': code(17, 'package main\n'), 'web/app.tsx': code(83, TS) });
+    for (const languages of [{ Go: 80_000, TypeScript: 20_000 }, { TypeScript: 80_000, Go: 20_000 }]) {
+      const f = faf(dir, { languages });
+      expect(f.commands?.test).toBe('make test');
+      expect(f.commands?.lint).toBe('make lint');
+    }
+  });
+
   test('a JVM server split across Java and Kotlin is weighed as one family', () => {
     const f = faf(repo({
       'build.gradle.kts': 'plugins { id("org.springframework.boot") version "3.3.0"; kotlin("jvm") }\ndependencies { implementation("org.springframework.boot:spring-boot-starter-web") }\n',

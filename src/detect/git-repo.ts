@@ -84,10 +84,21 @@ export function authorFafFromRepo(dir: string, opts: AuthorFafFromRepoOptions = 
   return data;
 }
 
-/** Commands and tech_stack follow a language the forge's count changed (#354). */
+/** Commands and tech_stack follow a language the forge's count changed (#354).
+ *  Only the commands the old language's detection gave are worked out again;
+ *  one a build file gave (a Makefile's, a justfile's) is ground truth and stays. */
 function followLanguage(dir: string, data: FafData, before: string, after: string): void {
   const d = data as FafData & { commands?: Record<string, string>; tech_stack?: string[] };
-  const commands = detectCommands(dir, readPackageJson(dir), after);
+  const pkg = readPackageJson(dir);
+  const old = detectCommands(dir, pkg, before);
+  const fresh = detectCommands(dir, pkg, after);
+  const commands: Record<string, string> = {};
+  for (const [key, cmd] of Object.entries(d.commands ?? {})) {
+    if (cmd !== old[key]) {commands[key] = cmd;}
+  }
+  for (const [key, cmd] of Object.entries(fresh)) {
+    if (!(key in commands)) {commands[key] = cmd;}
+  }
   if (Object.keys(commands).length > 0) {
     d.commands = commands;
   } else {
