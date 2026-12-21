@@ -136,12 +136,34 @@ describe('BRAKE: the commands refuse up front, with the cd line', () => {
     expect(existsSync(join(d, 'src', '.faf-dna'))).toBe(false);
   });
 
+  test('the cd line names the root faf found, not a placeholder (#335)', () => {
+    const d = repo('init-cd');
+    const r = run(join(d, 'src'), ['init']);
+    expect(r.stderr).toContain(`    cd ${d}\n`);
+    expect(r.stderr).not.toContain('/path/to/your-project');
+  });
+
+  test('a root with a space in it is quoted for the shell (#335)', () => {
+    const d = join(mk('init-space'), 'acme web');
+    mkdirSync(join(d, '.git'), { recursive: true });
+    mkdirSync(join(d, 'src'));
+    const r = run(join(d, 'src'), ['init']);
+    expect(r.stderr).toContain(`    cd '${d}'\n`);
+  });
+
   test('faf auto in a folder of projects (~/Projects): exit 1, nothing written', () => {
     const d = projects('auto-projects');
     const r = run(d, ['auto']);
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('holds projects');
     expect(existsSync(join(d, 'project.faf'))).toBe(false);
+  });
+
+  test('a folder of projects: cd into one of them, by name (#335)', () => {
+    const r = run(projects('init-projects-cd'), ['init']);
+    expect(r.stderr).toContain('cd into one of the projects');
+    expect(r.stderr).toContain('    cd acme-orders\n');
+    expect(r.stderr).not.toContain("the repo's root folder, then");
   });
 
   test('faf init --output into a repo subfolder: refused', () => {

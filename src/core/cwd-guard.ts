@@ -1,6 +1,6 @@
 import { existsSync } from 'fs';
 import { join, resolve } from 'path';
-import { homeOrRootKind, projectRootProblem } from './project-root.js';
+import { homeOrRootKind, projectRootHint, projectRootProblem } from './project-root.js';
 import { bold, dim, fafCyan } from '../ui/colors.js';
 
 /**
@@ -40,6 +40,20 @@ export function assertProjectCwd(dir: string = process.cwd(), command = 'faf'): 
   process.exit(1);
 }
 
+/** Where to cd, named from what faf found (#335): the repo's root, or the
+ *  first of a folder's projects; the placeholder when there is nothing to name. */
+function cdTarget(dir: string): { where: string; path: string } {
+  const hint = projectRootHint(dir);
+  if (hint?.kind === 'repo') {return { where: "the repo's root folder", path: shellQuote(hint.root) };}
+  if (hint?.kind === 'projects') {return { where: 'one of the projects', path: shellQuote(hint.projects[0]) };}
+  return { where: "the repo's root folder", path: '/path/to/your-project' };
+}
+
+/** A path as a shell reads it: bare when it is plain, else single-quoted. */
+function shellQuote(path: string): string {
+  return /^[\w@%+=:,./-]+$/.test(path) ? path : `'${path.replace(/'/g, "'\\''")}'`;
+}
+
 /**
  * Exit 1 before faf creates `name` (project.faf) in `dir` unless `dir` is a
  * repo's root folder (the golden rule, see project-root.ts). Home and the
@@ -52,8 +66,9 @@ export function assertProjectRoot(dir: string, command = 'faf', name = 'project.
   if (problem === null) {return;}
   console.error(`${fafCyan('faf')}: ${problem}`);
   console.error('');
-  console.error(`  ${bold('cd')} into the repo's root folder, then run again:`);
-  console.error(dim(`    cd /path/to/your-project`));
+  const cd = cdTarget(dir);
+  console.error(`  ${bold('cd')} into ${cd.where}, then run again:`);
+  console.error(dim(`    cd ${cd.path}`));
   console.error(dim(`    ${command}`));
   if (existsSync(join(dir, '.faf'))) {
     console.error('');
