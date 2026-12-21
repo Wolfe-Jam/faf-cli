@@ -1,14 +1,17 @@
 /**
  * WJTTC — the runtime follows the main language (#354, PR 1)
  *
- * ENGINE: a repo whose main language is not JavaScript runs on that language's
- *         runtime (go.mod → Go, Cargo.toml → Rust), not on the Node.js its
- *         frontend's package.json implies or the Bun its bunfig.toml names
- *         (gitea reads Go / Node.js on 8.18.0); the forge's language count
- *         moves the runtime with it.
- * BRAKE:  a JavaScript or TypeScript main language keeps Node.js, Bun or Deno;
- *         a language faf names no runtime for leaves the slot empty rather
- *         than wrong; a runtime that isn't a JS one is never touched.
+ * ENGINE: when the main language has its own manifest at the root, a JS
+ *         runtime (the Node.js a frontend's package.json implies, a bunfig's
+ *         Bun) becomes that language's: go.mod → Go, Cargo.toml → Rust, a
+ *         .csproj → .NET, pubspec → Dart, Gemfile → Ruby, pom/gradle → JVM,
+ *         Python's manifests → Python (gitea reads Go / Node.js on 8.18.0).
+ *         When the forge's count changes the language, the runtime follows.
+ * BRAKE:  JS-family languages keep Node.js, Bun or Deno; a language without
+ *         its manifest at the root, or outside the table (a C++ Node addon,
+ *         Shell), keeps the runtime; another stack's stray manifest (a Rails
+ *         app's Cargo.toml) never names it; a runtime faf or Turbo-Cat or
+ *         compose filled is never overwritten on the forge path.
  */
 import { describe, test, expect, beforeAll, afterAll } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
@@ -71,6 +74,44 @@ describe('ENGINE: the runtime is the main language\'s', () => {
   });
 });
 
+describe('ENGINE: each language\'s own manifest gives its runtime', () => {
+  const ui = { 'package.json': json({ name: 'ui', dependencies: { react: '^18' } }) };
+  test('.csproj → .NET, pubspec → Dart, pom.xml → JVM, pyproject → Python', () => {
+    expect(runtimeForLanguage(repo({ ...ui, 'Api.csproj': '<Project Sdk="Microsoft.NET.Sdk.Web"/>\n' }), 'C#', 'Node.js')).toBe('.NET');
+    expect(runtimeForLanguage(repo({ ...ui, 'pubspec.yaml': 'name: a\n' }), 'Dart', 'Node.js')).toBe('Dart');
+    expect(runtimeForLanguage(repo({ ...ui, 'pom.xml': '<project/>\n' }), 'Java', 'Node.js')).toBe('JVM');
+    expect(runtimeForLanguage(repo({ ...ui, 'pyproject.toml': '[project]\nname = "a"\n' }), 'Python', 'Bun')).toMatch(/^Python/);
+  });
+
+  test('a Spring app with a React package.json: JVM, not Node.js', () => {
+    const f = faf(repo({
+      'pom.xml': '<project><modelVersion>4.0.0</modelVersion><groupId>a</groupId><artifactId>b</artifactId><version>1</version><dependencies><dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency></dependencies></project>\n',
+      'src/main/java/A.java': code(60, 'class A {}\n'),
+      ...ui,
+    }));
+    expect(f.stack.runtime).toBe('JVM');
+  });
+
+  test('the language without its manifest at the root keeps the runtime', () => {
+    expect(runtimeForLanguage(repo(ui), 'Go', 'Node.js')).toBe('Node.js');
+  });
+});
+
+describe('BRAKE: the forge path keeps what the file already has (#355 review)', () => {
+  test('a Ruby repo with .ruby-version, read with the forge\'s count, keeps Ruby', () => {
+    const f = faf(repo({ 'Gemfile': "gem 'rails'\n", 'config/application.rb': 'module App; end\n', 'app/a.rb': code(60, 'x = 1\n'), '.ruby-version': '3.3.0\n' }), { languages: { Ruby: 900_000 } });
+    expect(f.stack.runtime).toBe('Ruby');
+  });
+
+  test('a compose-filled runtime is not replaced when the forge agrees on the language', () => {
+    const dir = repo({
+      'go.mod': 'module example.com/acme\n\ngo 1.22\n\nrequire github.com/gin-gonic/gin v1.10.0\n', 'main.go': code(30, 'package main\n'),
+      'docker-compose.yml': 'services:\n  kafka:\n    image: bitnami/kafka:3\n',
+    });
+    expect(faf(dir, { languages: { Go: 900_000 } }).stack.runtime).toBe(faf(dir).stack.runtime);
+  });
+});
+
 describe('BRAKE: JS repos keep their runtime; nothing wrong is written', () => {
   test('a TypeScript app with a small Go helper: TypeScript, Node.js', () => {
     const f = faf(repo({
@@ -89,8 +130,32 @@ describe('BRAKE: JS repos keep their runtime; nothing wrong is written', () => {
     expect(f.stack.runtime).toBe('Bun');
   });
 
-  test('a language faf names no runtime for (Ruby): empty, never Node.js', () => {
-    expect(runtimeForLanguage(repo({ 'Gemfile': "gem 'rails'\n", 'package.json': json({ name: 'r' }) }), 'Ruby', 'Node.js')).toBe('');
+  test('a C++ Node addon and a Shell-heavy Node app keep Node.js (#355 review)', () => {
+    const addon = faf(repo({
+      'package.json': json({ name: 'addon', scripts: { install: 'node-gyp rebuild' }, dependencies: { 'node-addon-api': '^8', express: '^4' } }),
+      'binding.gyp': '{}\n', 'src/addon.cc': code(80, 'int x = 1;\n'), 'index.js': code(4, 'module.exports = 1;\n'),
+    }));
+    expect(addon.stack.runtime).toBe('Node.js');
+    const sh = faf(repo({ 'package.json': json({ name: 's', dependencies: { express: '^4' } }), 'server.js': code(4, 'module.exports = 1;\n'), 'scripts/install.sh': code(60, 'echo x\n') }));
+    expect(sh.stack.runtime).toBe('Node.js');
+  });
+
+  test('a Rails app with a small Cargo.toml and a package.json: Ruby, never Rust (#355 review)', () => {
+    const f = faf(repo({
+      'Gemfile': "source 'https://rubygems.org'\ngem 'rails'\n", 'config/application.rb': 'module App; end\n', 'app/a.rb': code(80, 'x = 1\n'),
+      'Cargo.toml': '[workspace]\nmembers = ["ext"]\n', 'ext/src/lib.rs': code(4, 'pub fn x() {}\n'),
+      'package.json': json({ name: 'app', dependencies: { react: '^18' } }),
+    }));
+    expect(f.project.main_language).toBe('Ruby');
+    expect(f.stack.runtime).toBe('Ruby');
+  });
+
+  test('a Rails app with .nvmrc and a React package.json: Ruby, not Node.js, under any read order', () => {
+    const f = faf(repo({
+      'Gemfile': "gem 'rails'\n", 'config/application.rb': 'module App; end\n', 'app/a.rb': code(60, 'x = 1\n'),
+      'package.json': json({ name: 'app', dependencies: { react: '^18' } }), '.nvmrc': '22\n',
+    }));
+    expect(f.stack.runtime).toBe('Ruby');
   });
 
   test('a runtime that is not a JS one is kept, whatever the language', () => {
