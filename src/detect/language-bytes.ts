@@ -391,7 +391,7 @@ export function mainLanguageFromBytes(fromManifest: string, count: LanguageCount
  *  docs, examples) backs that family only: it is added to the family and to
  *  the whole, never to another language's side; a Python family counts the
  *  notebooks. */
-function familyShare(language: string, count: LanguageCount): number {
+export function familyShare(language: string, count: LanguageCount): number {
   const fam = FAMILY[language] ?? language;
   const ofFam = ([l]: [string, number]): boolean => (FAMILY[l] ?? l) === fam;
   const sum = (list: Array<[string, number]>): number => list.reduce((n, [, b]) => n + b, 0);

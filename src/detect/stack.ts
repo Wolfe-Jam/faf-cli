@@ -1,5 +1,5 @@
 import { detectDatabase, narrowMcpType } from './database.js';
-import { languageCount, mainLanguageFromBytes } from './language-bytes.js';
+import { languageCount } from './language-bytes.js';
 import { clojureDatabases, clojureRepo } from './clojure.js';
 import type { FafData, SlotDef } from '../core/types.js';
 import { basename } from 'path';
@@ -15,7 +15,7 @@ import {
   detectProjectTypeWithRationale,
   detectRuntime,
   runtimeForLanguage,
-  serverOverJs,
+  mainLanguageFor,
   detectPackageManager,
   detectCicd,
   detectHosting,
@@ -69,9 +69,9 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
   // string instead of the misleading root-only detectLanguage() fallback.
   const isPolyglot = detection.found.some(f => f.startsWith('polyglot:'));
   // Not polyglot: the manifest's language when the repo's bytes back it (the
-  // twin check), else the language with the most code (language-bytes.ts).
-  // A Clojure manifest beside a JS one: the language with more bytes (#351)
-  const byBytes = isPolyglot ? null : mainLanguageFromBytes(serverOverJs(dir, detectLanguage(dir), counted), counted);
+  // twin check), else the language with the most code (language-bytes.ts);
+  // TS/JS yields to the server step's language when its code leads (#354)
+  const byBytes = isPolyglot ? null : mainLanguageFor(dir, counted, detection.language);
   const language = (isPolyglot && detectPolyglotLanguage(dir)) || byBytes?.language || detectLanguage(dir);
   // The runtime follows the main language: Go's, not its frontend's Node.js (#354)
   const runtime = runtimeForLanguage(dir, language, detectRuntime(dir));
@@ -240,7 +240,7 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
     // Runtime-only meta. Stripped before YAML serialization by writeFaf,
     // which uses _meta.found to inject `# found: <list>` next to `type:`.
     // Glass Hood doctrine — the user sees WHY the cli classified as it did.
-    _meta: { found: detection.found, ...(byBytes?.why ? { language: byBytes.why } : {}) },
+    _meta: { found: detection.found, ...(byBytes?.why ? { language: byBytes.why } : {}), ...(detection.language ? { stepLanguage: detection.language } : {}) },
   };
 
   // Only emit FAFB top-level keys if non-empty (no slop / empty-list pollution)

@@ -2,9 +2,10 @@
  * WJTTC — a server with a JS frontend reads true (#354)
  *
  * ENGINE: language — TypeScript/JavaScript from the manifests yields to the
- *         language with the most code when its own manifest is at the root
- *         (mastodon: Ruby 67% beside a tsconfig), by faf's count or the
- *         forge's; runtime and commands follow. Type — a language step's
+ *         language whose own server step decided the type (backend, cli, mcp)
+ *         when its family has more code than the JS family (mastodon: Ruby 67%
+ *         beside a tsconfig), by faf's count or the forge's; runtime, commands,
+ *         tech_stack and the `# found` reason follow. Type — a language step's
  *         `backend` + a root frontend framework (not a docs generator) + JS/TS
  *         at 5% or more of the code → fullstack, both slots filled (gitea at
  *         8%, jhipster keeping TypeScript, metabase).
@@ -12,7 +13,9 @@
  *         (Docusaurus) is not a frontend; a frontend under 5% of the code
  *         (clerk) stays backend; a CLI or library is never made fullstack; a JS
  *         app's own ladder is unchanged; too little code keeps the manifest's
- *         language; a stray Python manifest never takes a TS app.
+ *         language; another language's tooling (requirements.txt, a Capacitor
+ *         plugin's Package.swift, Laravel, Phoenix) never takes a JS app or its
+ *         commands; docs-only JS, no JS files, an Astro site are no frontend.
  */
 import { describe, test, expect, beforeAll, afterAll } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
@@ -93,9 +96,30 @@ describe('ENGINE: the server language leads, and a JS frontend makes it fullstac
     expect(f.stack.runtime).toBe('Rust');
   });
 
-  test('the forge\'s count moves the language (Go 70% by the forge, a tsconfig locally)', () => {
-    const dir = repo({ ...GIN, ...reactTs(), 'main.go': code(30, 'package main\n'), 'web/app.tsx': code(30, TS) });
-    expect(faf(dir, { languages: { Go: 700_000, TypeScript: 300_000 } }).project.main_language).toBe('Go');
+  test('the forge\'s count moves language, runtime, commands and tech_stack together, both ways', () => {
+    const dir = repo({ ...GIN, ...reactTs({ scripts: { build: 'vite build', test: 'vitest', lint: 'eslint .' } }), 'main.go': code(17, 'package main\n'), 'web/app.tsx': code(83, TS) });
+    const go = faf(dir, { languages: { Go: 700_000, TypeScript: 300_000 } }) as Read & { tech_stack: string[] };
+    expect(go.project.main_language).toBe('Go');
+    expect(go.stack.runtime).toBe('Go');
+    expect(go.commands?.build).toBe('go build ./...');
+    expect(go.tech_stack[0]).toBe('Go');
+    const ts = faf(dir, { languages: { TypeScript: 700_000, Go: 300_000 } }) as Read & { tech_stack: string[] };
+    expect(ts.project.main_language).toBe('TypeScript');
+    expect(ts.commands?.lint).toBe('npm run lint');
+  });
+
+  test('a JVM server split across Java and Kotlin is weighed as one family', () => {
+    const f = faf(repo({
+      'build.gradle.kts': 'plugins { id("org.springframework.boot") version "3.3.0"; kotlin("jvm") }\ndependencies { implementation("org.springframework.boot:spring-boot-starter-web") }\n',
+      'src/main/kotlin/A.kt': code(35, 'class A\n'), 'src/main/java/B.java': code(25, 'class B {}\n'), ...reactTs(), 'web/app.tsx': code(40, TS),
+    }));
+    expect(['Kotlin', 'Java']).toContain(f.project.main_language);
+    expect(f.stack.runtime).toBe('JVM');
+  });
+
+  test('the reason is written beside main_language', () => {
+    const f = authorFafFromRepo(repo({ ...RAILS, ...reactTs(), 'app/a.rb': code(67, 'x = 1\n'), 'app/javascript/app.tsx': code(33, TS) })) as unknown as { _meta?: { language?: string } };
+    expect(f._meta?.language).toContain('the Ruby server has more code');
   });
 
   test('a ClojureScript app with 20%+ JS reads Clojure when Clojure leads, and stays frontend', () => {
@@ -138,8 +162,46 @@ describe('BRAKE: only true servers with real frontends move', () => {
     expect(faf(repo({ ...GIN, ...reactTs(), 'main.go': code(4, 'package main\n'), 'web/a.tsx': code(2, TS) })).project.main_language).toBe('TypeScript');
   });
 
-  test('a TS app with a scripts requirements.txt keeps TypeScript', () => {
-    const f = faf(repo({ ...reactTs(), 'requirements.txt': 'requests\n', 'scripts/a.py': code(20, 'x = 1\n'), 'src/app.tsx': code(80, TS) }));
+  test('an Express app with a tooling requirements.txt and more Python than any one JS language keeps TypeScript and its commands', () => {
+    const f = faf(repo({
+      'tsconfig.json': '{}\n', 'package.json': json({ name: 'api', scripts: { build: 'tsc', test: 'vitest', lint: 'eslint .' }, dependencies: { express: '^4' }, devDependencies: { typescript: '^5' } }),
+      'requirements.txt': 'requests\n', 'tools/report.py': code(40, 'x = 1\n'), 'src/server.ts': code(35, TS), 'public/app.js': code(25, 'var x = 1;\n'),
+    }));
     expect(f.project.main_language).toBe('TypeScript');
+    expect(f.stack.runtime).toBe('Node.js');
+    expect(f.commands?.test).toBe('npm run test');
+    expect(f.commands?.lint).toBe('npm run lint');
+  });
+
+  test('a Capacitor plugin (Package.swift beside package.json) keeps TypeScript', () => {
+    const f = faf(repo({
+      ...reactTs({ scripts: { build: 'tsc', lint: 'eslint .' }, dependencies: { '@capacitor/core': '^6' } }),
+      'Package.swift': '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Plugin", products: [.library(name: "Plugin", targets: ["Plugin"])], targets: [.target(name: "Plugin")])\n',
+      'ios/Sources/Plugin/P.swift': code(40, 'let x = 1\n'), 'android/src/P.java': code(35, 'class P {}\n'), 'src/index.ts': code(25, TS),
+    }));
+    expect(f.project.main_language).toBe('TypeScript');
+    expect(f.commands?.lint).toBe('npm run lint');
+  });
+
+  test('Laravel (composer.json + Vue) keeps its package.json test and lint', () => {
+    const f = faf(repo({
+      'composer.json': json({ require: { 'laravel/framework': '^11' } }), 'app/A.php': code(70, '<?php $x = 1;\n'),
+      'tsconfig.json': '{}\n', 'package.json': json({ name: 'l', scripts: { build: 'vite build', test: 'vitest', lint: 'eslint .' }, dependencies: { vue: '^3' }, devDependencies: { typescript: '^5' } }),
+      'resources/js/app.ts': code(30, TS),
+    }));
+    expect(f.commands?.test).toBe('npm run test');
+    expect(f.commands?.lint).toBe('npm run lint');
+  });
+
+  test('JS only under docs/, no JS files at all, or an Astro site: not a frontend', () => {
+    const docsOnly = repo({ ...GIN, 'package.json': json({ name: 'ui', dependencies: { react: '^18' } }), 'main.go': code(90, 'package main\n'), 'docs/a.js': code(10, TS) });
+    const noJs = repo({ ...GIN, 'package.json': json({ name: 'ui', dependencies: { react: '^18' } }), 'main.go': code(4, 'package main\n') });
+    const astro = repo({ ...GIN, 'package.json': json({ name: 'site', dependencies: { astro: '^4' } }), 'astro.config.mjs': 'export default {}\n', 'main.go': code(70, 'package main\n'), 'src/pages/a.js': code(30, TS) });
+    for (const dir of [docsOnly, noJs, astro]) {expect(type(dir)).toBe('backend');}
+  });
+
+  test('the found line names the framework without claiming package.json', () => {
+    const got = detectProjectTypeWithRationale(repo({ ...GIN, 'package.json': json({ name: 'ui', dependencies: { vue: '^3' } }), 'main.go': code(80, 'package main\n'), 'web/a.js': code(20, TS) }));
+    expect(got.found.join(' ; ')).toContain('frontend framework Vue.js at the root');
   });
 });
