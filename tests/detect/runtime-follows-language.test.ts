@@ -112,6 +112,16 @@ describe('BRAKE: the forge path keeps what the file already has (#355 review)', 
   });
 });
 
+describe('BRAKE: the forge moving the language to a JS one brings the JS runtime back (#355 confirm pass)', () => {
+  test('Go locally, TypeScript by the forge: Node.js, not Go', () => {
+    const dir = repo({ ...GO_SERVER, 'tsconfig.json': '{}\n', 'package.json': json({ name: 'ui', dependencies: { react: '^18' }, devDependencies: { typescript: '^5' } }), 'main.go': code(92, 'package main\n'), 'web/app.ts': code(8, 'export const x = 1;\n') });
+    expect(faf(dir).stack.runtime).not.toBe('Node.js');
+    const f = faf(dir, { languages: { TypeScript: 70_000, Go: 15_000, Python: 15_000 } });
+    expect(f.project.main_language).toBe('TypeScript');
+    expect(f.stack.runtime).toBe('Node.js');
+  });
+});
+
 describe('BRAKE: JS repos keep their runtime; nothing wrong is written', () => {
   test('a TypeScript app with a small Go helper: TypeScript, Node.js', () => {
     const f = faf(repo({

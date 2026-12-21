@@ -14,7 +14,7 @@ import { manifestIdentity } from './identity.js';
 import { primaryPython } from './python.js';
 import type { FafData } from '../core/types.js';
 import { assembleFreshFaf } from './assemble.js';
-import { detectLanguage, readPackageJson, runtimeForLanguage } from './scanner.js';
+import { detectLanguage, detectRuntime, readPackageJson, runtimeForLanguage } from './scanner.js';
 import { languageCountFrom, mainLanguageFromBytes } from './language-bytes.js';
 import { clojureOverJs } from './clojure.js';
 import { repoNameFromUrl } from './git-url.js';
@@ -64,10 +64,14 @@ export function authorFafFromRepo(dir: string, opts: AuthorFafFromRepoOptions = 
     const before = data.project.main_language;
     data.project.main_language = picked.language;
     // When the forge's count changes the language, the runtime follows it
-    // (#354), from the runtime the file already has (Turbo-Cat's, compose's)
+    // (#354). A runtime the old language gave is worked out again for the new
+    // one (Go → TypeScript reads Node.js again); one a later stage filled
+    // (compose, .ruby-version) is kept unless a JS runtime yields to it.
     const stack = data.stack as Record<string, string> | undefined;
     if (picked.language !== before && stack?.runtime && stack.runtime !== 'slotignored') {
-      stack.runtime = runtimeForLanguage(dir, picked.language, stack.runtime);
+      const base = detectRuntime(dir);
+      const fromOld = stack.runtime === runtimeForLanguage(dir, before ?? '', base);
+      stack.runtime = runtimeForLanguage(dir, picked.language, fromOld ? base : stack.runtime);
     }
     if (meta) {
       if (picked.why) {
