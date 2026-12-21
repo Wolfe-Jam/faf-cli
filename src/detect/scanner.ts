@@ -1022,6 +1022,49 @@ export function detectRuntime(dir: string): string {
   return '';
 }
 
+/** The runtimes a package.json or a Bun/Deno config names. */
+const JS_RUNTIMES = new Set(['Node.js', 'Bun', 'Deno']);
+
+/**
+ * The runtime, made to follow the main language (#354): when the main language
+ * has its own manifest at the root, a JS runtime (the Node.js a frontend's
+ * package.json implies, a bunfig.toml's Bun) is replaced by that language's
+ * runtime. Gitea (Go, go.mod) runs on Go. Any other language, or one without
+ * its manifest at the root (a C++ Node addon, a Rails app's stray Cargo.toml
+ * is Rust's, not Ruby's), keeps the runtime as it is.
+ */
+export function runtimeForLanguage(dir: string, language: string, runtime: string): string {
+  if (!JS_RUNTIMES.has(runtime)) {return runtime;}
+  const lang = knownLanguage(language);
+  const read = lang ? LANGUAGE_RUNTIMES[lang] : undefined;
+  return read?.(dir) || runtime;
+}
+
+const jvmRuntime = (d: string): string => (isJvmRoot(d) ? 'JVM' : '');
+const dotnetRuntime = (d: string): string => ((readRepoDir(d) ?? []).some(e => /\.(cs|fs|vb)proj$/i.test(e.name)) ? '.NET' : '');
+
+/** Each server language's runtime, read from its own root manifest; `''`
+ *  when the manifest isn't at the root. */
+const LANGUAGE_RUNTIMES: Record<string, (dir: string) => string> = {
+  Go: d => (repoExists(d, 'go.mod') ? 'Go' : ''),
+  Rust: d => (repoExists(d, 'Cargo.toml') ? 'Rust' : ''),
+  'C#': dotnetRuntime,
+  'F#': dotnetRuntime,
+  Dart: d => (repoExists(d, 'pubspec.yaml') ? 'Dart' : ''),
+  Ruby: d => (repoExists(d, 'Gemfile') || repoExists(d, 'gems.rb') ? 'Ruby' : ''),
+  Java: jvmRuntime,
+  Kotlin: jvmRuntime,
+  Scala: d => (repoExists(d, 'build.sbt') || isJvmRoot(d) ? 'JVM' : ''),
+  Groovy: jvmRuntime,
+  Clojure: d => clojureRuntime(d),
+  Python: d => {
+    const python = primaryPython(d);
+    if (python) {return pythonRuntime(python);}
+    const manifest = ['pyproject.toml', 'setup.py', 'setup.cfg', 'Pipfile'].some(f => repoExists(d, f)) || fileExists(d, 'requirements*.txt');
+    return manifest ? 'Python' : '';
+  },
+};
+
 /** Bun or Deno, when the repo keeps its config file; `''` otherwise. */
 function jsRuntimeConfig(dir: string): string {
   if (repoExists(dir, 'bunfig.toml')) {return 'Bun';}
