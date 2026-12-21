@@ -14,7 +14,7 @@ import { manifestIdentity } from './identity.js';
 import { primaryPython } from './python.js';
 import type { FafData } from '../core/types.js';
 import { assembleFreshFaf } from './assemble.js';
-import { detectLanguage, readPackageJson } from './scanner.js';
+import { detectLanguage, detectRuntime, readPackageJson, runtimeForLanguage } from './scanner.js';
 import { languageCountFrom, mainLanguageFromBytes } from './language-bytes.js';
 import { clojureOverJs } from './clojure.js';
 import { repoNameFromUrl } from './git-url.js';
@@ -62,6 +62,11 @@ export function authorFafFromRepo(dir: string, opts: AuthorFafFromRepoOptions = 
     const forge = languageCountFrom(opts.languages);
     const picked = mainLanguageFromBytes(clojureOverJs(dir, detectLanguage(dir), forge), forge);
     data.project.main_language = picked.language;
+    // The runtime follows the forge's language too (#354)
+    const stack = data.stack as Record<string, string> | undefined;
+    if (stack?.runtime !== undefined && stack.runtime !== 'slotignored') {
+      stack.runtime = runtimeForLanguage(dir, picked.language, detectRuntime(dir));
+    }
     if (meta) {
       if (picked.why) {
         meta.language = `${picked.why}, by the forge's count`;

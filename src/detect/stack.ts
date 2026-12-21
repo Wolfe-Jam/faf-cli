@@ -14,6 +14,7 @@ import {
   detectSubdirStacks,
   detectProjectTypeWithRationale,
   detectRuntime,
+  runtimeForLanguage,
   detectPackageManager,
   detectCicd,
   detectHosting,
@@ -71,7 +72,8 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
   // A Clojure manifest beside a JS one: the language with more bytes (#351)
   const byBytes = isPolyglot ? null : mainLanguageFromBytes(clojureOverJs(dir, detectLanguage(dir), counted), counted);
   const language = (isPolyglot && detectPolyglotLanguage(dir)) || byBytes?.language || detectLanguage(dir);
-  const runtime = detectRuntime(dir);
+  // The runtime follows the main language: Go's, not its frontend's Node.js (#354)
+  const runtime = runtimeForLanguage(dir, language, detectRuntime(dir));
   const pkgManager = detectPackageManager(dir);
   const cicd = detectCicd(dir);
   const hosting = detectHosting(dir);

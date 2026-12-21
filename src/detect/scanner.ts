@@ -1022,6 +1022,37 @@ export function detectRuntime(dir: string): string {
   return '';
 }
 
+/** The runtimes a package.json or a Bun/Deno config names. */
+const JS_RUNTIMES = new Set(['Node.js', 'Bun', 'Deno']);
+
+/**
+ * The runtime, made to follow the main language (#354): a repo whose main
+ * language is not JavaScript runs on that language's runtime, not on the
+ * Node.js its frontend's package.json (or Bun's bunfig.toml) implies. Gitea
+ * (Go) runs on Go. The runtime is the one the root's own manifest gives
+ * (go.mod → Go, Cargo.toml → Rust, a .csproj → .NET, pubspec.yaml → Dart,
+ * Python's), or `''` when faf names none for that language.
+ */
+export function runtimeForLanguage(dir: string, language: string, runtime: string): string {
+  const lang = knownLanguage(language);
+  if (!JS_RUNTIMES.has(runtime) || !lang || isJsLanguage(lang)) {return runtime;}
+  if (lang === 'Python') {
+    const python = primaryPython(dir);
+    return python ? pythonRuntime(python) : 'Python';
+  }
+  return serverRuntime(dir);
+}
+
+/** The runtime a non-JS root manifest gives, or `''`. */
+function serverRuntime(dir: string): string {
+  const jvm = clojureRuntime(dir);
+  if (jvm) {return jvm;}
+  if (repoExists(dir, 'Cargo.toml')) {return 'Rust';}
+  if (repoExists(dir, 'go.mod')) {return 'Go';}
+  if (listRootCsprojs(dir).length > 0) {return '.NET';}
+  return repoExists(dir, 'pubspec.yaml') ? 'Dart' : '';
+}
+
 /** Bun or Deno, when the repo keeps its config file; `''` otherwise. */
 function jsRuntimeConfig(dir: string): string {
   if (repoExists(dir, 'bunfig.toml')) {return 'Bun';}
