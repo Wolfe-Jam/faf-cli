@@ -4,7 +4,7 @@ import type { CargoCrate } from './cargo.js';
 import { readRepoDir, readRepoFile, repoExists, statRepoFile, withRepoRoot } from '../core/safe-write.js';
 import type { DetectedFramework, Signal } from '../core/types.js';
 import { NO_CLASSIFYING_SIGNALS } from '../core/slots.js';
-import { languageBacked, languageCount, MIN_CODE_BYTES, type LanguageCount } from './language-bytes.js';
+import { familyShare, languageBacked, languageCount, mainLanguageFromBytes, MIN_CODE_BYTES, TYPE_MIN_SHARE, type LanguageCount } from './language-bytes.js';
 import { FRAMEWORKS } from './frameworks.js';
 import { detectDartProject } from './dart.js';
 import { detectGoProject } from './go.js';
@@ -550,6 +550,10 @@ export interface ProjectTypeDetection {
   type: string;
   /** Signals that matched, in order observed. */
   found: string[];
+  /** The language whose own server step (backend, cli, mcp) decided the type
+   *  (go.mod's, a Gemfile's, a pom's…), when one did: #354's language rule
+   *  asks it, not a manifest. */
+  language?: string;
 }
 
 /** The SKILL.md files a repo ships: one at the root (a single skill), or one
@@ -626,6 +630,54 @@ export function detectSkillsFormat(dir: string): string {
  *  repo role (`about.represents`), not an app_type — never matches here.
  *  Rule: SDK keyword takes priority (sdk wins over library/cli/wasm). */
 export function detectProjectTypeWithRationale(dir: string, languages?: LanguageCount): ProjectTypeDetection {
+  const detected = typeLadder(dir, languages);
+  // Only a server step (backend, cli, mcp) names the language for #354's rule:
+  // a Capacitor plugin's Swift library is not the project's language
+  if (detected.language && !SERVER_TYPES.has(detected.type)) {delete detected.language;}
+  return withJsFrontend(dir, detected, languages);
+}
+
+/** The types a language's server step returns. */
+const SERVER_TYPES = new Set(['backend', 'cli', 'mcp']);
+
+/** Packages that make a root package.json a docs site, not an app's frontend. */
+const DOCS_GENERATORS = ['@docusaurus/core', 'docusaurus', 'vitepress', 'nextra', '@astrojs/starlight'];
+
+/** Frontend frameworks that build a website, not an app's UI (the JS ladder
+ *  calls them `website`). */
+const SITE_FRAMEWORKS = new Set(['astro', 'gatsby']);
+
+/**
+ * A backend with a JS frontend at the root is fullstack (#354): a language
+ * step's `backend` (Go, Ruby, JVM, Rust, Clojure…), a frontend framework at the
+ * root that is not a docs generator or a site builder, and real JS/TS code:
+ * at least TYPE_MIN_SHARE of 10 KB or more, set-aside code (docs, examples)
+ * not counted. Only a
+ * `backend` moves: a workspace root reads monorepo-root or framework, never
+ * backend, and a JS workspace beside a server (mastodon's `.` + streaming,
+ * gitea's pnpm list) is still the server's frontend.
+ */
+function withJsFrontend(dir: string, detected: ProjectTypeDetection, languages?: LanguageCount): ProjectTypeDetection {
+  if (detected.type !== 'backend' || !detected.language) {return detected;}
+  const pkg = readPackageJson(dir);
+  if (!pkg) {return detected;}
+  const deps = { ...(pkg.devDependencies ?? {}), ...(pkg.dependencies ?? {}) };
+  if (DOCS_GENERATORS.some(d => d in deps)) {return detected;}
+  const frontend = detectFrameworks(dir).find(f => f.category === 'frontend' && !SITE_FRAMEWORKS.has(f.slug));
+  if (!frontend || !hasJsCode(languages ?? languageCount(dir))) {return detected;}
+  return { ...detected, type: 'fullstack', found: [...detected.found, `frontend framework ${frontend.name} at the root`] };
+}
+
+/** Real JS/TS code: 10 KB or more of code, and the JS family at least
+ *  TYPE_MIN_SHARE of it, set-aside code (docs, examples, tests data) left out. */
+function hasJsCode(count: LanguageCount): boolean {
+  const code = count.bytes.reduce((n, [, b]) => n + b, 0);
+  const js = count.bytes.filter(([l]) => isJsLanguage(l)).reduce((n, [, b]) => n + b, 0);
+  return code >= MIN_CODE_BYTES && js >= TYPE_MIN_SHARE * code;
+}
+
+/** The type ladder: the first rule that matches, most specific first. */
+function typeLadder(dir: string, languages?: LanguageCount): ProjectTypeDetection {
   const pkg = readPackageJson(dir);
   const frameworks = detectFrameworks(dir);
   const found: string[] = [];
@@ -707,7 +759,7 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
   const dart = detectDartProject(dir);
   if (dart && twin('Dart', dart.found)) {
     found.push(dart.found);
-    return { type: dart.appType, found };
+    return { type: dart.appType, found, language: 'Dart' };
   }
 
   // ─── 7a. go — content-aware go.mod classification (same composition as Dart).
@@ -715,7 +767,7 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
   const go = detectGoProject(dir);
   if (go && twin('Go', go.found)) {
     found.push(go.found);
-    return { type: go.appType, found };
+    return { type: go.appType, found, language: 'Go' };
   }
 
   // ─── 7a2. csharp — content-aware .csproj classification.
@@ -723,7 +775,7 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
   const csharp = detectCsharpProject(dir);
   if (csharp && twin('C#', csharp.found)) {
     found.push(csharp.found);
-    return { type: csharp.appType, found };
+    return { type: csharp.appType, found, language: 'C#' };
   }
 
   // ─── 7a3. jvm — content-aware pom/gradle classification.
@@ -731,7 +783,7 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
   const jvm = detectJvmProject(dir);
   if (jvm && twin('Java', jvm.found)) {
     found.push(jvm.found);
-    return { type: jvm.appType, found };
+    return { type: jvm.appType, found, language: jvm.mainLanguage === 'Java/Kotlin' ? 'Kotlin' : jvm.mainLanguage };
   }
 
   // ─── 7a3b. clojure — content-aware deps.edn / project.clj (#351).
@@ -741,7 +793,7 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
   const clojure = clojureRepo(dir, count ??= languageCount(dir));
   if (clojure && twin('Clojure', clojure.found)) {
     found.push(clojure.found);
-    return { type: clojure.appType, found };
+    return { type: clojure.appType, found, language: 'Clojure' };
   }
 
   // ─── 7a4. ruby — content-aware Gemfile classification.
@@ -749,7 +801,7 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
   const ruby = detectRubyProject(dir);
   if (ruby && twin('Ruby', ruby.found)) {
     found.push(ruby.found);
-    return { type: ruby.appType, found };
+    return { type: ruby.appType, found, language: 'Ruby' };
   }
 
   // ─── 7a5. swift — content-aware Package.swift / Xcode classification.
@@ -757,7 +809,7 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
   const swift = detectSwiftProject(dir);
   if (swift && twin('Swift', swift.found)) {
     found.push(swift.found);
-    return { type: swift.appType, found };
+    return { type: swift.appType, found, language: 'Swift' };
   }
 
   // ─── 7a6. python — content-aware pyproject / setup / requirements.
@@ -773,7 +825,7 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
   // repo (step 19b), as before
   if (python?.appType && !skillsBeside && !detectPolyglotSignal(dir, pkg) && twin('Python', python.found)) {
     found.push(python.found);
-    return { type: python.appType, found };
+    return { type: python.appType, found, language: 'Python' };
   }
 
   // ─── 7b. mobile — JS mobile platform deps / native dirs ─────────────────
@@ -796,7 +848,7 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
   const mcpCrate = mainCrate(dir);
   if (mcpCrate && (crateHasBin(mcpCrate) || crateMainOnly(dir, mcpCrate)) && rmcpServer(mcpCrate) && twin('Rust', `${crateSource(mcpCrate)} rmcp`)) {
     found.push(`${crateSource(mcpCrate)} rmcp (MCP server)`);
-    return { type: 'mcp', found };
+    return { type: 'mcp', found, language: 'Rust' };
   }
 
   // ─── 9. cli — Node bin / Cargo [[bin]] / Zig main.zig ───────────────────
@@ -813,7 +865,7 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
   if (crate && crateHasBin(crate) && !crateDependsOn(crate, RUST_DESKTOP) && twin('Rust', binSignal)) {
     const web = crateWebFramework(crate);
     found.push(web ? `${binSignal} + ${web} (Rust server)` : binSignal);
-    return { type: web ? 'backend' : 'cli', found };
+    return { type: web ? 'backend' : 'cli', found, language: 'Rust' };
   }
 
   // Zig project-type detection — build.zig + entry-file convention.
@@ -920,7 +972,7 @@ export function detectProjectTypeWithRationale(dir: string, languages?: Language
     if (twin('Rust', mainSignal)) {
       const web = crateWebFramework(crate);
       found.push(web ? `${mainSignal} + ${web} (Rust server)` : mainSignal);
-      return { type: web ? 'backend' : 'cli', found };
+      return { type: web ? 'backend' : 'cli', found, language: 'Rust' };
     }
   }
 
@@ -1064,6 +1116,42 @@ const LANGUAGE_RUNTIMES: Record<string, (dir: string) => string> = {
     return manifest ? 'Python' : '';
   },
 };
+
+/**
+ * The main language (#354): the manifests' answer, weighed by the code
+ * (mainLanguageFromBytes), except that TypeScript or JavaScript yields to the
+ * language whose own step decided the type (a Go server, a Rails app, a
+ * Spring app) when that language's family has more code than the JS family.
+ * A JS app with another language's tooling (a requirements.txt for scripts, a
+ * Capacitor plugin's Package.swift) keeps its language: no server step fired.
+ * `stepLanguage` is ProjectTypeDetection.language; `count` faf's or the forge's.
+ */
+export function mainLanguageFor(dir: string, count: LanguageCount, stepLanguage?: string): { language: string; why: string | null } {
+  const fromManifest = detectLanguage(dir);
+  const server = serverOverJs(dir, fromManifest, count, stepLanguage);
+  const picked = mainLanguageFromBytes(server ?? fromManifest, count);
+  if (server && !picked.why) {
+    const pct = (l: string): string => `${Math.round(familyShare(l, count) * 100)}%`;
+    const what = stepLanguage ? `the ${server} server` : server;
+    return { language: picked.language, why: `${what} has more code (${pct(server)}) than JavaScript/TypeScript (${pct('TypeScript')})` };
+  }
+  return picked;
+}
+
+/** The server step's language when TS/JS from the manifests yields to it, else null. */
+function serverOverJs(dir: string, fromManifest: string, count: LanguageCount, stepLanguage?: string): string | null {
+  if (fromManifest !== 'TypeScript' && fromManifest !== 'JavaScript') {return null;}
+  const code = count.bytes.reduce((n, [, b]) => n + b, 0);
+  if (code < MIN_CODE_BYTES) {return null;}
+  if (stepLanguage && !isJsLanguage(stepLanguage)) {
+    return familyShare(stepLanguage, count) > familyShare('TypeScript', count) ? stepLanguage : null;
+  }
+  // A ClojureScript app has no server step: its own manifest and more Clojure
+  // than JS/TS make it Clojure (logseq; his call on #354)
+  const bytes = (langs: (l: string) => boolean): number => count.bytes.filter(([l]) => langs(l)).reduce((n, [, b]) => n + b, 0);
+  const cljs = ['deps.edn', 'project.clj', 'shadow-cljs.edn'].some(f => repoExists(dir, f));
+  return cljs && bytes(l => l === 'Clojure') > bytes(isJsLanguage) ? 'Clojure' : null;
+}
 
 /** Bun or Deno, when the repo keeps its config file; `''` otherwise. */
 function jsRuntimeConfig(dir: string): string {

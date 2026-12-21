@@ -14,9 +14,8 @@ import { manifestIdentity } from './identity.js';
 import { primaryPython } from './python.js';
 import type { FafData } from '../core/types.js';
 import { assembleFreshFaf } from './assemble.js';
-import { detectLanguage, detectRuntime, readPackageJson, runtimeForLanguage } from './scanner.js';
-import { languageCountFrom, mainLanguageFromBytes } from './language-bytes.js';
-import { clojureOverJs } from './clojure.js';
+import { detectCommands, detectRuntime, mainLanguageFor, readPackageJson, runtimeForLanguage } from './scanner.js';
+import { languageCountFrom } from './language-bytes.js';
 import { repoNameFromUrl } from './git-url.js';
 
 // The URL gate and repo name live in git-url.ts (no imports), so the fetch
@@ -56,11 +55,11 @@ export function authorFafFromRepo(dir: string, opts: AuthorFafFromRepoOptions = 
     const repoName = repoNameFromUrl(opts.repoUrl);
     data.project.name = manifestIdentity(dir, { repoName })?.name ?? repoName;
   }
-  const meta = (data as FafData & { _meta?: { found?: string[]; language?: string } })._meta;
+  const meta = (data as FafData & { _meta?: { found?: string[]; language?: string; stepLanguage?: string } })._meta;
   const polyglot = meta?.found?.some((f) => f.startsWith('polyglot:')) ?? false;
   if (opts.languages && data.project && !polyglot) {
     const forge = languageCountFrom(opts.languages);
-    const picked = mainLanguageFromBytes(clojureOverJs(dir, detectLanguage(dir), forge), forge);
+    const picked = mainLanguageFor(dir, forge, meta?.stepLanguage);
     const before = data.project.main_language;
     data.project.main_language = picked.language;
     // When the forge's count changes the language, the runtime follows it
@@ -73,6 +72,7 @@ export function authorFafFromRepo(dir: string, opts: AuthorFafFromRepoOptions = 
       const fromOld = stack.runtime === runtimeForLanguage(dir, before ?? '', base);
       stack.runtime = runtimeForLanguage(dir, picked.language, fromOld ? base : stack.runtime);
     }
+    if (picked.language !== before) {followLanguage(dir, data, before ?? '', picked.language);}
     if (meta) {
       if (picked.why) {
         meta.language = `${picked.why}, by the forge's count`;
@@ -82,4 +82,29 @@ export function authorFafFromRepo(dir: string, opts: AuthorFafFromRepoOptions = 
     }
   }
   return data;
+}
+
+/** Commands and tech_stack follow a language the forge's count changed (#354).
+ *  Only the commands the old language's detection gave are worked out again;
+ *  one a build file gave (a Makefile's, a justfile's) is ground truth and stays. */
+function followLanguage(dir: string, data: FafData, before: string, after: string): void {
+  const d = data as FafData & { commands?: Record<string, string>; tech_stack?: string[] };
+  const pkg = readPackageJson(dir);
+  const old = detectCommands(dir, pkg, before);
+  const fresh = detectCommands(dir, pkg, after);
+  const commands: Record<string, string> = {};
+  for (const [key, cmd] of Object.entries(d.commands ?? {})) {
+    if (cmd !== old[key]) {commands[key] = cmd;}
+  }
+  for (const [key, cmd] of Object.entries(fresh)) {
+    if (!(key in commands)) {commands[key] = cmd;}
+  }
+  if (Object.keys(commands).length > 0) {
+    d.commands = commands;
+  } else {
+    delete d.commands;
+  }
+  if (Array.isArray(d.tech_stack)) {
+    d.tech_stack = d.tech_stack.map(t => (t === before ? after : t));
+  }
 }

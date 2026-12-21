@@ -77,10 +77,11 @@ function metabase(): string {
 }
 
 describe('ENGINE: Clojure manifests are read', () => {
-  test('metabase shape: Clojure, backend, Compojure, JVM, every database, its own commands', () => {
+  test('metabase shape: Clojure, fullstack (React, #354), Compojure, JVM, every database, its own commands', () => {
     const f = faf(metabase());
     expect(f.project.main_language).toBe('Clojure');
-    expect(f.project.type).toBe('backend');
+    expect(f.project.type).toBe('fullstack');
+    expect(f.stack.frontend).toBe('React');
     expect(f.stack.backend).toBe('Compojure');
     expect(f.stack.runtime).toBe('JVM');
     expect(f.stack.database).toBe('H2, MariaDB, PostgreSQL');

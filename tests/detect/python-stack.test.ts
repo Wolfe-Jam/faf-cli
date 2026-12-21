@@ -150,7 +150,7 @@ describe('BRAKE: Python apps and CLIs', () => {
 
   test('[project.scripts] is a CLI, as package.json bin is', () => {
     const dir = repo({ 'pyproject.toml': '[project]\nname = "kelpctl"\n\n[project.scripts]\nkelpctl = "kelpctl:main"\n' });
-    expect(detectProjectTypeWithRationale(dir)).toEqual({ type: 'cli', found: ['pyproject.toml scripts: kelpctl'] });
+    expect(detectProjectTypeWithRationale(dir)).toEqual({ type: 'cli', found: ['pyproject.toml scripts: kelpctl'], language: 'Python' });
   });
 
   test("a framework's own repo is a library (decision 7)", () => {
