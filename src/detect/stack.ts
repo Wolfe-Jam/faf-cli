@@ -1,6 +1,6 @@
 import { detectDatabase, narrowMcpType } from './database.js';
 import { languageCount, mainLanguageFromBytes } from './language-bytes.js';
-import { clojureDatabases, clojureOverJs, clojureRepo } from './clojure.js';
+import { clojureDatabases, clojureRepo } from './clojure.js';
 import type { FafData, SlotDef } from '../core/types.js';
 import { basename } from 'path';
 import { manifestIdentity } from './identity.js';
@@ -15,6 +15,7 @@ import {
   detectProjectTypeWithRationale,
   detectRuntime,
   runtimeForLanguage,
+  serverOverJs,
   detectPackageManager,
   detectCicd,
   detectHosting,
@@ -70,7 +71,7 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
   // Not polyglot: the manifest's language when the repo's bytes back it (the
   // twin check), else the language with the most code (language-bytes.ts).
   // A Clojure manifest beside a JS one: the language with more bytes (#351)
-  const byBytes = isPolyglot ? null : mainLanguageFromBytes(clojureOverJs(dir, detectLanguage(dir), counted), counted);
+  const byBytes = isPolyglot ? null : mainLanguageFromBytes(serverOverJs(dir, detectLanguage(dir), counted), counted);
   const language = (isPolyglot && detectPolyglotLanguage(dir)) || byBytes?.language || detectLanguage(dir);
   // The runtime follows the main language: Go's, not its frontend's Node.js (#354)
   const runtime = runtimeForLanguage(dir, language, detectRuntime(dir));

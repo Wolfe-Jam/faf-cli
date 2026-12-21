@@ -445,13 +445,3 @@ function clojureLeadsCode(dir: string, c: LanguageCount): boolean {
   const leads = code === 0 || c.bytes[0]?.[0] === 'Clojure';
   return leads && (code >= MIN_CODE_BYTES || readRepoFile(dir, 'package.json') === null);
 }
-
-/**
- * The main language when a Clojure manifest sits beside a JS one (a tsconfig
- * or TypeScript in package.json): Clojure when the repo passes the gate
- * (metabase), else the manifest's answer. A stray deps.edn keeps TypeScript.
- */
-export function clojureOverJs(dir: string, fromManifest: string, count: LanguageCount): string {
-  if (fromManifest !== 'TypeScript' && fromManifest !== 'JavaScript') {return fromManifest;}
-  return clojureRepo(dir, count) ? 'Clojure' : fromManifest;
-}

@@ -626,6 +626,34 @@ export function detectSkillsFormat(dir: string): string {
  *  repo role (`about.represents`), not an app_type — never matches here.
  *  Rule: SDK keyword takes priority (sdk wins over library/cli/wasm). */
 export function detectProjectTypeWithRationale(dir: string, languages?: LanguageCount): ProjectTypeDetection {
+  return withJsFrontend(dir, typeLadder(dir, languages), languages);
+}
+
+/** Packages that make a root package.json a docs site, not an app's frontend. */
+const DOCS_GENERATORS = ['@docusaurus/core', 'docusaurus', 'vitepress', 'nextra', '@astrojs/starlight'];
+
+/**
+ * A backend with a JS frontend at the root is fullstack (#354): the ladder's
+ * `backend` (a Go, Ruby, JVM, Rust, Clojure… server step), a frontend framework
+ * in the root package.json that is not a docs generator, and JS/TS backed by
+ * the code (TYPE_MIN_SHARE, the twin check every type signal uses). Only a
+ * `backend` moves: a workspace root reads monorepo-root or framework, never
+ * backend, and a JS workspace beside a server (mastodon's `.` + streaming,
+ * gitea's pnpm list) is still the server's frontend.
+ */
+function withJsFrontend(dir: string, detected: ProjectTypeDetection, languages?: LanguageCount): ProjectTypeDetection {
+  if (detected.type !== 'backend') {return detected;}
+  const pkg = readPackageJson(dir);
+  if (!pkg) {return detected;}
+  const deps = { ...(pkg.devDependencies ?? {}), ...(pkg.dependencies ?? {}) };
+  if (DOCS_GENERATORS.some(d => d in deps)) {return detected;}
+  const frontend = detectFrameworks(dir).find(f => f.category === 'frontend');
+  if (!frontend || !languageBacked('JavaScript', languages ?? languageCount(dir)).backed) {return detected;}
+  return { ...detected, type: 'fullstack', found: [...detected.found, `package.json ${frontend.name} (frontend)`] };
+}
+
+/** The type ladder: the first rule that matches, most specific first. */
+function typeLadder(dir: string, languages?: LanguageCount): ProjectTypeDetection {
   const pkg = readPackageJson(dir);
   const frameworks = detectFrameworks(dir);
   const found: string[] = [];
@@ -1063,6 +1091,44 @@ const LANGUAGE_RUNTIMES: Record<string, (dir: string) => string> = {
     const manifest = ['pyproject.toml', 'setup.py', 'setup.cfg', 'Pipfile'].some(f => repoExists(d, f)) || fileExists(d, 'requirements*.txt');
     return manifest ? 'Python' : '';
   },
+};
+
+/**
+ * The main language when a server language's manifest sits beside a JS one
+ * (#354): TypeScript or JavaScript from the manifests yields to the language
+ * with the most code when that language's own manifest is at the root
+ * (mastodon: Ruby 67%, with a tsconfig). Single languages are compared, not
+ * families; a TS app with a small Go helper keeps TypeScript.
+ */
+export function serverOverJs(dir: string, fromManifest: string, count: LanguageCount): string {
+  if (fromManifest !== 'TypeScript' && fromManifest !== 'JavaScript') {return fromManifest;}
+  const code = count.bytes.reduce((n, [, b]) => n + b, 0);
+  const top = count.bytes[0]?.[0];
+  if (code < MIN_CODE_BYTES || !top || isJsLanguage(top)) {return fromManifest;}
+  return LANGUAGE_MANIFESTS[top]?.(dir) ? top : fromManifest;
+}
+
+const jvmManifest = (d: string): boolean => isJvmRoot(d);
+const dotnetManifest = (d: string): boolean => (readRepoDir(d) ?? []).some(e => /\.(cs|fs|vb)proj$/i.test(e.name));
+
+/** Each language's own root manifest. */
+const LANGUAGE_MANIFESTS: Record<string, (dir: string) => boolean> = {
+  Go: d => repoExists(d, 'go.mod'),
+  Rust: d => repoExists(d, 'Cargo.toml'),
+  'C#': dotnetManifest,
+  'F#': dotnetManifest,
+  Dart: d => repoExists(d, 'pubspec.yaml'),
+  Ruby: d => repoExists(d, 'Gemfile') || repoExists(d, 'gems.rb'),
+  Java: jvmManifest,
+  Kotlin: jvmManifest,
+  Groovy: jvmManifest,
+  Scala: d => repoExists(d, 'build.sbt') || isJvmRoot(d),
+  Clojure: d => ['deps.edn', 'project.clj', 'shadow-cljs.edn'].some(f => repoExists(d, f)),
+  Python: d => ['pyproject.toml', 'setup.py', 'setup.cfg', 'Pipfile'].some(f => repoExists(d, f)) || fileExists(d, 'requirements*.txt'),
+  Swift: d => repoExists(d, 'Package.swift'),
+  Elixir: d => repoExists(d, 'mix.exs'),
+  PHP: d => repoExists(d, 'composer.json'),
+  Zig: d => repoExists(d, 'build.zig'),
 };
 
 /** Bun or Deno, when the repo keeps its config file; `''` otherwise. */

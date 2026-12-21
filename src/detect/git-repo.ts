@@ -14,9 +14,8 @@ import { manifestIdentity } from './identity.js';
 import { primaryPython } from './python.js';
 import type { FafData } from '../core/types.js';
 import { assembleFreshFaf } from './assemble.js';
-import { detectLanguage, detectRuntime, readPackageJson, runtimeForLanguage } from './scanner.js';
+import { detectLanguage, detectRuntime, readPackageJson, runtimeForLanguage, serverOverJs } from './scanner.js';
 import { languageCountFrom, mainLanguageFromBytes } from './language-bytes.js';
-import { clojureOverJs } from './clojure.js';
 import { repoNameFromUrl } from './git-url.js';
 
 // The URL gate and repo name live in git-url.ts (no imports), so the fetch
@@ -60,7 +59,7 @@ export function authorFafFromRepo(dir: string, opts: AuthorFafFromRepoOptions = 
   const polyglot = meta?.found?.some((f) => f.startsWith('polyglot:')) ?? false;
   if (opts.languages && data.project && !polyglot) {
     const forge = languageCountFrom(opts.languages);
-    const picked = mainLanguageFromBytes(clojureOverJs(dir, detectLanguage(dir), forge), forge);
+    const picked = mainLanguageFromBytes(serverOverJs(dir, detectLanguage(dir), forge), forge);
     const before = data.project.main_language;
     data.project.main_language = picked.language;
     // When the forge's count changes the language, the runtime follows it
