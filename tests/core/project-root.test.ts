@@ -16,6 +16,7 @@ import { join } from 'path';
 import { gitTopLevel, isProjectRoot, isRootOnlyFafName, projectRootProblem } from '../../src/core/project-root.js';
 import { SafePathError, safeWriteFile } from '../../src/core/safe-write.js';
 import { writeFaf } from '../../src/interop/faf.js';
+import { shellQuote } from '../../src/core/cwd-guard.js';
 
 const CLI = join(import.meta.dir, '../../src/cli.ts');
 const run = (cwd: string, args: string[]) =>
@@ -148,7 +149,8 @@ describe('BRAKE: the commands refuse up front, with the cd line', () => {
     mkdirSync(join(d, '.git'), { recursive: true });
     mkdirSync(join(d, 'src'));
     const r = run(join(d, 'src'), ['init']);
-    expect(r.stderr).toContain(`    cd '${d}'\n`);
+    expect(r.stderr).toContain(`    cd ${shellQuote(d)}\n`);
+    expect(shellQuote(d)).not.toBe(d);
   });
 
   test('faf auto in a folder of projects (~/Projects): exit 1, nothing written', () => {
@@ -159,11 +161,48 @@ describe('BRAKE: the commands refuse up front, with the cd line', () => {
     expect(existsSync(join(d, 'project.faf'))).toBe(false);
   });
 
-  test('a folder of projects: cd into one of them, by name (#335)', () => {
-    const r = run(projects('init-projects-cd'), ['init']);
+  test('a folder of projects: cd into one of them, by its full path (#335)', () => {
+    const d = projects('init-projects-cd');
+    const r = run(d, ['init']);
     expect(r.stderr).toContain('cd into one of the projects');
-    expect(r.stderr).toContain('    cd acme-orders\n');
+    expect(r.stderr).toContain(`    cd ${join(d, 'acme-orders')}\n`);
     expect(r.stderr).not.toContain("the repo's root folder, then");
+  });
+
+  test('--output outside the cwd: the cd line works from where the command ran (#335)', () => {
+    const d = projects('init-out-up');
+    const r = run(join(d, 'acme-orders'), ['init', '--output', '../project.faf']);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain(`    cd ${join(d, 'acme-orders')}\n`);
+    expect(existsSync(join(d, 'project.faf'))).toBe(false);
+  });
+
+  test('a project named "-" is never read as a cd option (#335)', () => {
+    const d = mk('init-dash');
+    mkdirSync(join(d, '-'));
+    writeFileSync(join(d, '-', 'README.md'), '# dash\n');
+    const r = run(d, ['init']);
+    expect(r.stderr).toContain(`    cd ${join(d, '-')}\n`);
+    expect(r.stderr).not.toContain('    cd -\n');
+  });
+
+  test('a hidden project folder is passed over for a visible one (#335)', () => {
+    const d = projects('init-hidden');
+    mkdirSync(join(d, '.cache'));
+    writeFileSync(join(d, '.cache', 'README.md'), '# cache\n');
+    const r = run(d, ['init']);
+    expect(r.stderr).toContain(`    cd ${join(d, 'acme-orders')}\n`);
+  });
+
+  test('a quote in the path, on each shell (#335)', () => {
+    expect(shellQuote("/work/it's here", 'linux')).toBe("'/work/it'\\''s here'");
+    expect(shellQuote('/work/acme-web', 'darwin')).toBe('/work/acme-web');
+    expect(shellQuote('C:\\work\\acme-web', 'win32')).toBe('C:\\work\\acme-web');
+    expect(shellQuote("C:\\work\\it's here", 'win32')).toBe("\"C:\\work\\it's here\"");
+    const d = join(mk('init-quote'), "it's");
+    mkdirSync(join(d, '.git'), { recursive: true });
+    mkdirSync(join(d, 'src'));
+    expect(run(join(d, 'src'), ['init']).stderr).toContain(`    cd ${shellQuote(d)}\n`);
   });
 
   test('faf init --output into a repo subfolder: refused', () => {

@@ -130,9 +130,14 @@ export function isRootOnlyFafName(name: string): boolean {
 /** Why faf will not create project.faf in `dir`, or null when `dir` is a
  *  repo's root folder. */
 export function projectRootProblem(dir: string, name = 'project.faf'): string | null {
+  return rootProblemFor(dir, projectRootHint(dir), name);
+}
+
+/** projectRootProblem's sentence for a hint already worked out, so a caller
+ *  that also prints the cd line reads the folder once. */
+export function rootProblemFor(dir: string, hint: RootHint | null, name = 'project.faf'): string | null {
   const full = resolve(dir);
   const file = basename(name);
-  const hint = projectRootHint(full);
   if (hint === null) {return null;}
   if (hint.kind === 'repo') {
     return `${full} is inside the git repo ${hint.root} and is not a package with its own manifest, so faf did not create ${file} there. ${file} goes in the repo's root folder: ${hint.root}`;

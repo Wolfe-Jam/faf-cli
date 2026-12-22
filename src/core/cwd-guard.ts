@@ -1,6 +1,6 @@
 import { existsSync } from 'fs';
 import { join, resolve } from 'path';
-import { homeOrRootKind, projectRootHint, projectRootProblem } from './project-root.js';
+import { homeOrRootKind, projectRootHint, rootProblemFor, type RootHint } from './project-root.js';
 import { bold, dim, fafCyan } from '../ui/colors.js';
 
 /**
@@ -40,17 +40,22 @@ export function assertProjectCwd(dir: string = process.cwd(), command = 'faf'): 
   process.exit(1);
 }
 
-/** Where to cd, named from what faf found (#335): the repo's root, or the
- *  first of a folder's projects; the placeholder when there is nothing to name. */
-function cdTarget(dir: string): { where: string; path: string } {
-  const hint = projectRootHint(dir);
+/** Where to cd, named from what faf found (#335): the repo's root, or one of
+ *  a folder's projects (a visible one first), as a full path so the line works
+ *  from wherever the command ran; the placeholder when there is nothing to name. */
+function cdTarget(dir: string, hint: RootHint | null): { where: string; path: string } {
   if (hint?.kind === 'repo') {return { where: "the repo's root folder", path: shellQuote(hint.root) };}
-  if (hint?.kind === 'projects') {return { where: 'one of the projects', path: shellQuote(hint.projects[0]) };}
+  if (hint?.kind === 'projects') {
+    const pick = hint.projects.find(p => !p.startsWith('.')) ?? hint.projects[0];
+    return { where: 'one of the projects', path: shellQuote(join(resolve(dir), pick)) };
+  }
   return { where: "the repo's root folder", path: '/path/to/your-project' };
 }
 
-/** A path as a shell reads it: bare when it is plain, else single-quoted. */
-function shellQuote(path: string): string {
+/** A path as the user's shell reads it: bare when it is plain; else
+ *  single-quoted (sh, zsh, bash) or, on Windows, double-quoted (cmd, PowerShell). */
+export function shellQuote(path: string, platform: NodeJS.Platform = process.platform): string {
+  if (platform === 'win32') {return /^[\w@%+=:,./\\-]+$/.test(path) ? path : `"${path}"`;}
   return /^[\w@%+=:,./-]+$/.test(path) ? path : `'${path.replace(/'/g, "'\\''")}'`;
 }
 
@@ -62,11 +67,12 @@ function shellQuote(path: string): string {
  */
 export function assertProjectRoot(dir: string, command = 'faf', name = 'project.faf'): void {
   assertProjectCwd(dir, command);
-  const problem = projectRootProblem(dir, name);
+  const hint = projectRootHint(dir);
+  const problem = rootProblemFor(dir, hint, name);
   if (problem === null) {return;}
   console.error(`${fafCyan('faf')}: ${problem}`);
   console.error('');
-  const cd = cdTarget(dir);
+  const cd = cdTarget(dir, hint);
   console.error(`  ${bold('cd')} into ${cd.where}, then run again:`);
   console.error(dim(`    cd ${cd.path}`));
   console.error(dim(`    ${command}`));
