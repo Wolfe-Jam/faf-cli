@@ -130,25 +130,44 @@ export function isRootOnlyFafName(name: string): boolean {
 /** Why faf will not create project.faf in `dir`, or null when `dir` is a
  *  repo's root folder. */
 export function projectRootProblem(dir: string, name = 'project.faf'): string | null {
+  return rootProblemFor(dir, projectRootHint(dir), name);
+}
+
+/** projectRootProblem's sentence for a hint already worked out, so a caller
+ *  that also prints the cd line reads the folder once. */
+export function rootProblemFor(dir: string, hint: RootHint | null, name = 'project.faf'): string | null {
   const full = resolve(dir);
   const file = basename(name);
-  const kind = homeOrRootKind(full);
-  if (kind !== null) {
-    const where = kind === 'home' ? 'your home folder' : 'the filesystem root';
-    return `${full} is ${where}, not a project, so faf did not create ${file} there. ${file} goes in the repo's root folder.`;
+  if (hint === null) {return null;}
+  if (hint.kind === 'repo') {
+    return `${full} is inside the git repo ${hint.root} and is not a package with its own manifest, so faf did not create ${file} there. ${file} goes in the repo's root folder: ${hint.root}`;
   }
-  const top = gitTopLevel(full);
-  if (top !== null) {
-    if (top === full || sameDir(top, full)) {return null;}
-    if (isPackageFolder(full)) {return null;}
-    return `${full} is inside the git repo ${top} and is not a package with its own manifest, so faf did not create ${file} there. ${file} goes in the repo's root folder: ${top}`;
-  }
-  const projects = projectsIn(full);
-  if (projects.length > 0) {
-    const shown = projects.slice(0, 3).join(', ') + (projects.length > 3 ? ', …' : '');
+  if (hint.kind === 'projects') {
+    const shown = hint.projects.slice(0, 3).join(', ') + (hint.projects.length > 3 ? ', …' : '');
     return `${full} holds projects (${shown}), so faf did not create ${file} there. ${file} goes in each project's root folder.`;
   }
-  return null;
+  const where = hint.kind === 'home' ? 'your home folder' : 'the filesystem root';
+  return `${full} is ${where}, not a project, so faf did not create ${file} there. ${file} goes in the repo's root folder.`;
+}
+
+/** Why `dir` is not a repo's root folder, with what faf knows of where to go:
+ *  home or the filesystem root (nowhere to name), inside a git repo (its root),
+ *  or a folder of projects (their names). Null when `dir` is a root (#335). */
+export type RootHint =
+  | { kind: 'home' | 'root' }
+  | { kind: 'repo'; root: string }
+  | { kind: 'projects'; projects: string[] };
+
+export function projectRootHint(dir: string): RootHint | null {
+  const full = resolve(dir);
+  const kind = homeOrRootKind(full);
+  if (kind !== null) {return { kind };}
+  const top = gitTopLevel(full);
+  if (top !== null) {
+    return top === full || sameDir(top, full) || isPackageFolder(full) ? null : { kind: 'repo', root: top };
+  }
+  const projects = projectsIn(full);
+  return projects.length > 0 ? { kind: 'projects', projects } : null;
 }
 
 /** True when `dir` is a repo's root folder, where faf may create project.faf. */
