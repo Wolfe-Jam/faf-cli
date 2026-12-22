@@ -5,8 +5,10 @@
  * be declared there. (A uv workspace's member is python.ts's `mainUvMember`.)
  *
  * Read only for a workspace root, one that is not a package itself: a
- * `package.json` that is `private` or has no `name` (a root that names a
- * package is the project, whatever its `examples/*` members hold). A private
+ * `package.json` that is `private`, has no `name`, or names itself but ships
+ * no code of its own (no entry field such as `main`, `exports` or `bin`, and
+ * no root `index.js`; #349). A root that names a package with code is the
+ * project, whatever its `examples/*` members hold. A private
  * root that declares runtime dependencies of its own may be the app itself
  * (an unpublished server): then only a member named like the project is read,
  * never a lone `examples/*` or `docs` member. Members
@@ -48,13 +50,22 @@ function npmName(text: string): string | null {
   }
 }
 
+/** The fields through which a package.json hands out code of its own. */
+const ENTRY_FIELDS = ['main', 'module', 'exports', 'bin', 'types', 'typings', 'browser'];
+
+/** A named root ships code itself: an entry field, or the `index.js` npm
+ *  falls back to when `main` is not set. */
+function shipsCode(dir: string, root: Record<string, unknown>): boolean {
+  return ENTRY_FIELDS.some(f => root[f] !== undefined) || readRepoFile(dir, 'index.js') !== null;
+}
+
 /** The npm or pnpm workspace member that names the project, or null. */
 export function mainNpmMember(dir: string): WorkspaceMember | null {
   const rootText = readRepoFile(dir, 'package.json');
   let root: Record<string, unknown> | null = null;
   try { root = rootText === null ? null : JSON.parse(rootText) as Record<string, unknown>; } catch { root = null; }
   const pnpm = readRepoFile(dir, 'pnpm-workspace.yaml');
-  if (root !== null && root.private !== true && typeof root.name === 'string' && root.name) {return null;}
+  if (root !== null && root.private !== true && typeof root.name === 'string' && root.name && shipsCode(dir, root)) {return null;}
 
   let patterns: string[] = [];
   if (pnpm !== null) {

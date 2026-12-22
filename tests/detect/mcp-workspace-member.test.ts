@@ -1,14 +1,15 @@
 /**
  * WJTTC — an MCP SDK declared in the workspace member that names the project (#349)
  *
- * ENGINE: a private or nameless npm/pnpm workspace root whose picked member is
+ * ENGINE: a private, nameless or code-less npm/pnpm workspace root whose picked member is
  *         named as an MCP server (`mcp` in its package name or folder) and
  *         depends on the MCP SDK is an MCP server (`mcp`, then narrowed to
  *         `mcp-stateless` or `mcp-database`), with the member named in `found`.
  * BRAKE:  the root's own signals win first (bin → cli, Svelte → framework); a
  *         member not named as an MCP server doesn't count, however many deps it
  *         has (n8n's packages/cli); members under examples/ or docs/ never count;
- *         a root that names a package is the project; dev dependencies and an
+ *         a root that names a package with code of its own (an entry field or
+ *         index.js) is the project; dev dependencies and an
  *         empty version don't count; a broken member manifest is skipped.
  */
 import { describe, test, expect, beforeAll, afterAll } from 'bun:test';
@@ -178,6 +179,53 @@ describe('BRAKE: the member must be the MCP server, and the root speaks first (#
       'package.json': json({ name: 'root', private: true, workspaces: ['packages/*'] }),
       'packages/acme-mcp/package.json': json({ name: 'acme-mcp', dependencies: { '@modelcontextprotocol/sdk': '' } }),
     });
+    expect(type(dir)).not.toMatch(/^mcp/);
+  });
+});
+
+describe('a named, not-private root with no code of its own is a workspace root (#349)', () => {
+  test('root named, not private, no entry field; member acme-mcp declares the SDK: mcp', () => {
+    const dir = repo({
+      'package.json': json({ name: 'acme-mcp-monorepo', workspaces: ['packages/*'], devDependencies: { typescript: '^5.0.0' } }),
+      'packages/acme-mcp/package.json': json({ name: 'acme-mcp', dependencies: SDK }),
+    });
+    const got = detectProjectTypeWithRationale(dir);
+    expect(got.type).toBe('mcp');
+    expect(got.found.join(' ')).toContain('packages/acme-mcp/package.json @modelcontextprotocol/sdk');
+  });
+
+  test('the full read narrows it: a driver in the member → mcp-database', () => {
+    const dir = repo({
+      'package.json': json({ name: 'acme', workspaces: ['packages/*'] }),
+      'packages/acme-mcp/package.json': json({ name: 'acme-mcp', dependencies: { ...SDK, pg: '^8.0.0' } }),
+    });
+    expect(authorFafFromRepo(dir).project?.type).toBe('mcp-database');
+  });
+
+  for (const [field, value] of [['main', 'dist/index.js'], ['exports', './dist/index.js'], ['bin', 'cli.js'], ['module', 'esm.js'], ['types', 'index.d.ts']] as const) {
+    test(`a root with "${field}" ships code: it is the project, the member does not count`, () => {
+      const dir = repo({
+        'package.json': json({ name: 'acme', workspaces: ['packages/*'], [field]: value }),
+        'packages/acme-mcp/package.json': json({ name: 'acme-mcp', dependencies: SDK }),
+      });
+      expect(type(dir)).not.toMatch(/^mcp/);
+    });
+  }
+
+  test('a root index.js, npm default entry, ships code: the member does not count', () => {
+    const dir = repo({
+      'package.json': json({ name: 'acme', workspaces: ['packages/*'] }),
+      'index.js': 'module.exports = {};\n',
+      'packages/acme-mcp/package.json': json({ name: 'acme-mcp', dependencies: SDK }),
+    });
+    expect(type(dir)).not.toMatch(/^mcp/);
+  });
+
+  test('a code-less named root with runtime deps of its own reads only a member named like the folder', () => {
+    const dir = repo({
+      'package.json': json({ name: 'acme', workspaces: ['packages/*'], dependencies: { express: '^4.0.0' } }),
+      'packages/mcp-server/package.json': json({ name: 'mcp-server', dependencies: SDK }),
+    }, 'acme');
     expect(type(dir)).not.toMatch(/^mcp/);
   });
 });
