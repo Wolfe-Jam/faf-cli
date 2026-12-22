@@ -5,8 +5,10 @@
  * be declared there. (A uv workspace's member is python.ts's `mainUvMember`.)
  *
  * Read only for a workspace root, one that is not a package itself: a
- * `package.json` that is `private` or has no `name` (a root that names a
- * package is the project, whatever its `examples/*` members hold). A private
+ * `package.json` that is `private` or has no `name`. A root that names itself
+ * is the project, whatever its members hold, unless it holds no code at all
+ * (`codeLessRoot`, #349): then only the member named like the repo folder is
+ * read. A private or code-less
  * root that declares runtime dependencies of its own may be the app itself
  * (an unpublished server): then only a member named like the project is read,
  * never a lone `examples/*` or `docs` member. Members
@@ -15,10 +17,12 @@
  * pattern's last segment only, as Cargo members do; `**` patterns are passed
  * over, and a `!` pattern takes its folders out.
  */
+import { readdirSync } from 'fs';
 import { basename, join } from 'path';
 import { parse as parseYaml } from 'yaml';
 import { readRepoFile } from '../core/safe-write.js';
 import { expandMember, pickMember } from './cargo.js';
+import { FRAMEWORKS } from './frameworks.js';
 
 /** A member manifest larger than this is not read (the root's own cap). */
 const MAX_MEMBER_MANIFEST = 512 * 1024;
@@ -48,13 +52,74 @@ function npmName(text: string): string | null {
   }
 }
 
+/** Fields through which a package.json hands out or runs code of its own. */
+const CODE_FIELDS = ['main', 'module', 'exports', 'bin', 'types', 'typings', 'browser', 'files', 'publishConfig', 'peerDependencies', 'dependencies', 'optionalDependencies'];
+
+/** Another stack's manifest: the root is that stack's project. */
+const OTHER_MANIFESTS = /^(Cargo\.toml|go\.mod|pyproject\.toml|setup\.py|setup\.cfg|manage\.py|requirements.*\.txt|Gemfile|pom\.xml|build\.gradle.*|build\.zig|Package\.swift|pubspec\.yaml|mix\.exs|composer\.json|deps\.edn|project\.clj|.*\.(cs|fs|vb)proj)$/i;
+
+/** Root folders that hold an app's own code. */
+const CODE_FOLDERS = new Set(['src', 'app', 'pages', 'lib', 'server']);
+
+/** A root file in a JS-family language. */
+const CODE_FILE = /\.(c|m)?[jt]sx?$/i;
+
+/** A tooling config (lint, format, test, build), not the app's code. */
+const TOOLING_CONFIG = /^\.?(eslint|prettier|stylelint|commitlint|lint-staged|babel|jest|vitest|playwright|cypress|turbo|lerna|nx|tsup|rollup|changeset|release|renovate|knip|syncpack)[.-]|(^|\.)config\.[cm]?[jt]s$/i;
+
+/** A frontend or backend framework the root declares, by package or config file. */
+function rootFramework(root: Record<string, unknown>, names: string[]): boolean {
+  const deps = { ...(root.dependencies as object ?? {}), ...(root.devDependencies as object ?? {}) } as Record<string, unknown>;
+  return FRAMEWORKS.filter(f => f.category === 'frontend' || f.category === 'backend').some(f => f.signals.some(sig => {
+    if (sig.type === 'file' && sig.pattern) {
+      const re = new RegExp(`^${sig.pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`, 'i');
+      return names.some(n => re.test(n));
+    }
+    return (sig.type === 'dependency' || sig.type === 'devDependency' || sig.type === 'anyDependency') && !!sig.key && deps[sig.key] !== undefined;
+  }));
+}
+
+/** A root that names itself yet holds no code: no field that ships or runs
+ *  code (an empty one aside), no `start` script, no frontend or backend
+ *  framework, no other stack's manifest, no code file but tooling configs,
+ *  and no src/, app/, pages/, lib/ or server/ folder (#349). */
+function codeLessRoot(dir: string, root: Record<string, unknown>): boolean {
+  if (CODE_FIELDS.some(f => !emptyValue(root[f]))) {return false;}
+  if ((root.scripts as Record<string, unknown> | undefined)?.start !== undefined) {return false;}
+  let entries;
+  try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return false; }
+  const names = entries.map(e => e.name);
+  if (rootFramework(root, names)) {return false;}
+  return !entries.some(e => e.isDirectory()
+    ? CODE_FOLDERS.has(e.name.toLowerCase())
+    : OTHER_MANIFESTS.test(e.name) || (CODE_FILE.test(e.name) && !TOOLING_CONFIG.test(e.name)));
+}
+
+/** A root that is not private and names a package. */
+function namedRoot(root: Record<string, unknown> | null): root is Record<string, unknown> {
+  return root !== null && root.private !== true && typeof root.name === 'string' && root.name !== '';
+}
+
+/** The member is named like the repo folder, in any case. */
+function namedLikeFolder(dir: string, member: WorkspaceMember | null): boolean {
+  return !!member?.name && member.name.toLowerCase() === basename(dir).toLowerCase();
+}
+
+/** Absent, null, an empty string, array or object. */
+function emptyValue(v: unknown): boolean {
+  if (v === undefined || v === null || v === '') {return true;}
+  if (Array.isArray(v)) {return v.length === 0;}
+  return typeof v === 'object' && Object.keys(v).length === 0;
+}
+
 /** The npm or pnpm workspace member that names the project, or null. */
 export function mainNpmMember(dir: string): WorkspaceMember | null {
   const rootText = readRepoFile(dir, 'package.json');
   let root: Record<string, unknown> | null = null;
   try { root = rootText === null ? null : JSON.parse(rootText) as Record<string, unknown>; } catch { root = null; }
   const pnpm = readRepoFile(dir, 'pnpm-workspace.yaml');
-  if (root !== null && root.private !== true && typeof root.name === 'string' && root.name) {return null;}
+  const named = namedRoot(root);
+  if (namedRoot(root) && !codeLessRoot(dir, root)) {return null;}
 
   let patterns: string[] = [];
   if (pnpm !== null) {
@@ -74,6 +139,7 @@ export function mainNpmMember(dir: string): WorkspaceMember | null {
     }
   }
   const picked = pickMember(dir, members);
+  if (named && !namedLikeFolder(dir, picked)) {return null;}
   const deps = root === null ? {} : { ...(root.dependencies as object ?? {}), ...(root.optionalDependencies as object ?? {}) };
   if (picked && Object.keys(deps).length > 0 && picked.name?.toLowerCase() !== basename(dir).toLowerCase()) {return null;}
   return picked;
