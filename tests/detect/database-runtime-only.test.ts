@@ -110,3 +110,17 @@ describe('BRAKE: real declarations still count (#359 review)', () => {
     expect(db({ 'setup.py': 'DB = ["psycopg2"]\nsetup(install_requires=["click"] + DB, keywords=["mysql"])\n' })).toBe('PostgreSQL');
   });
 });
+
+describe('BRAKE: a top-level install_requires ends with its own line (#359 confirm pass)', () => {
+  test('later tests_require, dev and keywords lists do not count', () => {
+    expect(db({ 'setup.py': 'install_requires = ["click"]\ntests_require = ["psycopg2"]\nsetup(install_requires=install_requires, tests_require=tests_require)\n' })).toBeNull();
+    expect(db({ 'setup.py': 'install_requires = [\n  "click",\n]\n\ndev_requires = ["pytest", "psycopg2"]\n\nsetup(install_requires=install_requires, extras_require={"dev": dev_requires})\n' })).toBeNull();
+    expect(db({ 'setup.py': 'install_requires = ["click"]\nclassifiers = ["Programming Language :: Python"]\nkeywords = ["mysql", "sqlalchemy"]\nsetup(install_requires=install_requires, keywords=keywords)\n' })).toBeNull();
+  });
+  test('its own list still counts, on one line or several', () => {
+    expect(db({ 'setup.py': 'install_requires = [\n  "psycopg2",\n]\nsetup(install_requires=install_requires)\n' })).toBe('PostgreSQL');
+  });
+  test('inside the call, a value may run over lines', () => {
+    expect(db({ 'setup.py': 'BASE = ["click"]\nsetup(\n  install_requires=BASE\n    + ["psycopg2"],\n)\n' })).toBe('PostgreSQL');
+  });
+});

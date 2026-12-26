@@ -147,6 +147,19 @@ function stringEnd(text: string, i: number): number {
   return j;
 }
 
+/** How many brackets are open at `upTo`, strings and comments aside: 0 for a
+ *  top-level statement, more for a keyword argument inside a call. */
+function openBrackets(text: string, upTo: number): number {
+  let depth = 0;
+  for (let i = 0; i < upTo; i++) {
+    const close = stringEnd(text, i);
+    if (close >= 0) {i = close; continue;}
+    const c = text[i];
+    if (c === '#') {i = text.indexOf('\n', i); if (i < 0) {break;}} else if ('[({'.includes(c)) {depth++;} else if (')]}'.includes(c)) {depth = Math.max(0, depth - 1);}
+  }
+  return depth;
+}
+
 /** Whether a Python line has a comment, a `#` inside a string aside. */
 function hasComment(line: string): boolean {
   for (let i = 0; i < line.length; i++) {
@@ -156,23 +169,31 @@ function hasComment(line: string): boolean {
   return false;
 }
 
-/** The value of a keyword argument starting at `at`, up to its own `,` or `)`,
- *  and where each `[` at its top level opens (as text indexes). */
-function argumentValue(text: string, at: number): { value: string; lists: number[] } {
+/** The bracket depth after `c`, or -1 when `c` ends the value (one of `ends`
+ *  at depth 0). A `,` or newline inside brackets leaves the depth as it is. */
+function stepDepth(c: string, depth: number, ends: string): number {
+  if ('[({'.includes(c)) {return depth + 1;}
+  if (!ends.includes(c)) {return depth;}
+  if (depth === 0) {return -1;}
+  return c === ',' || c === '\n' ? depth : depth - 1;
+}
+
+/** The value starting at `at`, and where each `[` at its top level opens (as
+ *  text indexes). A keyword argument's value ends at its own `,` or `)`; a
+ *  top-level statement's (`statement`) also at the end of its line. */
+function argumentValue(text: string, at: number, statement: boolean): { value: string; lists: number[] } {
   const lists: number[] = [];
+  const ends = statement ? ')]},\n' : ')]},';
   let depth = 0;
   let i = at;
   for (; i < text.length; i++) {
     const close = stringEnd(text, i);
     if (close >= 0) {i = close; continue;}
     const c = text[i];
-    if ('[({'.includes(c)) {
-      if (c === '[' && depth === 0) {lists.push(i);}
-      depth++;
-    } else if (')]},'.includes(c)) {
-      if (depth === 0) {break;}
-      if (c !== ',') {depth--;}
-    }
+    if (c === '[' && depth === 0) {lists.push(i);}
+    const next = stepDepth(c, depth, ends);
+    if (next < 0) {break;}
+    depth = next;
   }
   return { value: text.slice(at, i), lists };
 }
@@ -186,8 +207,8 @@ function boundList(text: string, name: string): string[] {
 
 /** The requirements an `install_requires` value names: its own lists and the
  *  top-level lists its names are bound to (`BASE + ["psycopg2"]`). */
-function valueRequirements(text: string, start: number): string[] {
-  const { value, lists } = argumentValue(text, start);
+function valueRequirements(text: string, start: number, statement: boolean): string[] {
+  const { value, lists } = argumentValue(text, start, statement);
   const names = value.replace(/\[[\s\S]*?\]|"[^"]*"|'[^']*'/g, ' ').match(/\b[A-Za-z_]\w*\b/g) ?? [];
   return [...lists.flatMap(at => listAt(text, at)), ...names.flatMap(n => boundList(text, n))];
 }
@@ -199,7 +220,7 @@ function setupPyRequires(text: string): string[] {
   for (const m of text.matchAll(/\binstall_requires\s*=/g)) {
     const lineStart = text.lastIndexOf('\n', m.index) + 1;
     if (hasComment(text.slice(lineStart, m.index))) {continue;}
-    const found = valueRequirements(text, m.index + m[0].length);
+    const found = valueRequirements(text, m.index + m[0].length, openBrackets(text, m.index) === 0);
     if (found.length > 0) {return found;}
   }
   return [];
