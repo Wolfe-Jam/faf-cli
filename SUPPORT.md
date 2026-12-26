@@ -37,9 +37,9 @@ faf info                # faf and kernel versions
 Global install didn't complete or PATH is wrong:
 
 ```bash
-bunx faf                       # Run without installing (Bun)
-npx faf                        # Run without installing (npm)
-pnpm dlx faf                   # Run without installing (pnpm)
+bunx faf --version                       # Run without installing (Bun)
+npx faf --version                        # Run without installing (npm)
+pnpm dlx faf --version                   # Run without installing (pnpm)
 npm install -g faf-cli         # Install globally
 which faf                      # Should resolve to a real path
 ```

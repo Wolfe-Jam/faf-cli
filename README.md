@@ -108,7 +108,7 @@ bunx faf-cli go                # Confirm the goal and six W's, suggested in gray
 
 ## Nelly Never Forgets
 
-Run `faf` with no arguments:
+Nelly greets you every time you run `faf`:
 
 ![faf](https://raw.githubusercontent.com/Wolfe-Jam/faf-cli/main/nelly.png)
 
