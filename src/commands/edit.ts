@@ -44,7 +44,7 @@ export function editCommand(path: string, value: string): void {
   // slotignored. Real values stay.
   const before = path === 'project.type' ? slotValues(data as Record<string, unknown>) : null;
   // The read check carries over, so a file changed since it was read is refused.
-  const toWrite = before ? carryFafSource(data, slotsForType(data as Record<string, unknown>)) as typeof data : data;
+  const toWrite = before ? withTypeSlots(data) : data;
   // faf never replaces an alias (`summary: *g`): that edit is not written.
   const kept: string[] = [];
   writeFaf(fafPath, toWrite, { onAliasKept: k => kept.push(aliasKeptNote(k)) });
@@ -56,6 +56,12 @@ export function editCommand(path: string, value: string): void {
   console.log(`${fafCyan('updated')} ${path} ${dim('→')} ${value}`);
   if (before) {sayTypeSlots(before, slotValues(toWrite as Record<string, unknown>), value);}
   recordEditGrowth(fafPath, path);
+}
+
+/** The data with the new type's slots set, still carrying the file it was
+ *  read from: writeFaf then refuses to write over a file changed since. */
+export function withTypeSlots<T extends object>(data: T): T {
+  return carryFafSource(data, slotsForType(data as Record<string, unknown>)) as T;
 }
 
 /** Each slot's value, by path (`stack.database` → `slotignored`). */
