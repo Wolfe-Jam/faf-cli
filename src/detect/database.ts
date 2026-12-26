@@ -127,7 +127,125 @@ function listAfter(text: string, key: RegExp): string[] {
   const m = key.exec(text);
   if (!m) {return [];}
   const open = text.indexOf('[', m.index + m[0].length - 1);
-  if (open < 0) {return [];}
+  return open < 0 ? [] : listAt(text, open);
+}
+
+/** The `[` that opens a value right after `at`, past spaces and newlines, or -1. */
+function openingBracket(text: string, at: number): number {
+  let i = at;
+  while (i < text.length && /\s/.test(text[i])) {i++;}
+  return text[i] === '[' ? i : -1;
+}
+
+/** The index of the quote that closes a string opening at `i`, or -1 when
+ *  no string opens there. */
+function stringEnd(text: string, i: number): number {
+  const q = text[i];
+  if (q !== '"' && q !== "'") {return -1;}
+  let j = i + 1;
+  while (j < text.length && text[j] !== q) {j += text[j] === '\\' ? 2 : 1;}
+  return j;
+}
+
+/** How many brackets are open at `upTo`, strings and comments aside: 0 for a
+ *  top-level statement, more for a keyword argument inside a call. */
+function openBrackets(text: string, upTo: number): number {
+  let depth = 0;
+  for (let i = 0; i < upTo; i++) {
+    const close = stringEnd(text, i);
+    if (close >= 0) {i = close; continue;}
+    const c = text[i];
+    if (c === '#') {i = text.indexOf('\n', i); if (i < 0) {break;}} else if ('[({'.includes(c)) {depth++;} else if (')]}'.includes(c)) {depth = Math.max(0, depth - 1);}
+  }
+  return depth;
+}
+
+/** Whether a Python line has a comment, a `#` inside a string aside. */
+function hasComment(line: string): boolean {
+  for (let i = 0; i < line.length; i++) {
+    const close = stringEnd(line, i);
+    if (close >= 0) {i = close;} else if (line[i] === '#') {return true;}
+  }
+  return false;
+}
+
+/** The index of the newline that ends the line `i` is on (the text's length
+ *  when it has none). */
+function lineEnd(text: string, i: number): number {
+  const nl = text.indexOf('\n', i);
+  return nl < 0 ? text.length : nl;
+}
+
+/** Where reading resumes past a comment (just before its newline, which still
+ *  ends a statement) or a backslash line continuation (past its newline), or
+ *  -1 when neither starts at `i`. */
+function skippedTo(text: string, i: number): number {
+  if (text[i] === '#') {return lineEnd(text, i) - 1;}
+  const continued = text[i] === '\\' && (text[i + 1] === '\n' || text.startsWith('\r\n', i + 1));
+  return continued ? lineEnd(text, i) : -1;
+}
+
+/** The bracket depth after `c`, or -1 when `c` ends the value (one of `ends`
+ *  at depth 0). A `,` or newline inside brackets leaves the depth as it is. */
+function stepDepth(c: string, depth: number, ends: string): number {
+  if ('[({'.includes(c)) {return depth + 1;}
+  if (!ends.includes(c)) {return depth;}
+  if (depth === 0) {return -1;}
+  return c === ',' || c === '\n' ? depth : depth - 1;
+}
+
+/** The value starting at `at`, and where each `[` at its top level opens (as
+ *  text indexes). A keyword argument's value ends at its own `,` or `)`; a
+ *  top-level statement's (`statement`) also at the end of its line. */
+function argumentValue(text: string, at: number, statement: boolean): { value: string; lists: number[] } {
+  const lists: number[] = [];
+  const ends = statement ? ')]},\n' : ')]},';
+  let depth = 0;
+  let i = at;
+  for (; i < text.length; i++) {
+    const close = stringEnd(text, i);
+    if (close >= 0) {i = close; continue;}
+    const c = text[i];
+    if (c === '[' && depth === 0) {lists.push(i);}
+    const skip = skippedTo(text, i);
+    if (skip >= 0) {i = skip; continue;}
+    const next = stepDepth(c, depth, ends);
+    if (next < 0) {break;}
+    depth = next;
+  }
+  return { value: text.slice(at, i), lists };
+}
+
+/** The list a top-level `name = [...]` binds, or none. */
+function boundList(text: string, name: string): string[] {
+  const bound = new RegExp(`^${name}\\s*=`, 'm').exec(text);
+  const at = bound ? openingBracket(text, bound.index + bound[0].length) : -1;
+  return at >= 0 ? listAt(text, at) : [];
+}
+
+/** The requirements an `install_requires` value names: its own lists and the
+ *  top-level lists its names are bound to (`BASE + ["psycopg2"]`). */
+function valueRequirements(text: string, start: number, statement: boolean): string[] {
+  const { value, lists } = argumentValue(text, start, statement);
+  const names = value.replace(/\[[\s\S]*?\]|"[^"]*"|'[^']*'/g, ' ').match(/\b[A-Za-z_]\w*\b/g) ?? [];
+  return [...lists.flatMap(at => listAt(text, at)), ...names.flatMap(n => boundList(text, n))];
+}
+
+/** setup.py's `install_requires`. A commented-out line, `extras_require`,
+ *  `keywords` or any later list never counts; a mention that names no list
+ *  is passed over (#340). */
+function setupPyRequires(text: string): string[] {
+  for (const m of text.matchAll(/\binstall_requires\s*=/g)) {
+    const lineStart = text.lastIndexOf('\n', m.index) + 1;
+    if (hasComment(text.slice(lineStart, m.index))) {continue;}
+    const found = valueRequirements(text, m.index + m[0].length, openBrackets(text, m.index) === 0);
+    if (found.length > 0) {return found;}
+  }
+  return [];
+}
+
+/** The quoted strings of the list that opens at `open`, to its own `]`. */
+function listAt(text: string, open: number): string[] {
   // The strings up to the list's own `]`: a `]` inside a string
   // (`"SQLAlchemy[asyncio]"`) is not the end, and a `#` comment is skipped.
   const out: string[] = [];
@@ -163,7 +281,7 @@ function pythonRequirements(file: string, text: string): string[] {
     names.push(...listAfter(project, /^[^\S\r\n\u2028\u2029]*dependencies\s*=/m).map(requirementName));
     names.push(...tableKeys(text, 'tool.poetry.dependencies').map(pyName));
   } else if (file === 'setup.py') {
-    names.push(...listAfter(text, /install_requires\s*=/).map(requirementName));
+    names.push(...setupPyRequires(text).map(requirementName));
   } else if (file === 'setup.cfg') {
     const options = tableText(text, 'options') ?? '';
     const m = options.match(/^install_requires\s*=([\s\S]*?)(?=^\S|$(?![\s\S]))/m);
@@ -179,21 +297,46 @@ function pythonRequirements(file: string, text: string): string[] {
   return names.filter((n): n is string => n !== null && n !== 'python');
 }
 
-/** pom.xml with its comments and test-scope `<dependency>` blocks left out. */
+/** pom.xml with its comments, plugins' own dependencies and test-scope
+ *  `<dependency>` blocks left out. */
 function pomRuntime(text: string): string {
-  const plain = scanUpToLast(text, '-->', (t) => t.replace(/<!--[\s\S]*?-->/g, ''));
+  const noComments = scanUpToLast(text, '-->', (t) => t.replace(/<!--[\s\S]*?-->/g, ''));
+  const plain = scanUpToLast(noComments, '</plugin>', (t) => t.replace(/<plugin>[\s\S]*?<\/plugin>/g, ''));
   return [...upToLast(plain, '</dependency>')[0].matchAll(/<dependency>[\s\S]*?<\/dependency>/g)]
     .map(m => m[0])
     .filter(block => !/<scope>\s*test\s*<\/scope>/.test(block))
     .join('\n');
 }
 
-/** A Gradle build's dependency lines, comments and test configurations left out. */
+/** A test configuration's statement: `testImplementation`, `androidTestApi`… */
+const GRADLE_TEST = /^\s*(test|androidTest|testFixtures)\w*\s*[(\s"']/;
+
+/** The project's own name, group or version: text about the project, not a dependency. */
+const GRADLE_PROJECT_KEY = /^\s*(rootProject\.name|project\.name|archivesBaseName|description|group|version|name)\s*=/;
+
+/** The change in open round brackets a line makes, quoted text left out. */
+function parenDelta(line: string): number {
+  const bare = line.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '');
+  return (bare.match(/\(/g)?.length ?? 0) - (bare.match(/\)/g)?.length ?? 0);
+}
+
+/** A Gradle build's dependency lines: comments, the project's own name and
+ *  group lines (outside any call), and each test configuration's whole
+ *  statement, over as many lines as its brackets run (#340), left out. */
 function gradleRuntime(text: string): string {
-  return scanUpToLast(text, '*/', (t) => t.replace(/\/\*[\s\S]*?\*\//g, '')).split('\n')
-    .map(l => l.replace(/(^|\s)\/\/.*$/, ''))
-    .filter(l => !/^\s*(test|androidTest|testFixtures)\w*\s*[(\s"']/.test(l))
-    .join('\n');
+  const lines = scanUpToLast(text, '*/', (t) => t.replace(/\/\*[\s\S]*?\*\//g, '')).split('\n')
+    .map(l => l.replace(/(^|\s)\/\/.*$/, ''));
+  const kept: string[] = [];
+  let depth = 0;
+  let skipTo: number | null = null;
+  for (const line of lines) {
+    if (skipTo === null && GRADLE_TEST.test(line)) {skipTo = depth;}
+    const drop = skipTo !== null || (depth === 0 && GRADLE_PROJECT_KEY.test(line));
+    depth = Math.max(0, depth + parenDelta(line));
+    if (!drop) {kept.push(line);}
+    if (skipTo !== null && depth <= skipTo) {skipTo = null;}
+  }
+  return kept.join('\n');
 }
 
 /** The npm database dependency a package.json's runtime dependencies declare. */
@@ -245,7 +388,8 @@ export function detectDatabase(dir: string): DatabaseCheck {
   const gomod = readSmall(join(dir, 'go.mod'));
   if (gomod !== null) {
     checked.push('go.mod');
-    const plain = gomod.split('\n').map(l => l.replace(/(^|\s)\/\/.*$/, '')).join('\n');
+    // An `// indirect` require is a dependency's dependency, not the project's (#340)
+    const plain = gomod.split('\n').filter(l => !/\/\/\s*indirect\b/.test(l)).map(l => l.replace(/(^|\s)\/\/.*$/, '')).join('\n');
     for (const [dep, name] of Object.entries(GO)) {
       if (new RegExp(`(^|\\s)${escape(dep)}(/v\\d+)?\\s+v`, 'm').test(plain)) {return hit(dep, name, 'go.mod');}
     }
