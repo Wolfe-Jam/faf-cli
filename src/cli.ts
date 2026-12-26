@@ -428,7 +428,7 @@ program.command('yolo', { hidden: true }).action(() => initCommand());
 
 // === Parse and run ===
 
-// No command given → show Nelly header + score + help
+// No command given → Nelly header, then faf auto: `faf` is `faf auto`.
 if (process.argv.length <= 2) {
   // Wrap top-level await in an async IIFE so `bun build --compile` accepts it.
   // (Plain `bun build` tolerates top-level await; --compile is stricter.)
@@ -465,10 +465,9 @@ if (process.argv.length <= 2) {
       console.log(`${GR}▔▔▔▔▔▔▔▔▔▔▔▔${RS}`);
     }
     console.log(`${dim(`  ${  cwd}`)}`);
-    console.log('');
-    try { await scoreCommand(undefined, { status: true }); } catch {}
-    console.log('');
     console.log(`  ${dim('Run')} ${fafCyan('faf --help')} ${dim('for commands')}`);
+    console.log('');
+    parse([...process.argv, 'auto']);
   })();
 } else {
   // Cohesion: present the 7.0 git-native surface as one group in `faf --help`,
@@ -493,13 +492,17 @@ if (process.argv.length <= 2) {
       '',
     ].join('\n'),
   );
-  // A refused path (a link out of the project, a dangling link), a file that
-  // is not UTF-8, one that changed on disk while faf was writing, one faf
-  // cannot prove it wrote, or a write that failed with the original kept (a
-  // read-only file, a full disk) is an answer, not a crash: say it in one line
-  // and exit 1. parseAsync, so a refusal inside an async command (faf go,
-  // faf ai) is caught too.
-  program.parseAsync(process.argv).catch((e: unknown) => {
+  parse(process.argv);
+}
+
+// A refused path (a link out of the project, a dangling link), a file that
+// is not UTF-8, one that changed on disk while faf was writing, one faf
+// cannot prove it wrote, or a write that failed with the original kept (a
+// read-only file, a full disk) is an answer, not a crash: say it in one line
+// and exit 1. parseAsync, so a refusal inside an async command (faf go,
+// faf ai) is caught too.
+function parse(argv: string[]): void {
+  program.parseAsync(argv).catch((e: unknown) => {
     if (!isOneLineError(e)) {throw e;}
     console.error(oneLine(e, commandHasForce()));
     process.exit(1);

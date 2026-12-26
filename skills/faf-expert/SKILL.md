@@ -33,7 +33,7 @@ npm install -g faf-cli         # global install
 brew install wolfe-jam/faf/faf-cli   # Homebrew
 ```
 
-`faf` is the verb across every surface: `bunx faf`, `npx faf`, `/faf` (Claude Code plugin), `faf` (global). Bare `faf` shows your project's score; `faf auto` detects and fills.
+`faf` is the verb across every surface: `bunx faf`, `npx faf`, `/faf` (Claude Code plugin), `faf` (global). Bare `faf` is `faf auto`: it detects, fills and scores. `faf score` only reads.
 
 ## The workflow
 
