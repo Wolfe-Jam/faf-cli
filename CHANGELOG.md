@@ -8,6 +8,12 @@ All notable changes to faf-cli will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **`faf` is `faf auto` again.** With no arguments, `faf` now fills `project.faf` from the repo and scores it, and creates the file when there is none. It showed only the score, so `bunx faf` in a new project ended in "project.faf not found". A script that ran bare `faf` to read the score should run `faf score`, which writes nothing.
+
 ## [8.18.0] - 2026-12-18 — The Jira Edition
 
 A Jira project gets its own app type, scored on its name, goal and six W's, and faf-cli's app-type table is public, so other tools read it instead of keeping a copy.

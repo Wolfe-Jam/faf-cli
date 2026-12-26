@@ -435,9 +435,9 @@ describe('AERO R6-copy: what faf and faf auto do, in the words users read', () =
     expect(r.out).not.toMatch(/generat/i);
   });
 
-  test('the README and the agent guides it links: bare faf shows the score; the auto examples run faf auto; the Trophy badge is ✪', () => {
+  test('the README and the agent guides it links: bare faf is faf auto; the auto examples run faf auto; the Trophy badge is ✪', () => {
     const readme = read(join(ROOT, 'README.md'));
-    expect(readme).toContain("> `faf` with no arguments shows your project's score. `faf auto` fills what it detects in the repo, and suggests the goal and six W's for you to confirm in `faf go`.");
+    expect(readme).toContain("> `faf` is `faf auto`: one word fills what it detects in the repo and scores it. Then `faf go` interviews you for the goal and six W's, which only you know.");
     expect(readme).not.toContain('shorthand for `faf-cli auto`');
     expect(readme).toContain('bunx faf-cli auto              # Fill the tech slots from the repo, then score');
     expect(readme).toContain('https://img.shields.io/badge/FAF-%E2%9C%AA%20100%25-000000?labelColor=FF6B35');

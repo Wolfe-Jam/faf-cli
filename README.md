@@ -88,7 +88,7 @@ pnpm dlx faf auto             # pnpm — zero install
 brew install wolfe-jam/faf/faf-cli && faf auto   # Homebrew (auto-taps)
 ```
 
-> `faf` with no arguments shows your project's score. `faf auto` fills what it detects in the repo, and suggests the goal and six W's for you to confirm in `faf go`.
+> `faf` is `faf auto`: one word fills what it detects in the repo and scores it. Then `faf go` interviews you for the goal and six W's, which only you know.
 
 ---
 
