@@ -40,6 +40,13 @@ export function terminalIO(): OfferIO {
   };
 }
 
+/** True when `faf` / `faf auto` is about to offer the interview: a person at
+ *  a terminal, and project.faf under 100% with 100% in reach. The lines that
+ *  point to `faf go` are then held back; the offer says it. */
+export function offerFollows(fafPath: string): boolean {
+  return Boolean(process.stdin.isTTY && process.stdout.isTTY) && hundredInReach(fafPath) === true;
+}
+
 /** Enter, y or yes. */
 export function saysYes(answer: string | null): boolean {
   return answer !== null && /^(y|yes)?$/i.test(answer.trim());

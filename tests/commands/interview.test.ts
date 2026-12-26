@@ -71,7 +71,7 @@ describe('BRAKE: no terminal, no question', () => {
     expect(io.interviewed).toBe(0);
   });
 
-  test('faf auto with stdin left open finishes without waiting', () => {
+  test('faf auto with no terminal finishes without asking', () => {
     const dir = project();
     const r = spawnSync('bun', [CLI, 'auto'], { cwd: dir, encoding: 'utf-8', timeout: 60_000, env: { ...process.env, NO_COLOR: '1', HOME: temp('home-') } });
     expect(r.status).toBe(0);
@@ -115,6 +115,13 @@ describe('ENGINE: the offer', () => {
     await offerInterview(dir, io);
     expect(io.asked).toEqual([]);
     expect(io.interviewed).toBe(0);
+  });
+
+  test('typed words in the goal are no cap: the offer is made', async () => {
+    const dir = project(TROPHY.replace(/^ {2}goal: .*$/m, '  goal: TBD'));
+    const io = fakeTTY('');
+    await offerInterview(dir, io);
+    expect(io.asked).toHaveLength(1);
   });
 
   test('100% out of reach (a typed None in a tech slot): no offer of 100%', async () => {
@@ -218,10 +225,26 @@ describe('ENGINE: a type faf does not know', () => {
     expect(out).toContain('(project.goal)');
   });
 
+  test('Enter keeps library: the fallback note goes, and the question is not asked again', () => {
+    const dir = fallback();
+    runOffer(dir, '', ['', 'quit']);
+    const faf = readFileSync(join(dir, 'project.faf'), 'utf-8');
+    expect(faf).toMatch(/^\s+type: library {2}# found: kept by the person in faf go$/m);
+    expect(faf).not.toContain('no classifying signals');
+    expect(runOffer(dir, '', ['quit'])).not.toContain('What kind of app is it?');
+  });
+
+  test('a name from Object.prototype is not a type', () => {
+    const dir = fallback();
+    const out = runOffer(dir, '', ['constructor', 'quit']);
+    expect(out).toContain("doesn't detail yet");
+    expect(readFileSync(join(dir, 'project.faf'), 'utf-8')).not.toContain('constructor');
+  });
+
   test('a known type is written, with its slots', () => {
     const dir = fallback();
     const out = runOffer(dir, '', ['cli', 'quit']);
-    expect(out).not.toContain("doesn't know yet");
+    expect(out).not.toContain("doesn't detail yet");
     const faf = readFileSync(join(dir, 'project.faf'), 'utf-8');
     expect(faf).toMatch(/^\s+type: cli$/m);
   });

@@ -2,7 +2,7 @@ import { execFileSync } from '../core/run-sync.js';
 import { createInterface, emitKeypressEvents } from 'readline';
 import { dirname, join } from 'path';
 import { aliasKeptNote, findFafFile, readFaf, readFafRaw, withKernel, writeFaf } from '../interop/faf.js';
-import { APP_TYPE_CATEGORIES, SLOTS, SLOTIGNORED, isPlaceholder, isTypedWords } from '../core/slots.js';
+import { APP_TYPE_CATEGORIES, NO_CLASSIFYING_SIGNALS, SLOTS, SLOTIGNORED, isPlaceholder, isTypedWords } from '../core/slots.js';
 import { typeIsFallback } from '../core/typed-none.js';
 import { withTypeSlots } from './edit.js';
 import type { SlotDef } from '../core/types.js';
@@ -20,7 +20,7 @@ import { FafDNAManager } from '../core/faf-dna.js';
 import { sayWhyDnaIsLeft } from './dna.js';
 import { bold, dim, fafCyan } from '../ui/colors.js';
 import { assertProjectCwd } from '../core/cwd-guard.js';
-import { readBytesIfPresent, resolveInside, SafePathError, safeUnlink } from '../core/safe-write.js';
+import { readBytesIfPresent, resolveInside, SafePathError, safeUnlink, safeWriteFile } from '../core/safe-write.js';
 
 export interface GoOptions {
   resume?: boolean;
@@ -182,9 +182,14 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
     const done = await answerer.ask(appTypeQuestion(), null);
     if (done.kind === 'quit') {
       quit = true;
+    } else if (done.kind === 'skip') {
+      // Enter keeps library: the person said so, and faf's fallback note goes,
+      // so the question is not asked again.
+      keepFallbackType(fafPath);
+      data = readFaf(fafPath);
     } else if (done.kind === 'value') {
       const type = done.value.trim().toLowerCase();
-      if (type in APP_TYPE_CATEGORIES) {
+      if (Object.prototype.hasOwnProperty.call(APP_TYPE_CATEGORIES, type)) {
         setNestedValue(data as Record<string, unknown>, 'project.type', type);
         save(withTypeSlots(data));
         console.log(`${fafCyan('updated')} project.type ${dim('→')} ${type}`);
@@ -234,6 +239,19 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
 
   if (filled > 0) {recordGoGrowth(fafPath, result.score, filled);}
 
+}
+
+/** Enter at the type question: the person keeps `library`. faf's own
+ *  fallback note on the type line becomes theirs, so the question is not
+ *  asked again. Only that note changes (a comment, so it is written as text),
+ *  and only over the file as faf read it. */
+function keepFallbackType(fafPath: string): void {
+  const text = readFafRaw(fafPath);
+  const next = text.replace(
+    new RegExp(`^( +type: library) +# found: ${NO_CLASSIFYING_SIGNALS}$`, 'm'),
+    '$1  # found: kept by the person in faf go',
+  );
+  if (next !== text) {safeWriteFile(fafPath, next, { expect: text });}
 }
 
 /** The goal and the six W's: the slots only the person can fill. */

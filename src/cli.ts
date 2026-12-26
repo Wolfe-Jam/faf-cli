@@ -95,7 +95,7 @@ program
   .command('auto')
   .description('Fill the tech slots from the repo, then score')
   .action(async () => {
-    autoCommand();
+    autoCommand({ offer: true });
     // A person at a terminal is offered the rest of the way to 100%.
     const { offerInterview } = await import('./commands/interview.js');
     await offerInterview();
