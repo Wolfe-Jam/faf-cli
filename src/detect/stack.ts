@@ -28,6 +28,7 @@ import {
   detectSkillsFormat,
   detectAgentPluginFormat,
   viteLabel,
+  runtimeBacked,
 } from './scanner.js';
 
 /** The major version of the `svelte` dependency package.json names
@@ -62,7 +63,10 @@ export function detectStackWithFacts(dir: string): { data: FafData; facts: Recor
   // declares (mcp-database) or doesn't (mcp-stateless): see database.ts.
   const dbCheck = detectDatabase(dir);
   const dbFramework = frameworks.find(f => f.category === 'database');
-  const narrowed = narrowMcpType(detected.type, dbCheck, dbFramework?.name);
+  // A database framework narrows it only on a runtime signal: Prisma's CLI
+  // alone in devDependencies is a tool, not a database (#340).
+  const variantFw = dbFramework && runtimeBacked(dir, dbFramework.name) ? dbFramework.name : undefined;
+  const narrowed = narrowMcpType(detected.type, dbCheck, variantFw);
   const detection = narrowed.note ? { ...detected, type: narrowed.type, found: [...detected.found, narrowed.note] } : detected;
   const projectType = detection.type;
   // Polyglot repos (real stack in sibling dirs) get an aggregated language

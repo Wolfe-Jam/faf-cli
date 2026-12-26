@@ -127,7 +127,37 @@ function listAfter(text: string, key: RegExp): string[] {
   const m = key.exec(text);
   if (!m) {return [];}
   const open = text.indexOf('[', m.index + m[0].length - 1);
-  if (open < 0) {return [];}
+  return open < 0 ? [] : listAt(text, open);
+}
+
+/** The `[` that opens a value right after `at`, past spaces and newlines, or -1. */
+function openingBracket(text: string, at: number): number {
+  let i = at;
+  while (i < text.length && /\s/.test(text[i])) {i++;}
+  return text[i] === '[' ? i : -1;
+}
+
+/** setup.py's `install_requires` list: written in the call, or a name bound
+ *  to a list at the top level. A commented-out line, `extras_require`,
+ *  `keywords` or any later list never counts (#340). */
+function setupPyRequires(text: string): string[] {
+  for (const m of text.matchAll(/\binstall_requires\s*=/g)) {
+    const lineStart = text.lastIndexOf('\n', m.index) + 1;
+    if (text.slice(lineStart, m.index).includes('#')) {continue;}
+    const after = m.index + m[0].length;
+    const open = openingBracket(text, after);
+    if (open >= 0) {return listAt(text, open);}
+    const name = /^\s*([A-Za-z_]\w*)\s*[,)]/.exec(text.slice(after))?.[1];
+    if (!name) {return [];}
+    const bound = new RegExp(`^${name}\\s*=`, 'm').exec(text);
+    const at = bound ? openingBracket(text, bound.index + bound[0].length) : -1;
+    return at >= 0 ? listAt(text, at) : [];
+  }
+  return [];
+}
+
+/** The quoted strings of the list that opens at `open`, to its own `]`. */
+function listAt(text: string, open: number): string[] {
   // The strings up to the list's own `]`: a `]` inside a string
   // (`"SQLAlchemy[asyncio]"`) is not the end, and a `#` comment is skipped.
   const out: string[] = [];
@@ -163,7 +193,7 @@ function pythonRequirements(file: string, text: string): string[] {
     names.push(...listAfter(project, /^[^\S\r\n\u2028\u2029]*dependencies\s*=/m).map(requirementName));
     names.push(...tableKeys(text, 'tool.poetry.dependencies').map(pyName));
   } else if (file === 'setup.py') {
-    names.push(...listAfter(text, /install_requires\s*=/).map(requirementName));
+    names.push(...setupPyRequires(text).map(requirementName));
   } else if (file === 'setup.cfg') {
     const options = tableText(text, 'options') ?? '';
     const m = options.match(/^install_requires\s*=([\s\S]*?)(?=^\S|$(?![\s\S]))/m);
@@ -179,21 +209,29 @@ function pythonRequirements(file: string, text: string): string[] {
   return names.filter((n): n is string => n !== null && n !== 'python');
 }
 
-/** pom.xml with its comments and test-scope `<dependency>` blocks left out. */
+/** pom.xml with its comments, plugins' own dependencies and test-scope
+ *  `<dependency>` blocks left out. */
 function pomRuntime(text: string): string {
-  const plain = scanUpToLast(text, '-->', (t) => t.replace(/<!--[\s\S]*?-->/g, ''));
+  const noComments = scanUpToLast(text, '-->', (t) => t.replace(/<!--[\s\S]*?-->/g, ''));
+  const plain = scanUpToLast(noComments, '</plugin>', (t) => t.replace(/<plugin>[\s\S]*?<\/plugin>/g, ''));
   return [...upToLast(plain, '</dependency>')[0].matchAll(/<dependency>[\s\S]*?<\/dependency>/g)]
     .map(m => m[0])
     .filter(block => !/<scope>\s*test\s*<\/scope>/.test(block))
     .join('\n');
 }
 
-/** A Gradle build's dependency lines, comments and test configurations left out. */
+/** The Gradle configurations that put a dependency on the runtime path. */
+const GRADLE_RUNTIME = 'implementation|api|compile|runtime|runtimeOnly|compileOnly|developmentOnly';
+
+/** The coordinates a Gradle build declares in runtime configurations, one per
+ *  line; comments, test configurations (on one line or several), the
+ *  project's own name and group left out (#340). */
 function gradleRuntime(text: string): string {
-  return scanUpToLast(text, '*/', (t) => t.replace(/\/\*[\s\S]*?\*\//g, '')).split('\n')
+  const plain = scanUpToLast(text, '*/', (t) => t.replace(/\/\*[\s\S]*?\*\//g, '')).split('\n')
     .map(l => l.replace(/(^|\s)\/\/.*$/, ''))
-    .filter(l => !/^\s*(test|androidTest|testFixtures)\w*\s*[(\s"']/.test(l))
     .join('\n');
+  const call = new RegExp(`(?<![\\w.])(?:${GRADLE_RUNTIME})\\s*\\(?\\s*(?:platform\\s*\\(\\s*)?(?:group\\s*[:=]\\s*)?["']([^"'\\n]+)["']`, 'g');
+  return [...plain.matchAll(call)].map(m => m[1]).join('\n');
 }
 
 /** The npm database dependency a package.json's runtime dependencies declare. */
@@ -245,7 +283,8 @@ export function detectDatabase(dir: string): DatabaseCheck {
   const gomod = readSmall(join(dir, 'go.mod'));
   if (gomod !== null) {
     checked.push('go.mod');
-    const plain = gomod.split('\n').map(l => l.replace(/(^|\s)\/\/.*$/, '')).join('\n');
+    // An `// indirect` require is a dependency's dependency, not the project's (#340)
+    const plain = gomod.split('\n').filter(l => !/\/\/\s*indirect\b/.test(l)).map(l => l.replace(/(^|\s)\/\/.*$/, '')).join('\n');
     for (const [dep, name] of Object.entries(GO)) {
       if (new RegExp(`(^|\\s)${escape(dep)}(/v\\d+)?\\s+v`, 'm').test(plain)) {return hit(dep, name, 'go.mod');}
     }

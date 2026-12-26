@@ -10,6 +10,7 @@
 
 import { detectStack, detectStackWithFacts } from './stack.js';
 import { detectDatabase, narrowMcpType } from './database.js';
+import { runtimeBacked } from './scanner.js';
 import { interrogateRepo } from '../interrogate/index.js';
 import { turboCatSlots } from './turbo-cat.js';
 import {
@@ -122,6 +123,12 @@ export function updateExistingFaf(dir: string, existing: Record<string, unknown>
   return markAsFill(carryFafSource(existing, decided));
 }
 
+/** The database slot's value when it may narrow `mcp`: not a framework found
+ *  only in devDependencies, such as Prisma's CLI (#340). */
+function runtimeDatabase(dir: string, database: string | undefined): string | undefined {
+  return database && runtimeBacked(dir, database) ? database : undefined;
+}
+
 /** An MCP type the file declares takes its variant from the repo's facts
  *  (database.ts):
  *   - `mcp` narrows to `mcp-database` (a database declared) or
@@ -135,7 +142,7 @@ export function updateExistingFaf(dir: string, existing: Record<string, unknown>
 function narrowMcp(filled: Record<string, unknown>, base: Record<string, unknown>, dir: string, facts: Record<string, string>): Record<string, unknown> {
   const own = fieldAt(filled, 'project.type');
   if (typeof own !== 'string' || !MCP_TYPES.has(own.trim())) {return filled;}
-  const narrowed = narrowMcpType('mcp', detectDatabase(dir), facts.database || undefined);
+  const narrowed = narrowMcpType('mcp', detectDatabase(dir), runtimeDatabase(dir, facts.database));
   const from = own.trim();
   const moves = from === 'mcp' ? narrowed.type !== 'mcp' : from === 'mcp-stateless' && narrowed.type === 'mcp-database';
   if (!moves) {return filled;}

@@ -493,6 +493,16 @@ function matchSignal(signal: Signal, pkg: PackageJson | null, dir: string): bool
   }
 }
 
+/** The framework rests on more than a dev dependency: a runtime dependency,
+ *  a file or its content (#340). Prisma's CLI alone in devDependencies is a
+ *  tool, not a database. */
+export function runtimeBacked(dir: string, name: string): boolean {
+  const pkg = readPackageJson(dir);
+  const sig = FRAMEWORKS.find(f => f.name === name)?.signals;
+  if (!sig) {return true;}
+  return sig.some(s => s.type !== 'devDependency' && matchSignal(s, pkg, dir));
+}
+
 /** Detect frameworks in a directory */
 export function detectFrameworks(dir: string): DetectedFramework[] {
   const pkg = readPackageJson(dir);
