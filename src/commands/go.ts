@@ -248,7 +248,7 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
 function keepFallbackType(fafPath: string): void {
   const text = readFafRaw(fafPath);
   const next = text.replace(
-    new RegExp(`^( +type: library) +# found: ${NO_CLASSIFYING_SIGNALS}$`, 'm'),
+    new RegExp(`^( +type: library) +# found: [^\n]*${NO_CLASSIFYING_SIGNALS}$`, 'm'),
     '$1  # found: kept by the person in faf go',
   );
   if (next !== text) {safeWriteFile(fafPath, next, { expect: text });}

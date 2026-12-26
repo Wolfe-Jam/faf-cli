@@ -234,6 +234,15 @@ describe('ENGINE: a type faf does not know', () => {
     expect(runOffer(dir, '', ['quit'])).not.toContain('What kind of app is it?');
   });
 
+  test('Enter keeps library when the fallback note has a hint in front of it', () => {
+    const dir = fallback();
+    const path = join(dir, 'project.faf');
+    writeFileSync(path, readFileSync(path, 'utf-8').replace('# found: no classifying signals', '# found: build.zig + no classifying signals'));
+    runOffer(dir, '', ['', 'quit']);
+    expect(readFileSync(path, 'utf-8')).toMatch(/^\s+type: library {2}# found: kept by the person in faf go$/m);
+    expect(runOffer(dir, '', ['quit'])).not.toContain('What kind of app is it?');
+  });
+
   test('a name from Object.prototype is not a type', () => {
     const dir = fallback();
     const out = runOffer(dir, '', ['constructor', 'quit']);
