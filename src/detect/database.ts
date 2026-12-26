@@ -191,6 +191,7 @@ function argumentValue(text: string, at: number, statement: boolean): { value: s
     if (close >= 0) {i = close; continue;}
     const c = text[i];
     if (c === '[' && depth === 0) {lists.push(i);}
+    if (c === '\\' && text[i + 1] === '\n') {i++; continue;}
     const next = stepDepth(c, depth, ends);
     if (next < 0) {break;}
     depth = next;

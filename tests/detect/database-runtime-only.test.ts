@@ -120,6 +120,10 @@ describe('BRAKE: a top-level install_requires ends with its own line (#359 confi
   test('its own list still counts, on one line or several', () => {
     expect(db({ 'setup.py': 'install_requires = [\n  "psycopg2",\n]\nsetup(install_requires=install_requires)\n' })).toBe('PostgreSQL');
   });
+  test('a backslash continues the statement onto the next line', () => {
+    expect(db({ 'setup.py': 'install_requires = \\\n  ["psycopg2"]\nsetup(install_requires=install_requires)\n' })).toBe('PostgreSQL');
+    expect(db({ 'setup.py': 'BASE = ["click"]\ninstall_requires = BASE + \\\n  ["psycopg2"]\nsetup(install_requires=install_requires)\n' })).toBe('PostgreSQL');
+  });
   test('inside the call, a value may run over lines', () => {
     expect(db({ 'setup.py': 'BASE = ["click"]\nsetup(\n  install_requires=BASE\n    + ["psycopg2"],\n)\n' })).toBe('PostgreSQL');
   });
