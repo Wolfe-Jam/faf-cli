@@ -94,7 +94,12 @@ program
 program
   .command('auto')
   .description('Fill the tech slots from the repo, then score')
-  .action(() => autoCommand());
+  .action(async () => {
+    autoCommand();
+    // A person at a terminal is offered the rest of the way to 100%.
+    const { offerInterview } = await import('./commands/interview.js');
+    await offerInterview();
+  });
 
 program
   .command('loop')

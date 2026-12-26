@@ -2,7 +2,10 @@ import { execFileSync } from '../core/run-sync.js';
 import { createInterface, emitKeypressEvents } from 'readline';
 import { dirname, join } from 'path';
 import { aliasKeptNote, findFafFile, readFaf, readFafRaw, withKernel, writeFaf } from '../interop/faf.js';
-import { SLOTS, SLOTIGNORED, isPlaceholder, isTypedWords } from '../core/slots.js';
+import { APP_TYPE_CATEGORIES, SLOTS, SLOTIGNORED, isPlaceholder, isTypedWords } from '../core/slots.js';
+import { typeIsFallback } from '../core/typed-none.js';
+import { scoreCeiling } from '../core/ceiling.js';
+import { withTypeSlots } from './edit.js';
 import type { SlotDef } from '../core/types.js';
 import { helpForSlot, questionForSlot } from '../core/interview.js';
 import { suggestIntent, isIntentPath, type IntentPath, type IntentSuggestions } from '../core/suggest.js';
@@ -24,6 +27,9 @@ export interface GoOptions {
   resume?: boolean;
   /** Also suggest the goal from the repo's GitHub description (one API call). */
   github?: boolean;
+  /** Started from the offer after `faf` / `faf auto`: the goal and six W's
+   *  first, the score after each answer, a read-back at the end. */
+  interview?: boolean;
 }
 
 const SESSION_FILE = '.faf-session.json';
@@ -31,21 +37,51 @@ const SESSION_FILE = '.faf-session.json';
 interface GoSession {
   slotIndex: number;
   fafPath: string;
+  /** The person said yes to 100%: faf keeps the goal until the score is 100%,
+   *  or 100% is out of reach. */
+  goal?: true;
+  /** The new-app-type question was asked once already. */
+  typeAsked?: true;
 }
 
-/** The session faf wrote in `bytes` (exactly `JSON.stringify({ slotIndex,
- *  fafPath })`), or null when they are anything else. */
+type Kept = Pick<GoSession, 'goal' | 'typeAsked'>;
+
+/** A session in the one shape faf writes: keys in this order, the flags only
+ *  when set. */
+function sessionOf(slotIndex: number, fafPath: string, kept: Kept): GoSession {
+  return { slotIndex, fafPath, ...(kept.goal ? { goal: true } : {}), ...(kept.typeAsked ? { typeAsked: true } : {}) };
+}
+
+/** The session faf wrote in `bytes` (exactly `JSON.stringify` of a session
+ *  faf makes), or null when they are anything else. */
 export function goSessionOf(bytes: Uint8Array | null): GoSession | null {
   if (bytes === null) {return null;}
   const text = new TextDecoder().decode(bytes);
   try {
     const j = JSON.parse(text) as Record<string, unknown>;
-    const keys = typeof j === 'object' && j !== null && !Array.isArray(j) ? Object.keys(j).sort().join(',') : '';
-    if (keys !== 'fafPath,slotIndex' || typeof j.slotIndex !== 'number' || typeof j.fafPath !== 'string') {return null;}
-    return JSON.stringify({ slotIndex: j.slotIndex, fafPath: j.fafPath }) === text ? { slotIndex: j.slotIndex, fafPath: j.fafPath } : null;
+    if (typeof j !== 'object' || j === null || Array.isArray(j)) {return null;}
+    if (typeof j.slotIndex !== 'number' || typeof j.fafPath !== 'string') {return null;}
+    const s = sessionOf(j.slotIndex, j.fafPath, { goal: j.goal === true ? true : undefined, typeAsked: j.typeAsked === true ? true : undefined });
+    return JSON.stringify(s) === text ? s : null;
   } catch {
     return null;
   }
+}
+
+/** True when the person said yes to 100% here, and faf still keeps that goal. */
+export function keptGoal(dir: string): boolean {
+  return goSessionOf(readSessionBytes(dir))?.goal === true;
+}
+
+/** Keep the goal: the next `faf` here picks it up. Other flags are kept. */
+export function keepGoal(dir: string, fafPath: string): boolean {
+  const s = goSessionOf(readSessionBytes(dir));
+  return saveSession(dir, sessionOf(s?.slotIndex ?? 0, fafPath, { goal: true, typeAsked: s?.typeAsked }));
+}
+
+/** End the goal: at 100%, or when 100% is out of reach. */
+export function endGoal(dir: string): void {
+  clearSession(dir);
 }
 
 /** The bytes at the session path — through the project's link rules — or
@@ -129,17 +165,19 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
 
   const dir = process.cwd();
 
-  // Resume session if requested
+  // What this project's session keeps: the goal (a yes to 100%) and whether
+  // the new-app-type question was asked. Every save below carries them.
+  const saved = goSessionOf(readSessionBytes(dir));
+  const kept: Kept = { goal: saved?.goal, typeAsked: saved?.typeAsked };
+
+  // Resume session if requested. The interview asks every empty slot again.
   let startIndex = 0;
-  if (options.resume) {
-    const session = goSessionOf(readSessionBytes(dir));
-    if (session) {
-      startIndex = session.slotIndex;
-      console.log(dim(`  resuming from slot #${startIndex + 1}`));
-    }
+  if (options.resume && !options.interview && saved) {
+    startIndex = saved.slotIndex;
+    console.log(dim(`  resuming from slot #${startIndex + 1}`));
   }
 
-  const data = readFaf(fafPath);
+  let data = readFaf(fafPath);
   // A project.faf the scoring kernel cannot read is refused in one line now,
   // before the interview and before anything is written.
   const current = withKernel(fafPath, () => enrichScore(kernel.score(readFafRaw(fafPath))));
@@ -147,16 +185,22 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
   // Find empty slots. Typed words — None / N/A / not applicable, unknown —
   // are an empty slot, so they are asked about like any other; the question
   // shows the words, and Enter keeps them. `slotignored` (the app-type leaves the slot out) is never asked.
-  const emptySlots = SLOTS.filter(s => {
-    const val = getNestedValue(data as Record<string, unknown>, s.path);
-    return isPlaceholder(val) && val !== SLOTIGNORED;
-  });
+  // The interview asks the goal and the six W's first: they are the person's.
+  const findEmpty = (): SlotDef[] => {
+    const empty = SLOTS.filter(s => {
+      const val = getNestedValue(data as Record<string, unknown>, s.path);
+      return isPlaceholder(val) && val !== SLOTIGNORED;
+    });
+    return options.interview ? [...empty.filter(s => isHumanSlot(s.path)), ...empty.filter(s => !isHumanSlot(s.path))] : empty;
+  };
+  let emptySlots = findEmpty();
 
   refuseBlockedSections(data as Record<string, unknown>, emptySlots.map(s => s.path));
 
   if (emptySlots.length === 0) {
     console.log(`${fafCyan('◆')} go  all slots populated — ✪ Trophy`);
     displayScore(current, fafPath);
+    if (kept.goal) {endGoal(dir);}
     return;
   }
 
@@ -176,10 +220,37 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
     : {};
   const answerer = tty ? ttyAnswerer() : pipeAnswerer();
 
+  // Each answer is written when it is given, so a quit, a closed terminal or a
+  // crash loses nothing. The file is read again after each write.
+  const save = (toWrite: typeof data): void => {
+    writeFaf(fafPath, toWrite, { onAliasKept: k => console.log(dim(`  ${aliasKeptNote(k)}`)) });
+    data = readFaf(fafPath);
+  };
+
   let filled = 0;
   let quit = false;
-  const slotsToProcess = emptySlots.slice(startIndex);
 
+  // A type faf fell back to: ask what kind of app it is, once. A type faf
+  // doesn't know gets the invitation; the interview carries on either way.
+  if (options.interview && !kept.typeAsked && typeIsFallback(readFafRaw(fafPath))) {
+    kept.typeAsked = true;
+    const done = await answerer.ask(appTypeQuestion(), null);
+    if (done.kind === 'quit') {
+      quit = true;
+    } else if (done.kind === 'value') {
+      const type = done.value.trim().toLowerCase();
+      if (type in APP_TYPE_CATEGORIES) {
+        setNestedValue(data as Record<string, unknown>, 'project.type', type);
+        save(withTypeSlots(data));
+        console.log(`${fafCyan('updated')} project.type ${dim('→')} ${type}`);
+        emptySlots = findEmpty();
+      } else {
+        console.log(NEW_APP_TYPE_INVITATION);
+      }
+    }
+  }
+
+  const slotsToProcess = quit ? [] : emptySlots.slice(startIndex);
   for (let i = 0; i < slotsToProcess.length; i++) {
     const slot = slotsToProcess[i];
     const cur = getNestedValue(data as Record<string, unknown>, slot.path);
@@ -191,7 +262,7 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
     if (done.kind === 'quit') {
       // Save session for resume
       quit = true;
-      if (saveSession(dir, { slotIndex: startIndex + i, fafPath })) {
+      if (saveSession(dir, sessionOf(startIndex + i, fafPath, kept))) {
         console.log(dim(`\n  session saved. Resume with: faf go --resume`));
       }
       break;
@@ -202,25 +273,66 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
     }
 
     setNestedValue(data as Record<string, unknown>, slot.path, done.value);
+    save(data);
     filled++;
+    // The interview shows the score climb with each answer.
+    if (options.interview) {
+      const now = withKernel(fafPath, () => enrichScore(kernel.score(readFafRaw(fafPath))));
+      console.log(dim(`  ${now.score}%`));
+    }
   }
+  if (quit && slotsToProcess.length === 0) {saveSession(dir, sessionOf(startIndex, fafPath, kept));}
 
   answerer.close();
 
   if (filled > 0) {
-    writeFaf(fafPath, data, { onAliasKept: k => console.log(dim(`  ${aliasKeptNote(k)}`)) });
     console.log(`\n${fafCyan('◆')} go  filled ${filled} slot${filled === 1 ? '' : 's'}`);
   }
+  if (options.interview) {readBack(data as Record<string, unknown>);}
 
   // Show updated score
-  const result = withKernel(fafPath, () => enrichScore(kernel.score(readFafRaw(fafPath))));
+  const yaml = readFafRaw(fafPath);
+  const result = withKernel(fafPath, () => enrichScore(kernel.score(yaml)));
   displayScore(result, fafPath);
 
   if (filled > 0) {recordGoGrowth(fafPath, result.score, filled);}
 
-  // Clean up the session file if we finished all slots (a quit keeps it for
-  // --resume); only a session faf wrote is removed.
-  if (!quit) {clearSession(dir);}
+  if (quit) {return;}
+  // A kept goal stays until 100%, or until 100% is out of reach; otherwise the
+  // session is cleaned up (a quit keeps it for --resume). Only a session faf
+  // wrote is removed.
+  if (kept.goal && result.score < 100 && !scoreCeiling(yaml, result)) {
+    saveSession(dir, sessionOf(0, fafPath, kept));
+  } else {
+    clearSession(dir);
+  }
+}
+
+/** The goal and the six W's: the slots only the person can fill. */
+function isHumanSlot(path: string): boolean {
+  return path === 'project.goal' || path.startsWith('human_context.');
+}
+
+/** The question for a type faf fell back to (`library`, no classifying signals). */
+function appTypeQuestion(): string {
+  return `  ${bold('What kind of app is it?')} ${dim('faf couldn\'t tell (e.g. cli, mcp, frontend, backend, fullstack). Enter keeps library')}: `;
+}
+
+/** A type faf doesn't know: an invitation. faf sends nothing itself. */
+export const NEW_APP_TYPE_INVITATION = [
+  '  This looks like an app type faf doesn\'t know yet.',
+  '  Tell us about it: team@faf.one, or open an issue:',
+  '  https://github.com/Wolfe-Jam/faf-cli/issues/new/choose',
+].join('\n');
+
+/** The person's answers for the goal and six W's, as they typed them. */
+function readBack(data: Record<string, unknown>): void {
+  const lines = SLOTS.filter(s => isHumanSlot(s.path))
+    .map(s => [s.path.split('.')[1], getNestedValue(data, s.path)] as const)
+    .filter(([, v]) => typeof v === 'string' && !isPlaceholder(v) && !isTypedWords(v));
+  if (lines.length === 0) {return;}
+  console.log(`\n  ${bold('Your project, in your words')}`);
+  for (const [label, v] of lines) {console.log(`  ${dim(label.padEnd(5))}  ${String(v)}`);}
 }
 
 /** The interview is the biggest climb on the journey: record it on the DNA,

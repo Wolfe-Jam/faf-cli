@@ -1,0 +1,234 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { spawnSync } from 'child_process';
+import { offerInterview, saysYes, type OfferIO } from '../../src/commands/interview';
+
+// `faf` / `faf auto` offers the rest of the way to 100% — only to a person at
+// a terminal (design: FAF/DRAFTS/design-faf-interview-8-19-0-2026-12-26.md).
+const ROOT = join(import.meta.dir, '../..');
+const CLI = join(ROOT, 'src/cli.ts');
+const OFFER = "Would you like to take this project's context score to 100%?";
+
+let dirs: string[] = [];
+afterEach(() => { for (const d of dirs) {rmSync(d, { recursive: true, force: true });} dirs = []; });
+const temp = (prefix: string): string => {
+  const d = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+  dirs.push(d);
+  return d;
+};
+
+/** A project with a project.faf: `faf auto` on a package.json, or the text given. */
+function project(faf?: string): string {
+  const dir = temp('interview-');
+  if (faf === undefined) {
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'demo', main: 'index.js' }));
+    const r = spawnSync('bun', [CLI, 'auto'], { cwd: dir, encoding: 'utf-8', env: { ...process.env, NO_COLOR: '1', HOME: temp('home-') } });
+    expect(r.status).toBe(0);
+  } else {
+    writeFileSync(join(dir, 'project.faf'), faf);
+  }
+  return dir;
+}
+
+/** faf-cli's own project.faf: ✪ Trophy 100%. */
+const TROPHY = readFileSync(join(ROOT, 'project.faf'), 'utf-8');
+
+/** A terminal that answers the offer with `answer` and records what happened. */
+function fakeTTY(answer: string | null): OfferIO & { asked: string[]; interviewed: number } {
+  const io = {
+    tty: true, asked: [] as string[], interviewed: 0,
+    ask: async (q: string) => { io.asked.push(q); return answer; },
+    interview: async () => { io.interviewed++; },
+  };
+  return io;
+}
+
+/** Run the offer in a child, as a terminal that says `answer`, with `lines`
+ *  piped to the interview. Returns stdout. */
+function runOffer(dir: string, answer: string, lines: string[]): string {
+  const script = join(temp('offer-'), 'offer.ts');
+  writeFileSync(script, [
+    `import { offerInterview } from ${JSON.stringify(join(ROOT, 'src/commands/interview.ts'))};`,
+    `import { goCommand } from ${JSON.stringify(join(ROOT, 'src/commands/go.ts'))};`,
+    `await offerInterview(process.cwd(), { tty: true, ask: async (q) => { console.log(q); return ${JSON.stringify(answer)}; }, interview: () => goCommand({ interview: true }) });`,
+  ].join('\n'));
+  const r = spawnSync('bun', [script], { cwd: dir, input: lines.map(l => `${l}\n`).join(''), encoding: 'utf-8', env: { ...process.env, NO_COLOR: '1' } });
+  expect(r.stderr).toBe('');
+  return r.stdout;
+}
+
+const session = (dir: string): string | null =>
+  existsSync(join(dir, '.faf-session.json')) ? readFileSync(join(dir, '.faf-session.json'), 'utf-8') : null;
+
+describe('BRAKE: no terminal, no question', () => {
+  test('without a terminal nothing is asked and the interview never starts', async () => {
+    const dir = project();
+    const io = { ...fakeTTY(''), tty: false };
+    await offerInterview(dir, io);
+    expect(io.asked).toEqual([]);
+    expect(io.interviewed).toBe(0);
+  });
+
+  test('a kept goal does not make a script wait', async () => {
+    const dir = project();
+    writeFileSync(join(dir, '.faf-session.json'), JSON.stringify({ slotIndex: 0, fafPath: join(dir, 'project.faf'), goal: true }));
+    const io = { ...fakeTTY(''), tty: false };
+    await offerInterview(dir, io);
+    expect(io.asked).toEqual([]);
+    expect(io.interviewed).toBe(0);
+  });
+
+  test('faf auto with stdin left open finishes without waiting', () => {
+    const dir = project();
+    const r = spawnSync('bun', [CLI, 'auto'], { cwd: dir, encoding: 'utf-8', timeout: 60_000, env: { ...process.env, NO_COLOR: '1', HOME: temp('home-') } });
+    expect(r.status).toBe(0);
+    expect(r.stdout).not.toContain(OFFER);
+  });
+});
+
+describe('ENGINE: the offer', () => {
+  test('under 100%: the offer, in its words', async () => {
+    const dir = project();
+    const io = fakeTTY('');
+    await offerInterview(dir, io);
+    expect(io.asked).toHaveLength(1);
+    expect(io.asked[0]).toContain(OFFER);
+    expect(io.asked[0]).toContain('[Y/n]');
+    expect(io.interviewed).toBe(1);
+  });
+
+  test('Enter, y and yes mean yes; n, no and Ctrl-C mean no', () => {
+    for (const a of ['', ' ', 'y', 'Y', 'yes', 'YES']) {expect(saysYes(a)).toBe(true);}
+    for (const a of ['n', 'no', 'N', 'nope', null]) {expect(saysYes(a)).toBe(false);}
+  });
+
+  test('no: nothing more is written, and faf says how to come back', async () => {
+    const dir = project();
+    const before = readFileSync(join(dir, 'project.faf'), 'utf-8');
+    const io = fakeTTY('n');
+    const logs: string[] = [];
+    const log = console.log;
+    console.log = (...a: unknown[]) => { logs.push(a.join(' ')); };
+    try { await offerInterview(dir, io); } finally { console.log = log; }
+    expect(io.interviewed).toBe(0);
+    expect(readFileSync(join(dir, 'project.faf'), 'utf-8')).toBe(before);
+    expect(session(dir)).toBeNull();
+    expect(logs.join('\n')).toContain('Any time: faf go');
+  });
+
+  test('at 100%: no offer', async () => {
+    const dir = project(TROPHY);
+    const io = fakeTTY('');
+    await offerInterview(dir, io);
+    expect(io.asked).toEqual([]);
+    expect(io.interviewed).toBe(0);
+  });
+
+  test('100% out of reach (a typed None in a tech slot): no offer of 100%', async () => {
+    const dir = project(TROPHY.replace(/^ {2}build: Bun.*$/m, '  build: None'));
+    const io = fakeTTY('');
+    await offerInterview(dir, io);
+    expect(io.asked).toEqual([]);
+    expect(io.interviewed).toBe(0);
+  });
+
+  test('at 100% a kept goal is gone, and nothing is asked', async () => {
+    const dir = project(TROPHY);
+    writeFileSync(join(dir, '.faf-session.json'), JSON.stringify({ slotIndex: 0, fafPath: join(dir, 'project.faf'), goal: true }));
+    const io = fakeTTY('');
+    await offerInterview(dir, io);
+    expect(io.asked).toEqual([]);
+    expect(session(dir)).toBeNull();
+  });
+});
+
+describe('ENGINE: yes starts the interview', () => {
+  test('the goal and the six W\'s come before the stack', () => {
+    const out = runOffer(project(), '', ['quit']);
+    expect(out).toContain(OFFER);
+    const first = out.split('\n').find(l => /^\s+#\d+ /.test(l)) ?? '';
+    expect(first).toContain('(project.goal)');
+  });
+
+  test('only stack slots empty: the offer, then those questions', () => {
+    const dir = project(TROPHY.replace(/^ {2}build: Bun.*$/m, '  build: ""'));
+    const out = runOffer(dir, '', ['quit']);
+    expect(out).toContain(OFFER);
+    expect(out).toContain('(stack.build)');
+  });
+
+  test('each answer shows the score, and the read-back uses the words as typed', () => {
+    const dir = project();
+    const out = runOffer(dir, '', ['Sell plain things', 'Shoppers', 'quit']);
+    expect(out).toMatch(/\n\s+\d+%\n/);
+    expect(out).toContain('Your project, in your words');
+    expect(out).toContain('Sell plain things');
+    expect(readFileSync(join(dir, 'project.faf'), 'utf-8')).toContain('Shoppers');
+  });
+
+  test('after a yes and a quit, the next faf carries on with every answer kept', () => {
+    const dir = project();
+    runOffer(dir, '', ['Sell plain things', 'quit']);
+    expect(JSON.parse(session(dir) ?? '{}').goal).toBe(true);
+    const out = runOffer(dir, 'n', ['Shoppers', 'quit']);
+    expect(out).toContain("Score is not 100%. Let's get back on it.");
+    expect(out).not.toContain(OFFER);
+    const faf = readFileSync(join(dir, 'project.faf'), 'utf-8');
+    expect(faf).toContain('Sell plain things');
+    expect(faf).toContain('Shoppers');
+  });
+
+  test('a killed interview keeps every answer given before the kill', async () => {
+    const dir = project();
+    const script = join(temp('offer-'), 'offer.ts');
+    writeFileSync(script, [
+      `import { offerInterview } from ${JSON.stringify(join(ROOT, 'src/commands/interview.ts'))};`,
+      `import { goCommand } from ${JSON.stringify(join(ROOT, 'src/commands/go.ts'))};`,
+      `await offerInterview(process.cwd(), { tty: true, ask: async () => '', interview: () => goCommand({ interview: true }) });`,
+    ].join('\n'));
+    const proc = Bun.spawn(['bun', script], { cwd: dir, stdin: 'pipe', stdout: 'pipe', env: { ...process.env, NO_COLOR: '1' } });
+    proc.stdin.write('Sell plain things\n');
+    proc.stdin.flush();
+    const reader = proc.stdout.getReader();
+    let out = '';
+    while (!/\n\s+\d+%\n/.test(out)) {
+      const { value, done } = await reader.read();
+      if (done) {break;}
+      out += new TextDecoder().decode(value);
+    }
+    proc.kill('SIGKILL');
+    await proc.exited;
+    expect(readFileSync(join(dir, 'project.faf'), 'utf-8')).toContain('Sell plain things');
+  });
+});
+
+describe('ENGINE: a type faf does not know', () => {
+  const fallback = (): string => {
+    const dir = temp('fallback-');
+    writeFileSync(join(dir, 'notes.txt'), 'hi');
+    const r = spawnSync('bun', [CLI, 'auto'], { cwd: dir, encoding: 'utf-8', env: { ...process.env, NO_COLOR: '1', HOME: temp('home-') } });
+    expect(r.status).toBe(0);
+    expect(readFileSync(join(dir, 'project.faf'), 'utf-8')).toContain('no classifying signals');
+    return dir;
+  };
+
+  test('an unknown type gets the invitation once; nothing is sent, and the interview carries on', () => {
+    const dir = fallback();
+    const out = runOffer(dir, '', ['robot-arm', 'quit']);
+    expect(out).toContain("This looks like an app type faf doesn't know yet.");
+    expect(out).toContain('team@faf.one');
+    expect(out).toContain('(project.goal)');
+    const again = runOffer(dir, '', ['quit']);
+    expect(again).not.toContain('What kind of app is it?');
+  });
+
+  test('a known type is written, with its slots', () => {
+    const dir = fallback();
+    const out = runOffer(dir, '', ['cli', 'quit']);
+    expect(out).not.toContain("doesn't know yet");
+    const faf = readFileSync(join(dir, 'project.faf'), 'utf-8');
+    expect(faf).toMatch(/^\s+type: cli$/m);
+  });
+});
