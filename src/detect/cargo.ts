@@ -202,13 +202,13 @@ function bracketDepth(line: string): number {
   return depth;
 }
 
-function crateDependencies(content: string): Map<string, string> {
+function crateDependencies(content: string, table = 'dependencies'): Map<string, string> {
   const deps = new Map<string, string>();
   const add = (name: string, text: string): void => {
     const key = name.replace(/^["']|["']$/g, '').replace(/_/g, '-').toLowerCase();
     deps.set(key, `${deps.get(key) ?? ''} ${text}`);
   };
-  const lines = (tableText(content, 'dependencies') ?? '').split('\n');
+  const lines = (tableText(content, table) ?? '').split('\n');
   for (let i = 0; i < lines.length; i++) {
     const m = lines[i].match(/^\s*("[^"]+"|'[^']+'|[A-Za-z0-9_-]+)(\.[A-Za-z0-9_-]+)?\s*=(.*)$/);
     if (!m) {continue;}
@@ -223,12 +223,20 @@ function crateDependencies(content: string): Map<string, string> {
     }
     add(m[1], `${m[2] ?? ''}=${value}`);
   }
-  let tables: Map<string, string> | null = null; // read once, not once per header
-  for (const m of content.matchAll(/^[^\S\r\n\u2028\u2029]*\[dependencies\.("[^"]+"|[A-Za-z0-9_-]+)\]\s*$/gm)) {
-    tables ??= tableTexts(content);
-    add(m[1], tables.get(`[dependencies.${m[1]}]`) ?? '');
-  }
+  for (const [name, text] of subTables(content, table)) {add(name, text);}
   return deps;
+}
+
+/** Each `[<table>.<name>]` table (`[dependencies.axum]`): its name and text. */
+function subTables(content: string, table: string): [string, string][] {
+  const header = new RegExp(`^[^\\S\\r\\n\\u2028\\u2029]*\\[${table.replace('.', '\\.')}\\.("[^"]+"|[A-Za-z0-9_-]+)\\]\\s*$`, 'gm');
+  let tables: Map<string, string> | null = null; // read once, not once per header
+  const out: [string, string][] = [];
+  for (const m of content.matchAll(header)) {
+    tables ??= tableTexts(content);
+    out.push([m[1], tables.get(`[${table}.${m[1]}]`) ?? '']);
+  }
+  return out;
 }
 
 /** The text of the crate's non-optional `[dependencies]` entry for `name`
@@ -236,6 +244,14 @@ function crateDependencies(content: string): Map<string, string> {
 export function crateDependencyText(crate: CargoCrate, name: string): string | null {
   const text = crateDependencies(crate.content).get(name);
   return text !== undefined && !/optional\s*=\s*true/.test(text) ? text : null;
+}
+
+/** The workspace root's `[workspace.dependencies]` entry for `name`, which a
+ *  member's `name.workspace = true` inherits (its features and
+ *  default-features), or null (#340). */
+export function workspaceDependencyText(dir: string, name: string): string | null {
+  const root = readRepoFile(dir, 'Cargo.toml');
+  return root === null ? null : crateDependencies(root, 'workspace.dependencies').get(name) ?? null;
 }
 
 /** Rust web frameworks: a program that depends on one is a server. */
