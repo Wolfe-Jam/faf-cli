@@ -1,84 +1,107 @@
 /**
- * WJTTC — Nelly banner regression guard
+ * WJTTC BRAKE — Nelly banner guard
  *
- * BRAKE: the Nelly elephant banner is the welcome moment of the cli. It has
- * regressed silently TWICE (grass-between-feet introduced in 9694e8c, fixed in
- * fa74012, silently re-introduced in 1b2c20b's IIFE wrap). This test snapshots
- * the exact byte-sequence of Nelly's three art rows so any future contamination
- * — well-intentioned or accidental — must explicitly update this test.
+ * Nelly is the welcome moment of the cli, and she has regressed silently
+ * before (grass between the feet added in 9694e8c, taken out in fa74012,
+ * the shape re-drifted in 1b2c20b). This test decodes what `faf` prints back
+ * into pixels and compares it with the approved design, so any change to her
+ * must change this test on purpose.
  *
- * If you're hitting this test and you ACTUALLY want to change Nelly:
- *   1. Have wolfejam approve the new shape (he is the canonical authority).
- *   2. Update SHAPE_CANONICAL below to match the new rendering.
- *   3. Don't ship the change unless it's been visually verified.
- *
- * If you're hitting this test and you DIDN'T mean to change Nelly:
- *   You probably refactored something near `process.argv.length <= 2` in cli.ts.
- *   Revert the Nelly lines specifically.
+ * Approved design (wolfejam 2026-12-26, "2 is the best one"): the 10 x 6 grid
+ * of FAF-GOLD/archive/nelly-never-forgets/Nelly.png, in the style of "The
+ * Best Nelly Ever" (v6.0): grey on a dark pad, grass between the feet, a green
+ * ground line. To change her: get wolfejam's approval of a rendered picture
+ * first, then update APPROVED below.
  */
-
 import { describe, test, expect } from 'bun:test';
-import { readFileSync } from 'fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
 import { join } from 'path';
+import { spawnSync } from 'child_process';
+import { nellyLines } from '../src/ui/nelly.js';
 
-const CLI_SRC = readFileSync(join(__dirname, '../src/cli.ts'), 'utf-8');
+/** The approved grid: # body · + ear · o eye · . empty. */
+const APPROVED = [
+  '..###+###.',
+  '.##o#+####',
+  '.###+#####',
+  '.#.######.',
+  '##.##..##.',
+  '...##..##.',
+];
+/** The approved colours, written here so a change in the code can't move them. */
+const BODY = '150;150;150', EAR = '200;200;200', EYE = '17;17;17', PAD = '29;29;29', GRASS = '39;174;96';
+const PIXEL: Record<string, string> = { '#': BODY, '+': EAR, 'o': EYE };
 
-/** The canonical Nelly shape — three art rows + grass line.
- *  Approved by wolfejam 2026-05-08 ("Bingo!"). Locks in:
- *    - row 1 + row 3 + row 4 byte-identical to canonical March 23 (commit 7eb1042)
- *    - row 3 trunk-tip lifted off ground (cell 2 ▀ not ▄)
- *    - row 2 cell 3 promoted from subtle head-curve `▀` to a SOLID DARK eye `█`
- *      (DF fg on GB bg) — visible in any rendering including monochrome
- *
- *  Row 1 (back arc):       ` ▄███████▄`
- *  Row 2 (body + eye):     ` █■███████`   ← cell 3 = solid dark █ (the eye)
- *  Row 3 (legs + trunk):   `▀▀ ██  ██ `   ← cell 2 ▀ = trunk-tip lifted
- *  Row 4 (grass line):     `▔▔▔▔▔▔▔▔▔▔▔▔`
- *
- *  The eye is a solid dark square at cell 3 of row 2 — same character (`█`)
- *  as the surrounding body cells, just re-coloured (DF fg instead of G fg).
- *  Identical visual width, so the silhouette is preserved.
- *
- *  NB: ALL eye characters MUST be U+258x box-drawing range (`▄/▀/█/▌/▐`).
- *  These render at identical width to `█` in monospace fonts. ASCII chars
- *  (`-`, `·`, etc.) were tried and rejected 2026-05-08 — they render narrower
- *  than `█`, breaking the silhouette ("adding the eye has added an entire
- *  | < column"). DO NOT re-insert ASCII chars as eyes.
- */
-const NELLY_ROW1 = '${DB} ${G}▄${GB}███████${DB}${G}▄${RS}';
-const NELLY_ROW2_BODY = '${DB} ${GB}${G}█${DF}█${G}███████${RS}';
-const NELLY_ROW3_LEGS = '${DB}${G}▀${GB}${DF}▀${DB} ${GB}${G}██${DB}  ${GB}${G}██${DB} ${RS}';
-const NELLY_ROW4_GRASS = '${GR}▔▔▔▔▔▔▔▔▔▔▔▔${RS}';
+const ESC = String.fromCharCode(27);
+const RESET = `${ESC}[0m`;
+const TOKEN = new RegExp(`${ESC}\\[(38|48);2;(\\d+;\\d+;\\d+)m|${ESC}\\[0m|([^${ESC}])`, 'g');
 
-describe('WJTTC BRAKE: Nelly banner shape (canonical 2026-05-08)', () => {
-  test('Row 1 — back arc canonical (March 23 form, no embedded features)', () => {
-    expect(CLI_SRC).toContain(NELLY_ROW1);
+/** Each printed character with the colours it is drawn in, and whether the line ends in a reset. */
+function cells(line: string): { cells: string[]; endsReset: boolean } {
+  let fg = '', bg = '';
+  const out: string[] = [];
+  for (const m of line.matchAll(TOKEN)) {
+    if (m[1] === '38') {fg = m[2];}
+    else if (m[1] === '48') {bg = m[2];}
+    else if (m[3]) {out.push(m[3] === ' ' ? ` bg=${bg}` : `${m[3]} fg=${fg} bg=${bg}`);}
+    else {fg = ''; bg = '';}
+  }
+  return { cells: out, endsReset: line.endsWith(RESET) };
+}
+
+/** What each character must be, from the approved grid and colours. */
+function expected(lineNo: number): string[] {
+  const top = APPROVED[lineNo * 2], bottom = APPROVED[lineNo * 2 + 1];
+  return [...top].map((t, col) => {
+    const tp = PIXEL[t], bp = PIXEL[bottom[col]];
+    if (tp && bp) {return `▀ fg=${tp} bg=${bp}`;}
+    if (tp) {return `▀ fg=${tp} bg=${PAD}`;}
+    if (bp) {return `▄ fg=${bp} bg=${PAD}`;}
+    if (lineNo === 2 && col >= 2) {return `░ fg=${GRASS} bg=${PAD}`;}
+    return ` bg=${PAD}`;
+  });
+}
+
+const lines = nellyLines();
+
+describe('WJTTC BRAKE: Nelly is the approved design (2026-12-26)', () => {
+
+  test('three art lines and a ground line', () => {
+    expect(lines).toHaveLength(4);
   });
 
-  test('Row 2 — body with solid dark eye at cell 3 — NO inserted ASCII chars', () => {
-    expect(CLI_SRC).toContain(NELLY_ROW2_BODY);
-    // Explicit guard: do NOT re-insert `-` or `·` etc. as the "eye" — they
-    // render narrower than `█` in most monospace fonts, adding a visible gap.
-    expect(CLI_SRC).not.toMatch(/\$\{GB\}\$\{DF\}-\$\{G\}/);
-    expect(CLI_SRC).not.toMatch(/\$\{GB\}\$\{DF\}·\$\{G\}/);
+  test('every character of the art is the approved shape, in the approved colours, on the pad', () => {
+    for (let n = 0; n < 3; n++) {expect(cells(lines[n]).cells).toEqual(expected(n));}
   });
 
-  test('Row 3 — trunk-tip lifted off the ground (cell 2 ▀ not ▄)', () => {
-    expect(CLI_SRC).toContain(NELLY_ROW3_LEGS);
-    // Explicit guard: cell 2 must not regress to lower-half-block ▄ (puts dark
-    // square on the ground, what wolfejam called out 2026-05-08).
-    expect(CLI_SRC).not.toContain('${GB}${DF}▄${DB} ${GB}${G}██');
+  test('every line ends in a reset, so no colour reaches the text beside her or the lines after', () => {
+    for (const line of lines) {expect(cells(line).endsReset).toBe(true);}
   });
 
-  test('Row 4 — single sharp green grass line (the underscore)', () => {
-    expect(CLI_SRC).toContain(NELLY_ROW4_GRASS);
+  test('the ground line is ten green ▔', () => {
+    expect(lines[3]).toBe(`${ESC}[38;2;${GRASS}m${'▔'.repeat(10)}${RESET}`);
   });
+});
 
-  test('NO grass-between-feet regression (ed_░ characters between leg pillars)', () => {
-    // Historical regression class: 9694e8c added "grass between feet" which
-    // hid the eye and was rejected; fa74012 reverted; 1b2c20b silently re-
-    // introduced via the IIFE wrap. Lock it out.
-    expect(CLI_SRC).not.toMatch(/\$\{GR\}░\$\{GB\}\$\{G\}██/);
-    expect(CLI_SRC).not.toMatch(/\$\{GR\}░░\$\{GB\}\$\{G\}██/);
+describe('WJTTC BRAKE: bare faf draws her, in colour', () => {
+  test('her four lines in order, the version beside the middle one and the name beside the feet', () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'faf-nelly-')));
+    try {
+      writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'demo' }));
+      const cli = join(import.meta.dir, '../src/cli.ts');
+      const env = { ...process.env, HOME: dir, FORCE_COLOR: '1' };
+      delete env.NO_COLOR;
+      const out = spawnSync('bun', [cli], { cwd: dir, encoding: 'utf-8', env }).stdout.split('\n');
+      const at = out.indexOf(lines[0]);
+      expect(at).toBeGreaterThan(-1);
+      expect(out[at + 1].startsWith(`${lines[1]}  `)).toBe(true);
+      expect(out[at + 1]).toContain('faf');
+      expect(out[at + 2].startsWith(`${lines[2]}  `)).toBe(true);
+      expect(out[at + 2]).toContain('Nelly Never Forgets');
+      expect(out[at + 3]).toBe(lines[3]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
