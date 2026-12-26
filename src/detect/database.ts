@@ -169,6 +169,22 @@ function hasComment(line: string): boolean {
   return false;
 }
 
+/** The index of the newline that ends the line `i` is on (the text's length
+ *  when it has none). */
+function lineEnd(text: string, i: number): number {
+  const nl = text.indexOf('\n', i);
+  return nl < 0 ? text.length : nl;
+}
+
+/** Where reading resumes past a comment (just before its newline, which still
+ *  ends a statement) or a backslash line continuation (past its newline), or
+ *  -1 when neither starts at `i`. */
+function skippedTo(text: string, i: number): number {
+  if (text[i] === '#') {return lineEnd(text, i) - 1;}
+  const continued = text[i] === '\\' && (text[i + 1] === '\n' || text.startsWith('\r\n', i + 1));
+  return continued ? lineEnd(text, i) : -1;
+}
+
 /** The bracket depth after `c`, or -1 when `c` ends the value (one of `ends`
  *  at depth 0). A `,` or newline inside brackets leaves the depth as it is. */
 function stepDepth(c: string, depth: number, ends: string): number {
@@ -191,7 +207,8 @@ function argumentValue(text: string, at: number, statement: boolean): { value: s
     if (close >= 0) {i = close; continue;}
     const c = text[i];
     if (c === '[' && depth === 0) {lists.push(i);}
-    if (c === '\\' && text[i + 1] === '\n') {i++; continue;}
+    const skip = skippedTo(text, i);
+    if (skip >= 0) {i = skip; continue;}
     const next = stepDepth(c, depth, ends);
     if (next < 0) {break;}
     depth = next;

@@ -124,6 +124,13 @@ describe('BRAKE: a top-level install_requires ends with its own line (#359 confi
     expect(db({ 'setup.py': 'install_requires = \\\n  ["psycopg2"]\nsetup(install_requires=install_requires)\n' })).toBe('PostgreSQL');
     expect(db({ 'setup.py': 'BASE = ["click"]\ninstall_requires = BASE + \\\n  ["psycopg2"]\nsetup(install_requires=install_requires)\n' })).toBe('PostgreSQL');
   });
+  test('a backslash continues it in a CRLF file too', () => {
+    expect(db({ 'setup.py': 'install_requires = \\\r\n  ["psycopg2"]\r\nsetup(install_requires=install_requires)\r\n' })).toBe('PostgreSQL');
+  });
+  test('a backslash at the end of a comment does not continue it', () => {
+    expect(db({ 'setup.py': 'install_requires = ["click"]  # see docs \\\nextras = ["psycopg2"]\nsetup(install_requires=install_requires)\n' })).toBeNull();
+    expect(db({ 'setup.py': 'DEV = ["psycopg2"]\ninstall_requires = ["click"]  # win path C:\\\ntests_require = DEV\nsetup(install_requires=install_requires)\n' })).toBeNull();
+  });
   test('inside the call, a value may run over lines', () => {
     expect(db({ 'setup.py': 'BASE = ["click"]\nsetup(\n  install_requires=BASE\n    + ["psycopg2"],\n)\n' })).toBe('PostgreSQL');
   });
