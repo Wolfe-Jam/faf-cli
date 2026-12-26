@@ -85,3 +85,28 @@ describe('BRAKE: Prisma: the CLI alone in devDependencies is not a database', ()
     expect(authorFafFromRepo(dir).project?.type).toBe('mcp-database');
   });
 });
+
+describe('BRAKE: real declarations still count (#359 review)', () => {
+  test('Gradle: a database named by its artifact, in map, named-argument and positional forms', () => {
+    expect(db({ 'build.gradle': "dependencies {\n  implementation group: 'org.xerial', name: 'sqlite-jdbc', version: '3.45'\n}\n" })).toBe('SQLite');
+    expect(db({ 'build.gradle.kts': 'dependencies {\n  implementation(group = "org.hibernate.orm", name = "hibernate-core", version = "6")\n}\n' })).toBe('Hibernate');
+    expect(db({ 'build.gradle.kts': 'dependencies {\n  implementation("org.xerial", "sqlite-jdbc", "3.45")\n}\n' })).toBe('SQLite');
+    expect(db({ 'build.gradle.kts': 'dependencies {\n  implementation(\n    group = "org.xerial",\n    name = "sqlite-jdbc",\n  )\n}\n' })).toBe('SQLite');
+  });
+  test('Gradle: a second coordinate in one call, source-set and string-invoked configurations', () => {
+    expect(db({ 'build.gradle': "dependencies {\n  implementation 'info.picocli:picocli:4', 'org.postgresql:postgresql:42'\n}\n" })).toBe('PostgreSQL');
+    expect(db({ 'build.gradle.kts': 'kotlin { sourceSets { val jvmMain by getting { dependencies {\n  "jvmMainImplementation"("org.postgresql:postgresql:42")\n} } } }\n' })).toBe('PostgreSQL');
+    expect(db({ 'build.gradle.kts': 'dependencies {\n  add("implementation", "org.postgresql:postgresql:42")\n}\n' })).toBe('PostgreSQL');
+    expect(db({ 'build.gradle': "dependencies {\n  debugImplementation 'org.xerial:sqlite-jdbc:3'\n}\n" })).toBe('SQLite');
+  });
+  test('setup.py: a # inside a string is not a comment', () => {
+    expect(db({ 'setup.py': 'setup(url="https://x/#readme", install_requires=["psycopg2"])\n' })).toBe('PostgreSQL');
+  });
+  test('setup.py: an earlier mention that names no list does not hide the real one', () => {
+    expect(db({ 'setup.py': '"""Note: install_requires = see below."""\nsetup(install_requires=["psycopg2"])\n' })).toBe('PostgreSQL');
+  });
+  test('setup.py: a bound list plus a written one', () => {
+    expect(db({ 'setup.py': 'BASE = ["click"]\nsetup(install_requires=BASE + ["psycopg2"])\n' })).toBe('PostgreSQL');
+    expect(db({ 'setup.py': 'DB = ["psycopg2"]\nsetup(install_requires=["click"] + DB, keywords=["mysql"])\n' })).toBe('PostgreSQL');
+  });
+});

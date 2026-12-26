@@ -137,21 +137,70 @@ function openingBracket(text: string, at: number): number {
   return text[i] === '[' ? i : -1;
 }
 
-/** setup.py's `install_requires` list: written in the call, or a name bound
- *  to a list at the top level. A commented-out line, `extras_require`,
- *  `keywords` or any later list never counts (#340). */
+/** The index of the quote that closes a string opening at `i`, or -1 when
+ *  no string opens there. */
+function stringEnd(text: string, i: number): number {
+  const q = text[i];
+  if (q !== '"' && q !== "'") {return -1;}
+  let j = i + 1;
+  while (j < text.length && text[j] !== q) {j += text[j] === '\\' ? 2 : 1;}
+  return j;
+}
+
+/** Whether a Python line has a comment, a `#` inside a string aside. */
+function hasComment(line: string): boolean {
+  for (let i = 0; i < line.length; i++) {
+    const close = stringEnd(line, i);
+    if (close >= 0) {i = close;} else if (line[i] === '#') {return true;}
+  }
+  return false;
+}
+
+/** The value of a keyword argument starting at `at`, up to its own `,` or `)`,
+ *  and where each `[` at its top level opens (as text indexes). */
+function argumentValue(text: string, at: number): { value: string; lists: number[] } {
+  const lists: number[] = [];
+  let depth = 0;
+  let i = at;
+  for (; i < text.length; i++) {
+    const close = stringEnd(text, i);
+    if (close >= 0) {i = close; continue;}
+    const c = text[i];
+    if ('[({'.includes(c)) {
+      if (c === '[' && depth === 0) {lists.push(i);}
+      depth++;
+    } else if (')]},'.includes(c)) {
+      if (depth === 0) {break;}
+      if (c !== ',') {depth--;}
+    }
+  }
+  return { value: text.slice(at, i), lists };
+}
+
+/** The list a top-level `name = [...]` binds, or none. */
+function boundList(text: string, name: string): string[] {
+  const bound = new RegExp(`^${name}\\s*=`, 'm').exec(text);
+  const at = bound ? openingBracket(text, bound.index + bound[0].length) : -1;
+  return at >= 0 ? listAt(text, at) : [];
+}
+
+/** The requirements an `install_requires` value names: its own lists and the
+ *  top-level lists its names are bound to (`BASE + ["psycopg2"]`). */
+function valueRequirements(text: string, start: number): string[] {
+  const { value, lists } = argumentValue(text, start);
+  const names = value.replace(/\[[\s\S]*?\]|"[^"]*"|'[^']*'/g, ' ').match(/\b[A-Za-z_]\w*\b/g) ?? [];
+  return [...lists.flatMap(at => listAt(text, at)), ...names.flatMap(n => boundList(text, n))];
+}
+
+/** setup.py's `install_requires`. A commented-out line, `extras_require`,
+ *  `keywords` or any later list never counts; a mention that names no list
+ *  is passed over (#340). */
 function setupPyRequires(text: string): string[] {
   for (const m of text.matchAll(/\binstall_requires\s*=/g)) {
     const lineStart = text.lastIndexOf('\n', m.index) + 1;
-    if (text.slice(lineStart, m.index).includes('#')) {continue;}
-    const after = m.index + m[0].length;
-    const open = openingBracket(text, after);
-    if (open >= 0) {return listAt(text, open);}
-    const name = /^\s*([A-Za-z_]\w*)\s*[,)]/.exec(text.slice(after))?.[1];
-    if (!name) {return [];}
-    const bound = new RegExp(`^${name}\\s*=`, 'm').exec(text);
-    const at = bound ? openingBracket(text, bound.index + bound[0].length) : -1;
-    return at >= 0 ? listAt(text, at) : [];
+    if (hasComment(text.slice(lineStart, m.index))) {continue;}
+    const found = valueRequirements(text, m.index + m[0].length);
+    if (found.length > 0) {return found;}
   }
   return [];
 }
@@ -220,18 +269,35 @@ function pomRuntime(text: string): string {
     .join('\n');
 }
 
-/** The Gradle configurations that put a dependency on the runtime path. */
-const GRADLE_RUNTIME = 'implementation|api|compile|runtime|runtimeOnly|compileOnly|developmentOnly';
+/** A test configuration's statement: `testImplementation`, `androidTestApi`… */
+const GRADLE_TEST = /^\s*(test|androidTest|testFixtures)\w*\s*[(\s"']/;
 
-/** The coordinates a Gradle build declares in runtime configurations, one per
- *  line; comments, test configurations (on one line or several), the
- *  project's own name and group left out (#340). */
+/** The project's own name, group or version: text about the project, not a dependency. */
+const GRADLE_PROJECT_KEY = /^\s*(rootProject\.name|project\.name|archivesBaseName|description|group|version|name)\s*=/;
+
+/** The change in open round brackets a line makes, quoted text left out. */
+function parenDelta(line: string): number {
+  const bare = line.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '');
+  return (bare.match(/\(/g)?.length ?? 0) - (bare.match(/\)/g)?.length ?? 0);
+}
+
+/** A Gradle build's dependency lines: comments, the project's own name and
+ *  group lines (outside any call), and each test configuration's whole
+ *  statement, over as many lines as its brackets run (#340), left out. */
 function gradleRuntime(text: string): string {
-  const plain = scanUpToLast(text, '*/', (t) => t.replace(/\/\*[\s\S]*?\*\//g, '')).split('\n')
-    .map(l => l.replace(/(^|\s)\/\/.*$/, ''))
-    .join('\n');
-  const call = new RegExp(`(?<![\\w.])(?:${GRADLE_RUNTIME})\\s*\\(?\\s*(?:platform\\s*\\(\\s*)?(?:group\\s*[:=]\\s*)?["']([^"'\\n]+)["']`, 'g');
-  return [...plain.matchAll(call)].map(m => m[1]).join('\n');
+  const lines = scanUpToLast(text, '*/', (t) => t.replace(/\/\*[\s\S]*?\*\//g, '')).split('\n')
+    .map(l => l.replace(/(^|\s)\/\/.*$/, ''));
+  const kept: string[] = [];
+  let depth = 0;
+  let skipTo: number | null = null;
+  for (const line of lines) {
+    if (skipTo === null && GRADLE_TEST.test(line)) {skipTo = depth;}
+    const drop = skipTo !== null || (depth === 0 && GRADLE_PROJECT_KEY.test(line));
+    depth = Math.max(0, depth + parenDelta(line));
+    if (!drop) {kept.push(line);}
+    if (skipTo !== null && depth <= skipTo) {skipTo = null;}
+  }
+  return kept.join('\n');
 }
 
 /** The npm database dependency a package.json's runtime dependencies declare. */
