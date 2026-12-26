@@ -13,11 +13,15 @@ import { assertProjectCwd, assertProjectRoot } from '../core/cwd-guard.js';
 import { isRootOnlyFafName } from '../core/project-root.js';
 import { refuseMissingOutputFolder } from '../core/refusal.js';
 import { suggestionNote } from '../core/suggest.js';
+import { offerFollows } from './interview.js';
 
 export interface InitOptions {
   force?: boolean;
   new?: boolean;
   output?: string;
+  /** Called by `faf` / `faf auto`, which offer the interview next at a
+   *  terminal: the lines pointing to `faf go` are held back then. */
+  offerFollows?: boolean;
 }
 
 export function initCommand(options: InitOptions = {}): void {
@@ -79,6 +83,8 @@ export function initCommand(options: InitOptions = {}): void {
   sayAfterBirth(dnaDir, born, options.force === true);
 
   // The goal and the six W's are the human's: init suggests, `faf go` confirms.
+  // When the offer of the interview follows, it says that instead.
+  if (options.offerFollows && offerFollows(outputPath)) {return;}
   const note = suggestionNote(dir, data);
   if (note) {console.log(dim(`\n  ${note}`));}
   if (result.score < 100) {

@@ -13,8 +13,11 @@ import { bold, dim, fafCyan } from '../ui/colors.js';
 import { assertProjectCwd } from '../core/cwd-guard.js';
 import { suggestionNote } from '../core/suggest.js';
 import { initCommand } from './init.js';
+import { offerFollows } from './interview.js';
 
-export function autoCommand(): void {
+/** `offer`: called by `faf` / `faf auto`, which offer the interview next at a
+ *  terminal (`faf loop` calls it without). */
+export function autoCommand(options: { offer?: boolean } = {}): void {
   assertProjectCwd(process.cwd(), 'faf auto');
   const dir = process.cwd();
   const fafPath = join(dir, 'project.faf');
@@ -22,7 +25,7 @@ export function autoCommand(): void {
   // No project.faf: auto runs init (#279). init writes the file and the birth
   // certificate; there is nothing left for auto to fill.
   if (!existsSync(fafPath)) {
-    initCommand();
+    initCommand({ offerFollows: options.offer });
     return;
   }
 
@@ -60,6 +63,8 @@ export function autoCommand(): void {
   displayScore(result, fafPath, false, scoreNotes(yaml, result, typedNoneHints(yaml, result, { outOfType: false })));
 
   // The goal and the six W's are the human's: auto suggests, `faf go` confirms.
+  // When the offer of the interview follows, it says that instead.
+  if (options.offer && offerFollows(fafPath)) {return;}
   const note = suggestionNote(dir, readFaf(fafPath) as Record<string, unknown>);
   if (note) {console.log(dim(`\n  ${note}`));}
   if (result.score < 100) {

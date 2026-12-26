@@ -216,24 +216,22 @@ describe('BRAKE: a whole file faf renders replaces only a file it wrote (.fafb, 
 describe('BRAKE: faf\'s own state files — the go session, the bench state, faf clear', () => {
   const EMPTY = 'project:\n  name: demo\n';
 
-  test('faf go: quit keeps the session for --resume (it used to be deleted at once), and never over a file faf did not write', () => {
+  test('faf go: quit writes no session (each answer is already in project.faf), and never touches a file faf did not write', () => {
     const d = mk('go');
     writeFileSync(join(d, 'project.faf'), EMPTY);
     const r = run(d, ['go'], { input: 'quit\n' });
     expect(r.status).toBe(0);
-    const session = JSON.parse(readFileSync(join(d, '.faf-session.json'), 'utf-8'));
-    expect(session.slotIndex).toBe(0);
+    expect(existsSync(join(d, '.faf-session.json'))).toBe(false);
 
     const e = mk('go');
     writeFileSync(join(e, 'project.faf'), EMPTY);
     writeFileSync(join(e, '.faf-session.json'), '{"mine": "HAND-SESSION"}\n');
     const r2 = run(e, ['go'], { input: 'quit\n' });
     expect(r2.status).toBe(0);
-    expect(r2.stderr).toContain('session not saved');
     expect(readFileSync(join(e, '.faf-session.json'), 'utf-8')).toBe('{"mine": "HAND-SESSION"}\n');
   });
 
-  test('faf go: a finished interview removes only a session faf wrote', () => {
+  test('faf go removes only a session an earlier faf wrote', () => {
     // Every slot filled but one: one question, one answer, the interview is done.
     const oneLeft = (): string => {
       const data: Record<string, Record<string, string>> = {};

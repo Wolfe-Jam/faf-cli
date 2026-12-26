@@ -94,7 +94,12 @@ program
 program
   .command('auto')
   .description('Fill the tech slots from the repo, then score')
-  .action(() => autoCommand());
+  .action(async () => {
+    autoCommand({ offer: true });
+    // A person at a terminal is offered the rest of the way to 100%.
+    const { offerInterview } = await import('./commands/interview.js');
+    await offerInterview();
+  });
 
 program
   .command('loop')
@@ -105,7 +110,7 @@ program
 program
   .command('go')
   .description('Confirm the goal and six W\'s, suggested in gray, then fill the rest')
-  .option('--resume', 'Resume previous session')
+  .addOption(new Option('--resume', 'Same as faf go: each answer is already in project.faf').hideHelp())
   .option('--github', "Also suggest the goal from the repo's GitHub description (one API call; GITHUB_TOKEN for private repos)")
   .action((options) => goCommand(options));
 

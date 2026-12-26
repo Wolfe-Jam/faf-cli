@@ -5,8 +5,8 @@
  *
  * A cause is a tech slot the file's app-type counts where a person typed
  * words (`None`, `N/A`, `unknown`): it counts as empty, and faf never writes
- * over a person's words without a repo fact. (A 6W is the person's to fill,
- * so it is no cap.) The ceiling is the slots the type counts, less the
+ * over a person's words without a repo fact. (The goal and the six W's are
+ * the person's to fill, so they are no cap.) The ceiling is the slots the type counts, less the
  * causes, over the slots that count — the type's own slots plus any slot
  * it leaves out that holds a real value, which `faf auto` keeps and the
  * kernel counts; never the kernel's markers, so it holds once `faf auto`
@@ -61,7 +61,7 @@ function overrides(yaml: string, result: Pick<ScoreResult, 'slots'>): SlotOverri
   const counted = SLOTS.filter(s => appTypeUsesSlot(type, s) === true || result.slots[s.path] === 'populated').length;
   const found: SlotOverrides = { type: String(type), counted, handIgnored: [], typed: [] };
   for (const slot of SLOTS) {
-    if (slot.category === 'human' || appTypeUsesSlot(type, slot) !== true) {continue;}
+    if (slot.category === 'human' || slot.path === 'project.goal' || appTypeUsesSlot(type, slot) !== true) {continue;}
     const [section, field] = slot.path.split('.');
     const s = (data as Record<string, unknown>)[section];
     const value = isMapping(s) ? s[field] : undefined;

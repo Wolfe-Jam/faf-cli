@@ -2,7 +2,9 @@ import { execFileSync } from '../core/run-sync.js';
 import { createInterface, emitKeypressEvents } from 'readline';
 import { dirname, join } from 'path';
 import { aliasKeptNote, findFafFile, readFaf, readFafRaw, withKernel, writeFaf } from '../interop/faf.js';
-import { SLOTS, SLOTIGNORED, isPlaceholder, isTypedWords } from '../core/slots.js';
+import { APP_TYPE_CATEGORIES, NO_CLASSIFYING_SIGNALS, SLOTS, SLOTIGNORED, isPlaceholder, isTypedWords } from '../core/slots.js';
+import { typeIsFallback } from '../core/typed-none.js';
+import { withTypeSlots } from './edit.js';
 import type { SlotDef } from '../core/types.js';
 import { helpForSlot, questionForSlot } from '../core/interview.js';
 import { suggestIntent, isIntentPath, type IntentPath, type IntentSuggestions } from '../core/suggest.js';
@@ -18,12 +20,15 @@ import { FafDNAManager } from '../core/faf-dna.js';
 import { sayWhyDnaIsLeft } from './dna.js';
 import { bold, dim, fafCyan } from '../ui/colors.js';
 import { assertProjectCwd } from '../core/cwd-guard.js';
-import { readBytesIfPresent, resolveInside, SafePathError, safeReplaceOwned, safeUnlink } from '../core/safe-write.js';
+import { readBytesIfPresent, resolveInside, SafePathError, safeUnlink, safeWriteFile } from '../core/safe-write.js';
 
 export interface GoOptions {
   resume?: boolean;
   /** Also suggest the goal from the repo's GitHub description (one API call). */
   github?: boolean;
+  /** Started from the offer after `faf` / `faf auto`: the goal and six W's
+   *  first, the score after each answer, a read-back at the end. */
+  interview?: boolean;
 }
 
 const SESSION_FILE = '.faf-session.json';
@@ -33,8 +38,10 @@ interface GoSession {
   fafPath: string;
 }
 
-/** The session faf wrote in `bytes` (exactly `JSON.stringify({ slotIndex,
- *  fafPath })`), or null when they are anything else. */
+/** A session an earlier faf wrote for `faf go --resume` (exactly
+ *  `JSON.stringify({ slotIndex, fafPath })`), or null when the bytes are
+ *  anything else. faf no longer writes one: each answer is written to
+ *  project.faf as it is given, so the score is the memory. */
 export function goSessionOf(bytes: Uint8Array | null): GoSession | null {
   if (bytes === null) {return null;}
   const text = new TextDecoder().decode(bytes);
@@ -60,24 +67,7 @@ function readSessionBytes(dir: string): Buffer | null {
   }
 }
 
-/** Save the session for `faf go --resume` — over nothing, or over a session
- *  faf wrote; any other file is left as it is. Never throws: the answers
- *  are written whatever happens to the session. */
-function saveSession(dir: string, session: GoSession): boolean {
-  try {
-    safeReplaceOwned(join(dir, SESSION_FILE), JSON.stringify(session), {
-      root: dir,
-      owns: b => goSessionOf(b) !== null,
-      mark: 'faf go session',
-    });
-    return true;
-  } catch (e) {
-    console.error(dim(`  session not saved: ${e instanceof Error ? e.message : String(e)}`));
-    return false;
-  }
-}
-
-/** Remove the session once the interview is done — only a session faf wrote. */
+/** Remove a session an earlier faf wrote — only that; any other file stays. */
 function clearSession(dir: string): void {
   const bytes = readSessionBytes(dir);
   if (goSessionOf(bytes) === null || bytes === null) {return;}
@@ -129,17 +119,12 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
 
   const dir = process.cwd();
 
-  // Resume session if requested
-  let startIndex = 0;
-  if (options.resume) {
-    const session = goSessionOf(readSessionBytes(dir));
-    if (session) {
-      startIndex = session.slotIndex;
-      console.log(dim(`  resuming from slot #${startIndex + 1}`));
-    }
-  }
+  // Every answer is in project.faf as soon as it is given, so there is no
+  // session to resume: `--resume` asks the slots still empty, as `faf go` does.
+  // A session file an earlier faf wrote is removed.
+  clearSession(dir);
 
-  const data = readFaf(fafPath);
+  let data = readFaf(fafPath);
   // A project.faf the scoring kernel cannot read is refused in one line now,
   // before the interview and before anything is written.
   const current = withKernel(fafPath, () => enrichScore(kernel.score(readFafRaw(fafPath))));
@@ -147,10 +132,15 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
   // Find empty slots. Typed words — None / N/A / not applicable, unknown —
   // are an empty slot, so they are asked about like any other; the question
   // shows the words, and Enter keeps them. `slotignored` (the app-type leaves the slot out) is never asked.
-  const emptySlots = SLOTS.filter(s => {
-    const val = getNestedValue(data as Record<string, unknown>, s.path);
-    return isPlaceholder(val) && val !== SLOTIGNORED;
-  });
+  // The interview asks the goal and the six W's first: they are the person's.
+  const findEmpty = (): SlotDef[] => {
+    const empty = SLOTS.filter(s => {
+      const val = getNestedValue(data as Record<string, unknown>, s.path);
+      return isPlaceholder(val) && val !== SLOTIGNORED;
+    });
+    return options.interview ? [...empty.filter(s => isHumanSlot(s.path)), ...empty.filter(s => !isHumanSlot(s.path))] : empty;
+  };
+  let emptySlots = findEmpty();
 
   refuseBlockedSections(data as Record<string, unknown>, emptySlots.map(s => s.path));
 
@@ -176,10 +166,41 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
     : {};
   const answerer = tty ? ttyAnswerer() : pipeAnswerer();
 
+  // Each answer is written when it is given, so a quit, a closed terminal or a
+  // crash loses nothing. The file is read again after each write.
+  const save = (toWrite: typeof data): void => {
+    writeFaf(fafPath, toWrite, { onAliasKept: k => console.log(dim(`  ${aliasKeptNote(k)}`)) });
+    data = readFaf(fafPath);
+  };
+
   let filled = 0;
   let quit = false;
-  const slotsToProcess = emptySlots.slice(startIndex);
 
+  // A type faf fell back to: ask what kind of app it is, once. A type faf
+  // doesn't know gets the invitation; the interview carries on either way.
+  if (options.interview && typeIsFallback(readFafRaw(fafPath))) {
+    const done = await answerer.ask(appTypeQuestion(), null);
+    if (done.kind === 'quit') {
+      quit = true;
+    } else if (done.kind === 'skip') {
+      // Enter keeps library: the person said so, and faf's fallback note goes,
+      // so the question is not asked again.
+      keepFallbackType(fafPath);
+      data = readFaf(fafPath);
+    } else if (done.kind === 'value') {
+      const type = done.value.trim().toLowerCase();
+      if (Object.prototype.hasOwnProperty.call(APP_TYPE_CATEGORIES, type)) {
+        setNestedValue(data as Record<string, unknown>, 'project.type', type);
+        save(withTypeSlots(data));
+        console.log(`${fafCyan('updated')} project.type ${dim('→')} ${type}`);
+        emptySlots = findEmpty();
+      } else {
+        console.log(NEW_APP_TYPE_INVITATION);
+      }
+    }
+  }
+
+  const slotsToProcess = quit ? [] : emptySlots;
   for (let i = 0; i < slotsToProcess.length; i++) {
     const slot = slotsToProcess[i];
     const cur = getNestedValue(data as Record<string, unknown>, slot.path);
@@ -188,29 +209,29 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
     if (plan?.suggestion && source) {console.log(dim(`  suggested from ${source}`));}
     const done = await answerer.ask(questionLine(slot, cur), plan);
 
-    if (done.kind === 'quit') {
-      // Save session for resume
-      quit = true;
-      if (saveSession(dir, { slotIndex: startIndex + i, fafPath })) {
-        console.log(dim(`\n  session saved. Resume with: faf go --resume`));
-      }
-      break;
-    }
+    // A quit stops here: every answer before it is already in project.faf.
+    if (done.kind === 'quit') {break;}
 
     if (done.kind === 'skip') {
       continue;
     }
 
     setNestedValue(data as Record<string, unknown>, slot.path, done.value);
+    save(data);
     filled++;
+    // The interview shows the score climb with each answer.
+    if (options.interview) {
+      const now = withKernel(fafPath, () => enrichScore(kernel.score(readFafRaw(fafPath))));
+      console.log(dim(`  ${now.score}%`));
+    }
   }
 
   answerer.close();
 
   if (filled > 0) {
-    writeFaf(fafPath, data, { onAliasKept: k => console.log(dim(`  ${aliasKeptNote(k)}`)) });
     console.log(`\n${fafCyan('◆')} go  filled ${filled} slot${filled === 1 ? '' : 's'}`);
   }
+  if (options.interview) {readBack(data as Record<string, unknown>);}
 
   // Show updated score
   const result = withKernel(fafPath, () => enrichScore(kernel.score(readFafRaw(fafPath))));
@@ -218,9 +239,46 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
 
   if (filled > 0) {recordGoGrowth(fafPath, result.score, filled);}
 
-  // Clean up the session file if we finished all slots (a quit keeps it for
-  // --resume); only a session faf wrote is removed.
-  if (!quit) {clearSession(dir);}
+}
+
+/** Enter at the type question: the person keeps `library`. faf's own
+ *  fallback note on the type line becomes theirs, so the question is not
+ *  asked again. Only that note changes (a comment, so it is written as text),
+ *  and only over the file as faf read it. */
+function keepFallbackType(fafPath: string): void {
+  const text = readFafRaw(fafPath);
+  const next = text.replace(
+    new RegExp(`^( +type: library) +# found: [^\n]*${NO_CLASSIFYING_SIGNALS}$`, 'm'),
+    '$1  # found: kept by the person in faf go',
+  );
+  if (next !== text) {safeWriteFile(fafPath, next, { expect: text });}
+}
+
+/** The goal and the six W's: the slots only the person can fill. */
+function isHumanSlot(path: string): boolean {
+  return path === 'project.goal' || path.startsWith('human_context.');
+}
+
+/** The question for a type faf fell back to (`library`, no classifying signals). */
+function appTypeQuestion(): string {
+  return `  ${bold('What kind of app is it?')} ${dim('faf couldn\'t tell (e.g. cli, mcp, frontend, backend, fullstack). Enter keeps library')}: `;
+}
+
+/** A type faf doesn't know: an invitation. faf sends nothing itself. */
+export const NEW_APP_TYPE_INVITATION = [
+  '  This looks like an app type faf doesn\'t detail yet.',
+  '  Tell us about it: team@faf.one, or open an issue:',
+  '  https://github.com/Wolfe-Jam/faf-cli/issues/new/choose',
+].join('\n');
+
+/** The person's answers for the goal and six W's, as they typed them. */
+function readBack(data: Record<string, unknown>): void {
+  const lines = SLOTS.filter(s => isHumanSlot(s.path))
+    .map(s => [s.path.split('.')[1], getNestedValue(data, s.path)] as const)
+    .filter(([, v]) => typeof v === 'string' && !isPlaceholder(v) && !isTypedWords(v));
+  if (lines.length === 0) {return;}
+  console.log(`\n  ${bold('Your project, in your words')}`);
+  for (const [label, v] of lines) {console.log(`  ${dim(label.padEnd(5))}  ${String(v)}`);}
 }
 
 /** The interview is the biggest climb on the journey: record it on the DNA,
