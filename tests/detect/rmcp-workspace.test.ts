@@ -53,3 +53,16 @@ describe('BRAKE: rmcp inherited from [workspace.dependencies]', () => {
     expect(type(workspace('rmcp = "0.9"', 'rmcp.workspace = true'))).toBe('mcp');
   });
 });
+
+describe('BRAKE: the member\'s own settings and comments (#361 review)', () => {
+  test('the member\'s default-features = true overrides the root\'s false: a server', () => {
+    expect(type(workspace('rmcp = { version = "0.9", default-features = false }', 'rmcp = { workspace = true, default-features = true }'))).toBe('mcp');
+  });
+  test('workspace = true inside a comment is not inheriting: the member\'s own rmcp is a server', () => {
+    expect(type(workspace(CLIENT, 'rmcp = "0.9" # was: workspace = true'))).toBe('mcp');
+  });
+  test('a feature list inside a trailing comment does not count, in the root or the member', () => {
+    expect(type(workspace(`${CLIENT} # add features = ["server"] for the daemon`, 'rmcp.workspace = true'))).not.toBe('mcp');
+    expect(type(workspace('serde = "1"', `${CLIENT} # features = ["server"]`))).not.toBe('mcp');
+  });
+});

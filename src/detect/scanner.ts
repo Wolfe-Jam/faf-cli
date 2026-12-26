@@ -1678,14 +1678,39 @@ function runtimeDependencies(content: string): Record<string, unknown> | undefin
 /** The crate depends on rmcp with its `server` feature: named in `features`,
  *  or on by default (default features kept and no `client`-only list). */
 function rmcpServer(dir: string, crate: CargoCrate): boolean {
-  const own = crateDependencyText(crate, 'rmcp');
-  if (own === null) {return false;}
+  const ownText = crateDependencyText(crate, 'rmcp');
+  if (ownText === null) {return false;}
+  const own = tomlUncommented(ownText);
   // `rmcp.workspace = true` inherits the root's entry: its features (the
-  // member's own add to them) and its default-features (#340)
-  const inherited = /(^|[\s{,.])workspace\s*=\s*true/.test(own) ? workspaceDependencyText(dir, 'rmcp') ?? '' : '';
-  const text = `${own}\n${inherited}`;
-  const features = [...text.matchAll(/features\s*=\s*\[([^\]]*)\]/g)].flatMap(l => [...l[1].matchAll(/["']([^"']+)["']/g)].map(m => m[1]));
+  // member's own add to them) and its default-features, which the member's
+  // own `default-features` overrides (#340)
+  const root = /(^|[\s{,.])workspace\s*=\s*true/.test(own) ? tomlUncommented(workspaceDependencyText(dir, 'rmcp') ?? '') : '';
+  const features = [...`${own}\n${root}`.matchAll(/features\s*=\s*\[([^\]]*)\]/g)].flatMap(l => [...l[1].matchAll(/["']([^"']+)["']/g)].map(m => m[1]));
   if (features.includes('server')) {return true;}
-  if (/default-features\s*=\s*false/.test(text)) {return false;}
+  if ((defaultFeatures(own) ?? defaultFeatures(root)) === false) {return false;}
   return !features.includes('client');
+}
+
+/** A dependency entry's `default-features` setting, or null when it sets none. */
+function defaultFeatures(text: string): boolean | null {
+  const m = /default-features\s*=\s*(true|false)/.exec(text);
+  return m ? m[1] === 'true' : null;
+}
+
+/** TOML text with each `#` comment left out (a `#` inside a string kept). */
+function tomlUncommented(text: string): string {
+  return text.split('\n').map(line => {
+    let quote = '';
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (quote) {
+        if (c === quote) {quote = '';}
+      } else if (c === '"' || c === "'") {
+        quote = c;
+      } else if (c === '#') {
+        return line.slice(0, i);
+      }
+    }
+    return line;
+  }).join('\n');
 }
