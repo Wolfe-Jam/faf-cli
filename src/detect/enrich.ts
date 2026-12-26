@@ -2,6 +2,7 @@ import type { FafData } from '../core/types.js';
 import { fafSourceOf, setFafSource } from '../core/faf-source.js';
 import { readRepoFile, repoExists } from '../core/safe-write.js';
 import { detectCommands, detectKeyFiles } from './scanner.js';
+import { declaredCommands } from '../interop/command-note.js';
 
 type Pkg = {
   type?: string;
@@ -72,8 +73,10 @@ export function enrichFromRepo(dir: string, data: FafData): FafData {
 
   // Commands: detected fills gaps; any hand-authored command key wins.
   const detected = detectCommands(dir, pkg as never, data.project?.main_language || undefined);
-  if (Object.keys(detected).length) {
-    out.commands = { ...detected, ...(data.commands ?? {}) };
+  // Declared includes the legacy instant_context.commands (R8).
+  const declared = declaredCommands(data);
+  if (Object.keys(detected).length || Object.keys(declared).length) {
+    out.commands = { ...detected, ...declared };
   }
 
   // Key files: keep the hand-authored list if present, else use detected.

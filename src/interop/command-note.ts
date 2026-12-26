@@ -1,3 +1,4 @@
+import type { FafData } from '../core/types.js';
 /**
  * A command value may carry its own note: `cmd — note`.
  *
@@ -56,4 +57,19 @@ export function splitCommandNote(value: unknown): CommandAndNote {
 /** The command alone — for prose and for authors that show no comments. */
 export function commandOnly(value: unknown): string {
   return splitCommandNote(value).cmd;
+}
+
+/** The commands a .faf declares: top-level `commands`, plus the legacy
+ *  `instant_context.commands` older files keep them in (rust-faf-mcp, R8).
+ *  A top-level key wins. Values that are not text are left out. */
+export function declaredCommands(data: FafData): Record<string, string> {
+  const instant = (data.instant_context as { commands?: unknown } | undefined)?.commands;
+  const out: Record<string, string> = {};
+  for (const src of [instant, data.commands]) {
+    if (!src || typeof src !== 'object' || Array.isArray(src)) {continue;}
+    for (const [k, v] of Object.entries(src as Record<string, unknown>)) {
+      if (typeof v === 'string') {out[k] = v;}
+    }
+  }
+  return out;
 }

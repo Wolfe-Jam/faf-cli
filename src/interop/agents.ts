@@ -4,7 +4,7 @@ import { FAF_CONTEXT_FILES } from '../core/safe-write.js';
 import { fafMetaTag } from './claude.js';
 import { injectFafBlock } from './inject.js';
 import { asWrittenData, notSlotIgnored, titleLabel } from './labels.js';
-import { splitCommandNote, commandOnly } from './command-note.js';
+import { declaredCommands, splitCommandNote, commandOnly } from './command-note.js';
 import { ciSection, readRepoInstructions, releaseSection, type RepoInstructions } from './agents-release-ci.js';
 
 /** A value carrying real content — non-empty, not slotignored, non-empty array. */
@@ -44,7 +44,7 @@ export function renderAgentsMd(data: FafData, factsRef = 'project.faf', repo?: R
   const security = data.security as
     | { secrets?: string; example?: string; never?: string[] }
     | undefined;
-  const commands = data.commands;
+  const commands = declaredCommands(data);
   const keyFiles = data.key_files ?? instant?.key_files;
   // Integration branch — git-flow repos PR into `dev`/`develop`, not `main`.
   // Read from project.default_branch; default `main`.
@@ -248,7 +248,7 @@ export function renderAgentsMd(data: FafData, factsRef = 'project.faf', repo?: R
  *  factsRef: the facts file's path relative to `dir` (default `project.faf`). */
 export function writeAgentsMd(dir: string, data: FafData, factsRef = 'project.faf'): void {
   data = asWrittenData(data); // the command list as written, as the file prints it (#303)
-  const listed = Object.values(data.commands ?? {}).filter((v) => present(v)).map((v) => commandOnly(v));
+  const listed = Object.values(declaredCommands(data)).filter((v) => present(v)).map((v) => commandOnly(v));
   const repo = readRepoInstructions(dir, listed);
   injectFafBlock(join(dir, FAF_CONTEXT_FILES.agents), renderAgentsMd(data, factsRef, repo));
 }
