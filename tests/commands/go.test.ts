@@ -145,7 +145,7 @@ describe('TYRE: go command — session resume', () => {
     logSpy.mockRestore();
   });
 
-  test('resume with valid session file → logs resume message', async () => {
+  test('--resume with a session an earlier faf wrote: no resume, the file is removed', async () => {
     // Create .faf with all slots populated (avoid interactive)
     type FafObj = Record<string, unknown>;
     const data: FafObj = { faf_version: '2.5.0' };
@@ -174,8 +174,10 @@ describe('TYRE: go command — session resume', () => {
     const logSpy = spyOn(console, 'log').mockImplementation((s: string) => { logs.push(s); });
     await goCommand({ resume: true });
     logSpy.mockRestore();
-    // The resume message format is "  resuming from slot #N" (1-indexed)
-    expect(logs.join('\n')).toMatch(/resuming from slot #6/);
+    // Every answer is in project.faf as it is given: --resume asks the slots
+    // still empty, like faf go, and the old session file goes.
+    expect(logs.join('\n')).not.toMatch(/resuming/);
+    expect(existsSync(join(testDir, SESSION_FILE))).toBe(false);
   });
 });
 
@@ -287,7 +289,7 @@ describe('BRAKE: go with no TTY keeps every piped answer', () => {
   // in order; none are dropped (reviews W6 / 8b).
   const CLI = join(import.meta.dir, '../../src/cli.ts');
 
-  test('printf "G1\\nW1\\nquit\\n" writes goal and who, and saves the session', async () => {
+  test('printf "G1\\nW1\\nquit\\n" writes goal and who, and no session file', async () => {
     const dir = join(tmpdir(), `faf-test-go-fastpipe-${Date.now()}-${Math.random().toString(36).slice(2)}`);
     mkdirSync(dir, { recursive: true });
     try {
@@ -302,7 +304,7 @@ describe('BRAKE: go with no TTY keeps every piped answer', () => {
       const after = parseYaml(readFileSync(join(dir, 'project.faf'), 'utf-8')) as { project: { goal: string }; human_context: { who: string } };
       expect(after.project.goal).toBe('G1');
       expect(after.human_context.who).toBe('W1');
-      expect(existsSync(join(dir, '.faf-session.json'))).toBe(true);
+      expect(existsSync(join(dir, '.faf-session.json'))).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

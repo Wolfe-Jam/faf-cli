@@ -79,11 +79,12 @@ unchanged ~/demo-api/project.faf
 
 ### Fill the human slots: `faf go`
 
-Interactive. Asks for the goal and the six W's (who, what, why, where, when, how) one at a time, shows a suggestion from the repo in gray, and writes only what you confirm. Tab takes the suggestion.
+Interactive. Asks for the goal and the six W's (who, what, why, where, when, how) one at a time, shows a suggestion from the repo in gray, and writes only what you confirm. Tab takes the suggestion. Each answer is written to `project.faf` as you give it, so `quit` (or a closed terminal) loses nothing: the next `faf go` asks the slots still empty.
+
+At a terminal, `faf` and `faf auto` offer the same interview after the score, whenever it is under 100% and 100% is in reach. Enter starts it; `n` ends the run. Scripts, CI and AI agents are never asked.
 
 ```bash
 faf go            # start
-faf go --resume   # continue a session you left
 faf go --github   # also suggest the goal from the repo's GitHub description
 ```
 

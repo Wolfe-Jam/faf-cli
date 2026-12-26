@@ -4,7 +4,6 @@ import { dirname, join } from 'path';
 import { aliasKeptNote, findFafFile, readFaf, readFafRaw, withKernel, writeFaf } from '../interop/faf.js';
 import { APP_TYPE_CATEGORIES, SLOTS, SLOTIGNORED, isPlaceholder, isTypedWords } from '../core/slots.js';
 import { typeIsFallback } from '../core/typed-none.js';
-import { scoreCeiling } from '../core/ceiling.js';
 import { withTypeSlots } from './edit.js';
 import type { SlotDef } from '../core/types.js';
 import { helpForSlot, questionForSlot } from '../core/interview.js';
@@ -21,7 +20,7 @@ import { FafDNAManager } from '../core/faf-dna.js';
 import { sayWhyDnaIsLeft } from './dna.js';
 import { bold, dim, fafCyan } from '../ui/colors.js';
 import { assertProjectCwd } from '../core/cwd-guard.js';
-import { readBytesIfPresent, resolveInside, SafePathError, safeReplaceOwned, safeUnlink } from '../core/safe-write.js';
+import { readBytesIfPresent, resolveInside, SafePathError, safeUnlink } from '../core/safe-write.js';
 
 export interface GoOptions {
   resume?: boolean;
@@ -37,51 +36,23 @@ const SESSION_FILE = '.faf-session.json';
 interface GoSession {
   slotIndex: number;
   fafPath: string;
-  /** The person said yes to 100%: faf keeps the goal until the score is 100%,
-   *  or 100% is out of reach. */
-  goal?: true;
-  /** The new-app-type question was asked once already. */
-  typeAsked?: true;
 }
 
-type Kept = Pick<GoSession, 'goal' | 'typeAsked'>;
-
-/** A session in the one shape faf writes: keys in this order, the flags only
- *  when set. */
-function sessionOf(slotIndex: number, fafPath: string, kept: Kept): GoSession {
-  return { slotIndex, fafPath, ...(kept.goal ? { goal: true } : {}), ...(kept.typeAsked ? { typeAsked: true } : {}) };
-}
-
-/** The session faf wrote in `bytes` (exactly `JSON.stringify` of a session
- *  faf makes), or null when they are anything else. */
+/** A session an earlier faf wrote for `faf go --resume` (exactly
+ *  `JSON.stringify({ slotIndex, fafPath })`), or null when the bytes are
+ *  anything else. faf no longer writes one: each answer is written to
+ *  project.faf as it is given, so the score is the memory. */
 export function goSessionOf(bytes: Uint8Array | null): GoSession | null {
   if (bytes === null) {return null;}
   const text = new TextDecoder().decode(bytes);
   try {
     const j = JSON.parse(text) as Record<string, unknown>;
-    if (typeof j !== 'object' || j === null || Array.isArray(j)) {return null;}
-    if (typeof j.slotIndex !== 'number' || typeof j.fafPath !== 'string') {return null;}
-    const s = sessionOf(j.slotIndex, j.fafPath, { goal: j.goal === true ? true : undefined, typeAsked: j.typeAsked === true ? true : undefined });
-    return JSON.stringify(s) === text ? s : null;
+    const keys = typeof j === 'object' && j !== null && !Array.isArray(j) ? Object.keys(j).sort().join(',') : '';
+    if (keys !== 'fafPath,slotIndex' || typeof j.slotIndex !== 'number' || typeof j.fafPath !== 'string') {return null;}
+    return JSON.stringify({ slotIndex: j.slotIndex, fafPath: j.fafPath }) === text ? { slotIndex: j.slotIndex, fafPath: j.fafPath } : null;
   } catch {
     return null;
   }
-}
-
-/** True when the person said yes to 100% here, and faf still keeps that goal. */
-export function keptGoal(dir: string): boolean {
-  return goSessionOf(readSessionBytes(dir))?.goal === true;
-}
-
-/** Keep the goal: the next `faf` here picks it up. Other flags are kept. */
-export function keepGoal(dir: string, fafPath: string): boolean {
-  const s = goSessionOf(readSessionBytes(dir));
-  return saveSession(dir, sessionOf(s?.slotIndex ?? 0, fafPath, { goal: true, typeAsked: s?.typeAsked }));
-}
-
-/** End the goal: at 100%, or when 100% is out of reach. */
-export function endGoal(dir: string): void {
-  clearSession(dir);
 }
 
 /** The bytes at the session path — through the project's link rules — or
@@ -96,24 +67,7 @@ function readSessionBytes(dir: string): Buffer | null {
   }
 }
 
-/** Save the session for `faf go --resume` — over nothing, or over a session
- *  faf wrote; any other file is left as it is. Never throws: the answers
- *  are written whatever happens to the session. */
-function saveSession(dir: string, session: GoSession): boolean {
-  try {
-    safeReplaceOwned(join(dir, SESSION_FILE), JSON.stringify(session), {
-      root: dir,
-      owns: b => goSessionOf(b) !== null,
-      mark: 'faf go session',
-    });
-    return true;
-  } catch (e) {
-    console.error(dim(`  session not saved: ${e instanceof Error ? e.message : String(e)}`));
-    return false;
-  }
-}
-
-/** Remove the session once the interview is done — only a session faf wrote. */
+/** Remove a session an earlier faf wrote — only that; any other file stays. */
 function clearSession(dir: string): void {
   const bytes = readSessionBytes(dir);
   if (goSessionOf(bytes) === null || bytes === null) {return;}
@@ -165,17 +119,10 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
 
   const dir = process.cwd();
 
-  // What this project's session keeps: the goal (a yes to 100%) and whether
-  // the new-app-type question was asked. Every save below carries them.
-  const saved = goSessionOf(readSessionBytes(dir));
-  const kept: Kept = { goal: saved?.goal, typeAsked: saved?.typeAsked };
-
-  // Resume session if requested. The interview asks every empty slot again.
-  let startIndex = 0;
-  if (options.resume && !options.interview && saved) {
-    startIndex = saved.slotIndex;
-    console.log(dim(`  resuming from slot #${startIndex + 1}`));
-  }
+  // Every answer is in project.faf as soon as it is given, so there is no
+  // session to resume: `--resume` asks the slots still empty, as `faf go` does.
+  // A session file an earlier faf wrote is removed.
+  clearSession(dir);
 
   let data = readFaf(fafPath);
   // A project.faf the scoring kernel cannot read is refused in one line now,
@@ -200,7 +147,6 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
   if (emptySlots.length === 0) {
     console.log(`${fafCyan('◆')} go  all slots populated — ✪ Trophy`);
     displayScore(current, fafPath);
-    if (kept.goal) {endGoal(dir);}
     return;
   }
 
@@ -232,8 +178,7 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
 
   // A type faf fell back to: ask what kind of app it is, once. A type faf
   // doesn't know gets the invitation; the interview carries on either way.
-  if (options.interview && !kept.typeAsked && typeIsFallback(readFafRaw(fafPath))) {
-    kept.typeAsked = true;
+  if (options.interview && typeIsFallback(readFafRaw(fafPath))) {
     const done = await answerer.ask(appTypeQuestion(), null);
     if (done.kind === 'quit') {
       quit = true;
@@ -250,7 +195,7 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
     }
   }
 
-  const slotsToProcess = quit ? [] : emptySlots.slice(startIndex);
+  const slotsToProcess = quit ? [] : emptySlots;
   for (let i = 0; i < slotsToProcess.length; i++) {
     const slot = slotsToProcess[i];
     const cur = getNestedValue(data as Record<string, unknown>, slot.path);
@@ -259,14 +204,8 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
     if (plan?.suggestion && source) {console.log(dim(`  suggested from ${source}`));}
     const done = await answerer.ask(questionLine(slot, cur), plan);
 
-    if (done.kind === 'quit') {
-      // Save session for resume
-      quit = true;
-      if (saveSession(dir, sessionOf(startIndex + i, fafPath, kept))) {
-        console.log(dim(`\n  session saved. Resume with: faf go --resume`));
-      }
-      break;
-    }
+    // A quit stops here: every answer before it is already in project.faf.
+    if (done.kind === 'quit') {break;}
 
     if (done.kind === 'skip') {
       continue;
@@ -281,7 +220,6 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
       console.log(dim(`  ${now.score}%`));
     }
   }
-  if (quit && slotsToProcess.length === 0) {saveSession(dir, sessionOf(startIndex, fafPath, kept));}
 
   answerer.close();
 
@@ -291,21 +229,11 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
   if (options.interview) {readBack(data as Record<string, unknown>);}
 
   // Show updated score
-  const yaml = readFafRaw(fafPath);
-  const result = withKernel(fafPath, () => enrichScore(kernel.score(yaml)));
+  const result = withKernel(fafPath, () => enrichScore(kernel.score(readFafRaw(fafPath))));
   displayScore(result, fafPath);
 
   if (filled > 0) {recordGoGrowth(fafPath, result.score, filled);}
 
-  if (quit) {return;}
-  // A kept goal stays until 100%, or until 100% is out of reach; otherwise the
-  // session is cleaned up (a quit keeps it for --resume). Only a session faf
-  // wrote is removed.
-  if (kept.goal && result.score < 100 && !scoreCeiling(yaml, result)) {
-    saveSession(dir, sessionOf(0, fafPath, kept));
-  } else {
-    clearSession(dir);
-  }
 }
 
 /** The goal and the six W's: the slots only the person can fill. */
@@ -320,7 +248,7 @@ function appTypeQuestion(): string {
 
 /** A type faf doesn't know: an invitation. faf sends nothing itself. */
 export const NEW_APP_TYPE_INVITATION = [
-  '  This looks like an app type faf doesn\'t know yet.',
+  '  This looks like an app type faf doesn\'t detail yet.',
   '  Tell us about it: team@faf.one, or open an issue:',
   '  https://github.com/Wolfe-Jam/faf-cli/issues/new/choose',
 ].join('\n');

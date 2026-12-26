@@ -6,7 +6,7 @@ import * as kernel from '../wasm/kernel.js';
 import { enrichScore } from '../core/scorer.js';
 import { scoreCeiling } from '../core/ceiling.js';
 import { bold, dim } from '../ui/colors.js';
-import { endGoal, goCommand, keepGoal, keptGoal } from './go.js';
+import { goCommand } from './go.js';
 
 /** How the offer talks to the person: whether one is at the keyboard, and one
  *  question. `ask` gives null for Ctrl-C or a closed input. */
@@ -60,32 +60,23 @@ function hundredInReach(fafPath: string): boolean | null {
 
 /**
  * After `faf` / `faf auto` has scored project.faf: offer to take the score to
- * 100% (James, 12-26). A yes is a goal faf keeps: the next `faf` here says
- * where things stand and carries on, until 100%. No offer at 100%, or when
- * 100% is out of reach (the score notes already said the highest possible).
+ * 100%, once per run, and take no for an answer (James, 12-26: "The score
+ * tells all"). The interview writes each answer as it is given, so the next
+ * `faf` starts from the score, with the slots still empty. No offer at 100%,
+ * or when 100% is out of reach (the score notes already said the highest
+ * possible).
  */
 export async function offerInterview(dir: string = process.cwd(), io: OfferIO = terminalIO()): Promise<void> {
   if (!io.tty) {return;}
   const fafPath = join(dir, 'project.faf');
-  const reachable = hundredInReach(fafPath);
-  if (reachable === null) {return;}
-  const kept = keptGoal(dir);
-  if (!reachable) {
-    if (kept) {endGoal(dir);}
+  if (hundredInReach(fafPath) !== true) {return;}
+
+  console.log(`\n  faf read your code. Now the part only you know.\n`);
+  const answer = await io.ask(`  ${bold("Would you like to take this project's context score to 100%?")} [Y/n] `);
+  if (!saysYes(answer)) {
+    console.log(dim(`  Any time: ${bold('faf go')}`));
     return;
   }
-
-  if (kept) {
-    console.log(`\n  ${bold('Score is not 100%.')} Let's get back on it.\n`);
-  } else {
-    console.log(`\n  faf read your code. Now the part only you know.\n`);
-    const answer = await io.ask(`  ${bold("Would you like to take this project's context score to 100%?")} [Y/n] `);
-    if (!saysYes(answer)) {
-      console.log(dim(`  Any time: ${bold('faf go')}`));
-      return;
-    }
-    keepGoal(dir, fafPath);
-    console.log('');
-  }
+  console.log('');
   await io.interview();
 }

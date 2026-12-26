@@ -71,15 +71,6 @@ describe('BRAKE: no terminal, no question', () => {
     expect(io.interviewed).toBe(0);
   });
 
-  test('a kept goal does not make a script wait', async () => {
-    const dir = project();
-    writeFileSync(join(dir, '.faf-session.json'), JSON.stringify({ slotIndex: 0, fafPath: join(dir, 'project.faf'), goal: true }));
-    const io = { ...fakeTTY(''), tty: false };
-    await offerInterview(dir, io);
-    expect(io.asked).toEqual([]);
-    expect(io.interviewed).toBe(0);
-  });
-
   test('faf auto with stdin left open finishes without waiting', () => {
     const dir = project();
     const r = spawnSync('bun', [CLI, 'auto'], { cwd: dir, encoding: 'utf-8', timeout: 60_000, env: { ...process.env, NO_COLOR: '1', HOME: temp('home-') } });
@@ -134,12 +125,14 @@ describe('ENGINE: the offer', () => {
     expect(io.interviewed).toBe(0);
   });
 
-  test('at 100% a kept goal is gone, and nothing is asked', async () => {
-    const dir = project(TROPHY);
-    writeFileSync(join(dir, '.faf-session.json'), JSON.stringify({ slotIndex: 0, fafPath: join(dir, 'project.faf'), goal: true }));
-    const io = fakeTTY('');
-    await offerInterview(dir, io);
-    expect(io.asked).toEqual([]);
+  test('the offer is asked once per run, and a no is taken: the next run asks once again', async () => {
+    const dir = project();
+    const first = fakeTTY('n');
+    await offerInterview(dir, first);
+    expect(first.asked).toHaveLength(1);
+    const second = fakeTTY('n');
+    await offerInterview(dir, second);
+    expect(second.asked).toHaveLength(1);
     expect(session(dir)).toBeNull();
   });
 });
@@ -168,13 +161,15 @@ describe('ENGINE: yes starts the interview', () => {
     expect(readFileSync(join(dir, 'project.faf'), 'utf-8')).toContain('Shoppers');
   });
 
-  test('after a yes and a quit, the next faf carries on with every answer kept', () => {
+  test('the score is the memory: after a quit, the next yes goes on to the slots still empty', () => {
     const dir = project();
     runOffer(dir, '', ['Sell plain things', 'quit']);
-    expect(JSON.parse(session(dir) ?? '{}').goal).toBe(true);
-    const out = runOffer(dir, 'n', ['Shoppers', 'quit']);
-    expect(out).toContain("Score is not 100%. Let's get back on it.");
-    expect(out).not.toContain(OFFER);
+    expect(session(dir)).toBeNull();
+    const out = runOffer(dir, '', ['Shoppers', 'quit']);
+    expect(out).toContain(OFFER);
+    expect(out).not.toContain('(project.goal)');
+    const first = out.split('\n').find(l => /^\s+#\d+ /.test(l)) ?? '';
+    expect(first).toContain('(human_context.who)');
     const faf = readFileSync(join(dir, 'project.faf'), 'utf-8');
     expect(faf).toContain('Sell plain things');
     expect(faf).toContain('Shoppers');
@@ -214,14 +209,13 @@ describe('ENGINE: a type faf does not know', () => {
     return dir;
   };
 
-  test('an unknown type gets the invitation once; nothing is sent, and the interview carries on', () => {
+  test('an unknown type gets the invitation; nothing is sent, and the interview carries on', () => {
     const dir = fallback();
     const out = runOffer(dir, '', ['robot-arm', 'quit']);
-    expect(out).toContain("This looks like an app type faf doesn't know yet.");
+    expect(out).toContain("This looks like an app type faf doesn't detail yet.");
+    expect(out.match(/doesn't detail yet/g)).toHaveLength(1);
     expect(out).toContain('team@faf.one');
     expect(out).toContain('(project.goal)');
-    const again = runOffer(dir, '', ['quit']);
-    expect(again).not.toContain('What kind of app is it?');
   });
 
   test('a known type is written, with its slots', () => {
