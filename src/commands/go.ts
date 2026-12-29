@@ -279,7 +279,10 @@ export async function askTies(fafPath: string, ties: PendingTie[], ask: (questio
   for (const tie of ties) {
     const done = await ask(tieQuestion(tie));
     if (done.kind === 'quit') {return true;}
-    const answer = done.kind === 'value' && done.value.trim() !== '' ? done.value.trim() : null;
+    const typed = done.kind === 'value' && done.value.trim() !== '' ? done.value.trim() : null;
+    // An answer that names an offered value takes its spelling (`docker compose`).
+    const answer = typed === null ? null
+      : [tie.value, ...tie.others].find(v => v.toLowerCase() === typed.toLowerCase()) ?? typed;
     const text = readFafRaw(fafPath);
     const next = resolveTie(text, tie.path, answer);
     if (next === null) {continue;}

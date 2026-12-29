@@ -55,6 +55,34 @@ export function pendingTies(text: string): PendingTie[] {
   return out;
 }
 
+/** faf's tie-noted values in `doc`, by path. */
+export function notedValues(doc: Document): Map<string, unknown> {
+  const out = new Map<string, unknown>();
+  const walk = (node: unknown, path: string[]): void => {
+    if (!isMap(node)) {return;}
+    for (const pair of node.items) {
+      if (!isScalar(pair.key)) {continue;}
+      const at = [...path, String(pair.key.value)];
+      if (isScalar(pair.value)) {
+        if (tieOthers(pair.value.comment)) {out.set(at.join('.'), pair.value.value);}
+      } else {
+        walk(pair.value, at);
+      }
+    }
+  };
+  walk(doc.contents, []);
+  return out;
+}
+
+/** A write changed a noted value (`faf edit`): the person decided, so the
+ *  note goes. `before` is {@link notedValues} from before the write. */
+export function dropDecidedNotes(doc: Document, before: Map<string, unknown>): void {
+  for (const [path, value] of before) {
+    const node = doc.getIn(path.split('.'), true);
+    if (isScalar(node) && node.value !== value && tieOthers(node.comment)) {node.comment = null;}
+  }
+}
+
 /** Note each tie on its slot's line in `doc`: only where the value is the
  *  pick and the line has no comment (a comment of the person's is kept). */
 export function noteTies(doc: Document, ties: Array<{ path: string; picked: string; others: string[] }>): void {

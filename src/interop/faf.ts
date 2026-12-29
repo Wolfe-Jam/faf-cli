@@ -2,7 +2,7 @@ import { lstatSync, realpathSync } from 'fs';
 import { join, dirname, basename, resolve, relative, isAbsolute, sep } from 'path';
 import { execFileSync } from '../core/run-sync.js';
 import { YAMLParseError, isMap, isScalar, parse, parseDocument, stringify, type Document } from 'yaml';
-import { noteTies } from '../core/tie-note.js';
+import { dropDecidedNotes, notedValues, noteTies } from '../core/tie-note.js';
 import type { TiePick } from '../detect/turbo-cat.js';
 import type { FafData } from '../core/types.js';
 import { asFafMapping, describeShape } from '../core/shape.js';
@@ -311,12 +311,14 @@ function applyFafData(doc: Document, data: FafData, path: string): void {
   const { _meta: meta, ...rest } = data as FafData & { _meta?: { found?: string[]; ties?: TiePick[] } };
   const typeBefore = projectType(doc);
   const before: unknown = isMap(root) ? doc.toJS() : {};
+  const noted = notedValues(doc);
   const map = isMap(root) ? root : doc.createNode({});
   doc.contents = map;
   mergeData(doc, map, before, fileHasMeta ? { ...data } : rest);
   // With a `_meta` of the file's own, faf writes no reason, but still drops
   // its own stale `# found:` when this write changed the type.
   addFoundRationale(doc, fileHasMeta ? undefined : meta?.found, typeBefore);
+  dropDecidedNotes(doc, noted);
   // A tie note goes only on a slot this write filled: it was empty before.
   if (!fileHasMeta && meta?.ties) {
     noteTies(doc, meta.ties.filter(t => isPlaceholder(valueAt(before, t.path))));

@@ -14,6 +14,7 @@ import { runtimeBacked } from './scanner.js';
 import { interrogateRepo } from '../interrogate/index.js';
 import { turboCatFill, type TiePick } from './turbo-cat.js';
 import { getNestedValue } from '../core/dot-path.js';
+import { repoExists } from '../core/safe-write.js';
 import {
   APP_TYPE_ADDS,
   APP_TYPE_CATEGORIES,
@@ -45,7 +46,7 @@ export function assembleFreshFaf(dir: string): Record<string, unknown> {
   // The goal and the six W's are the human's: README prose and the
   // package.json description are suggestions (core/suggest.ts), confirmed in
   // `faf go` — never written here. The slots are left empty.
-  const hostingPick = preferDeployTarget(factLayer, detected, undefined);
+  const hostingPick = preferDeployTarget(dir, factLayer, undefined);
   const seeded = fillEmpties(factLayer, blankIntent(detected));
   applySlotIgnore(seeded);
   const cat = turboCatFill(dir);
@@ -53,25 +54,37 @@ export function assembleFreshFaf(dir: string): Record<string, unknown> {
   return withTies(out, cat.ties, seeded, hostingPick);
 }
 
+/** Deploy configs that name where a repo is hosted, in the order faf prefers them. */
+const DEPLOY_TARGETS: Array<[file: string, host: string]> = [
+  ['vercel.json', 'Vercel'],
+  ['netlify.toml', 'Netlify'],
+  ['wrangler.toml', 'Cloudflare'],
+  ['fly.toml', 'Fly.io'],
+  ['render.yaml', 'Render'],
+  ['railway.toml', 'Railway'],
+  ['railway.json', 'Railway'],
+];
+
 /**
- * Compose and a deploy target disagree on hosting (docker-compose.yml says
+ * Compose and a deploy config disagree on hosting (docker-compose.yml says
  * Docker Compose, fly.toml says Fly.io): Compose is how the repo runs on a
- * laptop, the deploy target is where it is hosted. The deploy target is
+ * laptop, the deploy config is where it is hosted. The deploy config is
  * picked and the slot flagged, so the person decides in `faf go`. Only when
- * the slot is empty in `existing` (a slot with a value is never flagged).
- * `facts` is changed in place.
+ * the slot is empty in `existing` (a slot with a value is never flagged) and
+ * the file has no `_meta` of its own (it would carry no flag). `facts` is
+ * changed in place.
  */
 function preferDeployTarget(
+  dir: string,
   facts: Record<string, unknown>,
-  detected: Record<string, unknown>,
   existing: Record<string, unknown> | undefined,
 ): TiePick | null {
-  const compose = getNestedValue(facts, 'stack.hosting');
-  const target = getNestedValue(detected, 'stack.hosting');
-  if (compose !== 'Docker Compose' || typeof target !== 'string' || isPlaceholder(target) || target === compose) {return null;}
-  if (existing && !isPlaceholder(getNestedValue(existing, 'stack.hosting'))) {return null;}
-  (facts.stack as Record<string, unknown>).hosting = target;
-  return { path: 'stack.hosting', picked: target, others: [compose] };
+  if (getNestedValue(facts, 'stack.hosting') !== 'Docker Compose') {return null;}
+  if (existing && ('_meta' in existing || !isPlaceholder(getNestedValue(existing, 'stack.hosting')))) {return null;}
+  const hosts = [...new Set(DEPLOY_TARGETS.filter(([file]) => repoExists(dir, file)).map(([, host]) => host))];
+  if (hosts.length === 0) {return null;}
+  (facts.stack as Record<string, unknown>).hosting = hosts[0];
+  return { path: 'stack.hosting', picked: hosts[0], others: [...hosts.slice(1), 'Docker Compose'] };
 }
 
 /**
@@ -161,7 +174,7 @@ export function updateExistingFaf(dir: string, existing: Record<string, unknown>
   // Interrogated file-facts only: its goal / six-W prose is a suggestion
   // (core/suggest.ts) for `faf go`, never a fill.
   const { project: _prose, human_context: _sixWs, ...fileFacts } = interrogateRepo(dir);
-  const hostingPick = preferDeployTarget(fileFacts as Record<string, unknown>, detected, base);
+  const hostingPick = preferDeployTarget(dir, fileFacts as Record<string, unknown>, base);
   const withInterrogated = fillEmpties(base, fileFacts as Record<string, unknown>);
   const merged = fillEmpties(withInterrogated, blankIntent(detected));
   const cat = turboCatFill(dir);

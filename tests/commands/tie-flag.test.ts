@@ -173,3 +173,57 @@ describe('TYRE: the rewrite keeps the file', () => {
     expect(resolveTie('stack:\n  hosting: Fly.io # mine\n', 'stack.hosting', null)).toBeNull();
   });
 });
+
+describe('BRAKE: review of #367', () => {
+  test('a Compose monorepo whose hosting is slotignored gets no note (B1)', () => {
+    const dir = repo({
+      'docker-compose.yml': 'services:\n  web:\n    build: .\n',
+      'package.json': JSON.stringify({ name: 'mono', private: true, workspaces: ['packages/*'] }),
+      'packages/a/package.json': JSON.stringify({ name: 'a' }),
+      'packages/b/package.json': JSON.stringify({ name: 'b' }),
+    });
+    faf(dir, ['auto']);
+    expect(fafText(dir)).not.toMatch(NOTE);
+  });
+
+  test('Compose + railway.toml: Railway, noting Docker Compose (B2)', () => {
+    const dir = repo({ 'docker-compose.yml': 'services:\n  web:\n    build: .\n', 'railway.toml': '[build]\n', 'app.py': 'print(1)\n' });
+    faf(dir, ['auto']);
+    expect(line(fafText(dir), 'hosting')).toMatch(/hosting: Railway # picked by faf; also found: Docker Compose/);
+  });
+
+  test('Compose + a SvelteKit adapter is no deploy config: Docker Compose, no note (S2)', () => {
+    const dir = repo({
+      'docker-compose.yml': 'services:\n  web:\n    build: .\n',
+      'package.json': JSON.stringify({ name: 'kit', devDependencies: { '@sveltejs/kit': '^2.0.0', '@sveltejs/adapter-node': '^5.0.0' } }),
+      'svelte.config.js': "import adapter from '@sveltejs/adapter-node';\nexport default { kit: { adapter: adapter() } };\n",
+    });
+    faf(dir, ['auto']);
+    const text = fafText(dir);
+    expect(line(text, 'hosting')).toBe('  hosting: Docker Compose');
+  });
+
+  test('faf edit on a noted slot: the person decided, the note goes (S1)', () => {
+    const dir = repo(COMPOSE_FLY);
+    faf(dir, ['auto']);
+    faf(dir, ['edit', 'stack.hosting', 'AWS ECS']);
+    expect(line(fafText(dir), 'hosting')).toBe('  hosting: AWS ECS');
+    expect(pendingTies(fafText(dir))).toEqual([]);
+  });
+
+  test('a file with its own _meta: no swap, no note (S3)', () => {
+    const dir = repo({ ...COMPOSE_FLY, 'project.faf': 'project:\n  name: shop\n  type: backend\nstack:\n  hosting:\n  build: pip\n_meta:\n  mine: true\n' });
+    faf(dir, ['auto']);
+    const l = line(fafText(dir), 'hosting');
+    expect(l).not.toMatch(NOTE);
+    expect(l).not.toContain('Fly.io');
+  });
+
+  test('an answer naming an offered value takes its spelling (N2a)', async () => {
+    const dir = repo(COMPOSE_FLY);
+    faf(dir, ['auto']);
+    const file = join(dir, 'project.faf');
+    await askTies(file, pendingTies(fafText(dir)), async () => ({ kind: 'value', value: 'docker compose' }));
+    expect(line(fafText(dir), 'hosting')).toBe('  hosting: Docker Compose');
+  });
+});
