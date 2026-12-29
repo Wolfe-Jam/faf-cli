@@ -5,7 +5,7 @@
 #     && printf '{\n  "name": "acme-orders",\n  "description": "Orders API for the Acme shop",\n  "dependencies": { "express": "^4.21.0" }\n}\n' > package.json && cd -
 #   vhs demos/nelly.tape
 # nelly.png is the last frame, without the shell prompt below the output:
-#   ffmpeg -sseof -0.1 -i demos/nelly.gif -frames:v 1 -vf "crop=1440:343:0:0,pad=1440:357:0:0:0x1d1d27" -update 1 nelly.png
+#   ffmpeg -sseof -0.1 -i demos/nelly.gif -frames:v 1 -vf "crop=1440:358:0:0,pad=1440:372:0:0:0x1d1d27" -update 1 nelly.png
 Output "demos/nelly.gif"
 
 Set FontSize 16
