@@ -25,12 +25,12 @@ One IANA-registered `.faf` file ([`application/vnd.faf+yaml`](https://www.iana.o
 </div>
 
 ```bash
-bunx faf-cli auto
+bunx faf
 ```
 
-Then `bunx faf-cli export` writes `AGENTS.md` and the rest ([How it works](#how-it-works)).
+`faf` alone writes `project.faf` from the repo and scores it. Then `bunx faf-cli export` writes `AGENTS.md` and the rest ([How it works](#how-it-works)).
 
-Bun, or Node 22+ with `npx faf-cli auto` · [faf.one](https://faf.one) · [docs.faf.one](https://docs.faf.one)
+Bun, or Node 22+ with `npx faf` · [faf.one](https://faf.one) · [docs.faf.one](https://docs.faf.one)
 
 - **From your real stack:** `bunx faf-cli auto` fills `project.faf` from the repo and scores how ready it is for AI.
 - **One file, every agent:** `bunx faf-cli export` and `bunx faf-cli sync` write `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules` and GitHub Copilot's instructions from it.
@@ -82,13 +82,13 @@ No setup, no drift, no re-explaining.
 ## Install
 
 ```bash
-bunx faf auto                 # Bun — zero install, fastest path
-npx faf auto                  # npm — works everywhere
-pnpm dlx faf auto             # pnpm — zero install
-brew install wolfe-jam/faf/faf-cli && faf auto   # Homebrew (auto-taps)
+bunx faf                      # Bun — zero install, fastest path
+npx faf                       # npm — works everywhere
+pnpm dlx faf                  # pnpm — zero install
+brew install wolfe-jam/faf/faf-cli && faf   # Homebrew (auto-taps)
 ```
 
-> `faf` is `faf auto`: one word fills what it detects in the repo and scores it. Then `faf go` interviews you for the goal and six W's, which only you know.
+> `faf` is `faf auto`: one word fills what it detects in the repo and scores it. At a terminal it then offers the interview for the goal and six W's, which only you know (`faf go` runs it any time).
 
 ---
 
@@ -123,7 +123,7 @@ Nelly greets you every time you run `faf`:
 | `faf init` | Create `project.faf` in your repo's root folder; suggest the goal and six W's |
 | `faf git <url>` | The `.faf` for any public GitHub repo, from one shallow clone (printed; `--output` saves it) |
 | `faf auto` | Detect the stack, fill the slots it detects, score; suggest the goal and six W's (runs `faf init` first if there is no `project.faf`) |
-| `faf go` | Fill the human slots: each suggestion in gray, Tab to edit, Enter to confirm (`--github`: also the repo's GitHub description) |
+| `faf go` | Fill the empty slots: suggestions for the goal and six W's in gray, Tab to edit, Enter to confirm; asks about a value faf picked from a tie (`--github`: also the repo's GitHub description) |
 | `faf score` | Check AI-readiness (0–100%) |
 | `faf export` | Author `AGENTS.md` (with the release gate and CI checks), `GEMINI.md`, `.cursorrules` and the Copilot instructions |
 | `faf sync` | `.faf` → `CLAUDE.md`, one way (faf's block only); imports `AGENTS.md` when one sits beside it |
@@ -154,18 +154,22 @@ faf memory etch "a durable fact" --id my-fact
 faf memory show
 ```
 
-### What's New in v8.18.0 — The Jira Edition
+### What's New in v8.19.0 — The One Word Edition
 
-**A Jira project gets its own app type, scored on its name, goal and six W's, and faf-cli's app-type table is public, so other tools read it instead of keeping a copy.**
+**Type `faf` in any project: it writes project.faf from the repo, scores it, and asks if you'd like to take it to 100%.**
 
-- **The `jira` app type** ([#347](https://github.com/Wolfe-Jam/faf-cli/pull/347)): a Jira project with no code of its own scores 8 slots, `project.name`, `project.goal` and the six W's. Language, stack and monorepo are `slotignored`: they belong to the linked repo's own `.faf`. Set it with `faf edit project.type jira`.
-- **The app-type table is public**: `appTypeSlots(type)` lists a type's active and `slotignored` slots; `slotsForType(data, { addSections: true })` writes `slotignored` into the slots it leaves out, in a `.faf` built without `faf init`.
-- **`fillStop`** ([#346](https://github.com/Wolfe-Jam/faf-cli/pull/346)): `fetchRepoArchive`'s fill says why it left files out: `refused` or `time` (a retry may give more), `cap` or `gone` (a retry gives the same).
-- **Linear-time reads** ([#345](https://github.com/Wolfe-Jam/faf-cli/pull/345)): a manifest or README of unclosed blocks or long blank runs took seconds to minutes; it now reads in linear time, with the same results.
+- **The interview, offered** ([#363](https://github.com/Wolfe-Jam/faf-cli/pull/363)): under 100%, `faf` asks "Would you like to take this project's context score to 100%? [Y/n]". Enter goes through the goal, the six W's and the stack slots, saving each answer as you give it. Only at a terminal: scripts, CI and AI agents are never asked.
+- **Ties, asked** ([#367](https://github.com/Wolfe-Jam/faf-cli/pull/367)): when two values have an equal claim on a slot (Compose and `fly.toml` on hosting), faf writes the more likely one and notes the other on the line; `faf go` asks you once.
+- **`faf` is `faf auto`** ([#360](https://github.com/Wolfe-Jam/faf-cli/pull/360)): `bunx faf` in a new project creates `project.faf` instead of ending in "project.faf not found". A script that only wants the score runs `faf score`, which writes nothing.
+- **Clojure** ([#353](https://github.com/Wolfe-Jam/faf-cli/pull/353)): `deps.edn` and `project.clj` read as Clojure: `backend`, `cli` or `library`.
+- **Servers with a JS frontend** ([#356](https://github.com/Wolfe-Jam/faf-cli/pull/356)): a Go, Ruby, JVM, .NET, Rust, Clojure or Python server reads in its own language, and as `fullstack` when it has a real frontend; the runtime follows the main language ([#355](https://github.com/Wolfe-Jam/faf-cli/pull/355)).
+- **Workspaces and MCP servers** ([#350](https://github.com/Wolfe-Jam/faf-cli/pull/350), [#352](https://github.com/Wolfe-Jam/faf-cli/pull/352), [#358](https://github.com/Wolfe-Jam/faf-cli/pull/358), [#359](https://github.com/Wolfe-Jam/faf-cli/pull/359), [#361](https://github.com/Wolfe-Jam/faf-cli/pull/361)): the workspace member that names the project is read; only runtime dependencies make an MCP server `mcp-database`.
+- **Stack facts need proof** ([#366](https://github.com/Wolfe-Jam/faf-cli/pull/366)): `.nvmrc`, `app.json`, `manage.py` and similar names count only when their content proves the stack, and the result no longer depends on file order. Commands kept under `instant_context` reach AGENTS.md and GEMINI.md ([#365](https://github.com/Wolfe-Jam/faf-cli/pull/365)).
+- **Nelly is redrawn** ([#362](https://github.com/Wolfe-Jam/faf-cli/pull/362)), and a refused folder's `cd` line names where to go ([#357](https://github.com/Wolfe-Jam/faf-cli/pull/357)).
 
-#### v8.17.0 — The MCP Variant Edition
+#### v8.18.0 — The Jira Edition
 
-**`mcp` narrows to `mcp-stateless` or `mcp-database` from the repo's facts, and for every type the app type owns the slots: `faf score` says when 100% is out of reach** ([#338](https://github.com/Wolfe-Jam/faf-cli/pull/338)). 8.17.1 completed `fetchRepoArchive`'s opt-in `fill` ([#343](https://github.com/Wolfe-Jam/faf-cli/pull/343)).
+**A Jira project gets its own app type, scored on its name, goal and six W's, and faf-cli's app-type table is public, so other tools read it instead of keeping a copy** ([#347](https://github.com/Wolfe-Jam/faf-cli/pull/347)).
 
 Earlier editions: [CHANGELOG.md](./CHANGELOG.md) · [Releases](https://github.com/Wolfe-Jam/faf-cli/releases)
 
@@ -228,6 +232,7 @@ For a specific agent: [Grok, xAI & Cursor 👀](docs/faf-cli-for-agents.md) · [
 
 Pivotal releases — full history in [CHANGELOG.md](./CHANGELOG.md):
 
+- **v8.19 — One Word** — `faf` alone writes and scores `project.faf`, then offers the interview to 100%; a tie is asked, not guessed; Clojure; servers with a JS frontend read as `fullstack`.
 - **v8.18 — Jira** — a `jira` app type for Jira projects with no code; the app-type table is public.
 - **v8.17 — MCP Variant** — `mcp` narrows to `mcp-stateless` or `mcp-database` from the facts; the app type owns the slots.
 - **v8.16 — Root** — project.faf only in the repo's root folder; language and type from the code itself.

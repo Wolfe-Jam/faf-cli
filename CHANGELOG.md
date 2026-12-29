@@ -1,5 +1,5 @@
 <!-- faf: faf-cli | TypeScript | cli | CLI for the .faf format — IANA-registered AI context that versions with your code -->
-<!-- faf: doc=changelog | latest=v8.18.0 | canonical=project.faf | family=FAF -->
+<!-- faf: doc=changelog | latest=v8.19.0 | canonical=project.faf | family=FAF -->
 
 # Changelog
 
@@ -10,9 +10,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [8.19.0] - 2026-12-29 — The One Word Edition
+
+Type `faf` in any project: it writes project.faf from the repo, scores it, and asks if you'd like to take it to 100%.
+
+### Changed
+
+- **`faf` is `faf auto` again** ([#360](https://github.com/Wolfe-Jam/faf-cli/pull/360)). With no arguments, `faf` now fills `project.faf` from the repo and scores it, and creates the file when there is none. It showed only the score, so `bunx faf` in a new project ended in "project.faf not found". A script that ran bare `faf` to read the score should run `faf score`, which writes nothing.
+- **`faf go` writes each answer as you give it** ([#363](https://github.com/Wolfe-Jam/faf-cli/pull/363)), so a quit or a closed terminal loses nothing, and it writes no `.faf-session.json`: the next `faf go` asks the slots still empty. `--resume` still works and does the same.
+- **Nelly is redrawn** ([#362](https://github.com/Wolfe-Jam/faf-cli/pull/362)): the elephant `faf` greets you with has her curled trunk, ear and eye, with grass between her feet.
+
+### Added
+
+- **The interview, offered** ([#363](https://github.com/Wolfe-Jam/faf-cli/pull/363)). After `faf` or `faf auto` scores a project under 100%, a person at a terminal is asked "Would you like to take this project's context score to 100%? [Y/n]". Enter starts the interview: the goal and the six W's first, then the stack slots, with the score after each answer and your answers read back at the end. It is asked once per run, a no is taken, and there is no offer at 100% or when 100% is out of reach. Scripts, CI and AI agents are never asked. When faf can't tell the app type, it asks what kind of app it is; a type it doesn't detail yet gets an invitation to tell team@faf.one or open an issue.
+
+- **faf asks when two values tie** ([#367](https://github.com/Wolfe-Jam/faf-cli/pull/367)). When two files make an equal claim on a slot (`docker-compose.yml` and `fly.toml` on hosting, or two languages with the same number of files), faf writes the more likely one and notes the other on that line: `hosting: Fly.io # picked by faf; also found: Docker Compose (faf go asks)`. A deploy config is picked over Compose. `faf go` asks once, at a terminal, even at 100%; your answer, Enter (keeps the pick) or a `faf edit` that changes the value removes the note.
+
+- **Clojure** ([#353](https://github.com/Wolfe-Jam/faf-cli/pull/353), [#351](https://github.com/Wolfe-Jam/faf-cli/issues/351)): `deps.edn` and `project.clj` are read, top-level dependencies only. A router or server stack (Compojure, Reitit, Pedestal, a Ring server adapter, http-kit, Aleph) is `backend`, `tools.cli` or `:main` is `cli`, anything else `library`.
+- **A server with a JS frontend reads its own language, and `fullstack`** ([#356](https://github.com/Wolfe-Jam/faf-cli/pull/356), [#354](https://github.com/Wolfe-Jam/faf-cli/issues/354)): a Go, Ruby, JVM, .NET, Rust, Clojure or Python server with more code than its JS frontend reads in its own language, not TypeScript. With a frontend framework at the root and real JS or TS code (5% or more), it is `fullstack`: mastodon reads Ruby / fullstack, gitea Go / fullstack.
+
 ### Fixed
 
-- **`faf` is `faf auto` again.** With no arguments, `faf` now fills `project.faf` from the repo and scores it, and creates the file when there is none. It showed only the score, so `bunx faf` in a new project ended in "project.faf not found". A script that ran bare `faf` to read the score should run `faf score`, which writes nothing.
+- **The runtime follows the main language** ([#355](https://github.com/Wolfe-Jam/faf-cli/pull/355)): when the main language has its own manifest at the root (`go.mod`, `Cargo.toml`, a `.csproj`, `pubspec.yaml`, `Gemfile`, Maven or Gradle, Python's), a frontend's `package.json` no longer makes the runtime Node.js.
+- **Workspace members** ([#350](https://github.com/Wolfe-Jam/faf-cli/pull/350), [#352](https://github.com/Wolfe-Jam/faf-cli/pull/352), [#358](https://github.com/Wolfe-Jam/faf-cli/pull/358); [#339](https://github.com/Wolfe-Jam/faf-cli/issues/339), [#349](https://github.com/Wolfe-Jam/faf-cli/issues/349)): in npm, pnpm and uv workspaces, the member that names the project is read after the root. Its database driver makes an MCP server `mcp-database`, and its MCP SDK makes the repo an MCP server when the root is private, nameless or has no code of its own.
+- **The database check reads runtime dependencies only** ([#359](https://github.com/Wolfe-Jam/faf-cli/pull/359), [#340](https://github.com/Wolfe-Jam/faf-cli/issues/340)): `setup.py` extras, keywords and comments, Gradle test configs, Maven plugin dependencies, `go.mod` `// indirect` lines and a devDependency-only Prisma no longer make a repo `mcp-database`.
+- **rmcp in a Cargo workspace** ([#361](https://github.com/Wolfe-Jam/faf-cli/pull/361), [#340](https://github.com/Wolfe-Jam/faf-cli/issues/340)): a member's `rmcp.workspace = true` takes the root's features and default-features, so a client-only rmcp is not read as an MCP server.
+- **No stack fact from a file name alone** ([#366](https://github.com/Wolfe-Jam/faf-cli/pull/366)): `.nvmrc`, `app.json`, `app.yaml`, `values.yaml`, `template.yaml`, `playbook.yml` and `manage.py` count only when their content, or the file beside them, proves the stack. A Rails app with an `.nvmrc` no longer gets `runtime: Node.js`, Heroku's `app.json` is not React Native, and a Flask `manage.py` is not Django. When two languages are found, the one with more files wins, and the result no longer depends on the order the file system lists files in.
+- **Commands under `instant_context`** ([#365](https://github.com/Wolfe-Jam/faf-cli/pull/365)): a project.faf that keeps its commands under `instant_context.commands` now gets them in AGENTS.md and GEMINI.md; a top-level `commands` block wins whole. Publish commands stay out of AGENTS.md's setup block.
+- **The root refusal names the folder to go to** ([#357](https://github.com/Wolfe-Jam/faf-cli/pull/357), [#335](https://github.com/Wolfe-Jam/faf-cli/issues/335)): when `faf init` or `faf auto` refuses a folder that isn't a repo's root, its `cd` line names the repo's root, or the first project in a folder of projects, instead of `cd /path/to/your-project`.
 
 ## [8.18.0] - 2026-12-18 — The Jira Edition
 

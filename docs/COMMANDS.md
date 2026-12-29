@@ -83,6 +83,8 @@ Interactive. Asks for the goal and the six W's (who, what, why, where, when, how
 
 At a terminal, `faf` and `faf auto` offer the same interview after the score, whenever it is under 100% and 100% is in reach. Enter starts it; `n` ends the run. Scripts, CI and AI agents are never asked.
 
+When two values had an equal claim on a slot, faf writes the more likely one with a note on that line: `hosting: Fly.io # picked by faf; also found: Docker Compose (faf go asks)`. At a terminal `faf go` asks which one, even at 100% (and `faf` offers to ask); your answer, Enter (keeps the pick) or a `faf edit` that changes the value removes the note. Piped answers never reach a tie.
+
 ```bash
 faf go            # start
 faf go --github   # also suggest the goal from the repo's GitHub description
