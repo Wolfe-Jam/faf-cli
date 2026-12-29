@@ -1,7 +1,9 @@
 import { lstatSync, realpathSync } from 'fs';
 import { join, dirname, basename, resolve, relative, isAbsolute, sep } from 'path';
 import { execFileSync } from '../core/run-sync.js';
-import { YAMLParseError, isMap, isScalar, parse, stringify, type Document } from 'yaml';
+import { YAMLParseError, isMap, isScalar, parse, parseDocument, stringify, type Document } from 'yaml';
+import { dropDecidedNotes, notedValues, noteTies } from '../core/tie-note.js';
+import type { TiePick } from '../detect/turbo-cat.js';
 import type { FafData } from '../core/types.js';
 import { asFafMapping, describeShape } from '../core/shape.js';
 import { isPlaceholder } from '../core/slots.js';
@@ -106,12 +108,19 @@ export function readFaf(path: string): FafData {
  *  it did. `_meta` is a runtime hint, never a serialized .faf field. Used by
  *  writeFaf and by `faf git --stdout`. */
 export function serializeFaf(data: FafData): string {
-  const meta = (data as FafData & { _meta?: { found?: string[]; language?: string } })._meta;
+  const meta = (data as FafData & { _meta?: { found?: string[]; language?: string; ties?: TiePick[] } })._meta;
   // Strip _meta before serialization — it's never part of the .faf schema.
   const cleanData: FafData = { ...data };
   delete (cleanData as Record<string, unknown>)._meta;
 
   let text = stringify(cleanData, { lineWidth: 0 });
+
+  // A slot faf picked from a tie gets the tie note on its line (core/tie-note.ts).
+  if (meta?.ties && meta.ties.length > 0) {
+    const doc = parseDocument(text);
+    noteTies(doc, meta.ties);
+    text = doc.toString({ lineWidth: 0 });
+  }
 
   // Inject `# found: ...` next to `type:` if rationale was provided.
   if (meta?.found && meta.found.length > 0) {
@@ -299,15 +308,30 @@ function applyFafData(doc: Document, data: FafData, path: string): void {
   refuseNotMapping(doc, path);
   const root = doc.contents;
   const fileHasMeta = isMap(root) && root.items.some(p => isScalar(p.key) && p.key.value === '_meta');
-  const { _meta: meta, ...rest } = data as FafData & { _meta?: { found?: string[] } };
+  const { _meta: meta, ...rest } = data as FafData & { _meta?: { found?: string[]; ties?: TiePick[] } };
   const typeBefore = projectType(doc);
   const before: unknown = isMap(root) ? doc.toJS() : {};
+  const noted = notedValues(doc);
   const map = isMap(root) ? root : doc.createNode({});
   doc.contents = map;
   mergeData(doc, map, before, fileHasMeta ? { ...data } : rest);
   // With a `_meta` of the file's own, faf writes no reason, but still drops
   // its own stale `# found:` when this write changed the type.
   addFoundRationale(doc, fileHasMeta ? undefined : meta?.found, typeBefore);
+  dropDecidedNotes(doc, noted);
+  // A tie note goes only on a slot this write filled: it was empty before.
+  if (!fileHasMeta && meta?.ties) {
+    noteTies(doc, meta.ties.filter(t => isPlaceholder(valueAt(before, t.path))));
+  }
+}
+
+function valueAt(obj: unknown, path: string): unknown {
+  let cur = obj;
+  for (const k of path.split('.')) {
+    if (cur === null || typeof cur !== 'object') {return undefined;}
+    cur = (cur as Record<string, unknown>)[k];
+  }
+  return cur;
 }
 
 /** `data` as applyFafData writes it: faf's runtime `_meta` left out unless

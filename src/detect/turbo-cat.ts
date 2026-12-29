@@ -77,6 +77,10 @@ export interface TurboCatResult {
   discoveredFormats: DiscoveredFormat[];
   /** Deterministic lowercase signature, e.g. "typescript-react" ('unknown-stack' when bare). */
   stackSignature: string;
+  /** Slots where another value had the same priority and the same file count:
+   *  slot → the other values, by name. The pick in slotFills stands; the
+   *  person decides in `faf go`. */
+  ties: Record<string, string[]>;
 }
 
 interface FoundFormat {
@@ -520,21 +524,52 @@ export function turboCatScan(projectDir: string): TurboCatResult {
   if (slotFills.framework) {sigParts.push(slotFills.framework.toLowerCase());}
   const stackSignature = sigParts.length > 0 ? sigParts.join('-') : 'unknown-stack';
 
-  return { slotFills, frameworks: [...fw], confirmedCount: found.length, discoveredFormats, stackSignature };
+  // A tie: a different value at exactly the winning priority and file count.
+  const ties: Record<string, string[]> = {};
+  for (const item of found) {
+    for (const [slot, val] of Object.entries(item.slots)) {
+      if (!val || val.includes('/') || !(slot in slotFills) || val === slotFills[slot]) {continue;}
+      const [p, n] = slotRank[slot];
+      if (item.priority !== p || (item.files ?? 0) !== n) {continue;}
+      const others = (ties[slot] ??= []);
+      if (!others.includes(val)) {others.push(val);}
+    }
+  }
+  for (const others of Object.values(ties)) {others.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));}
+
+  return { slotFills, frameworks: [...fw], confirmedCount: found.length, discoveredFormats, stackSignature, ties };
 }
 
 /** Turbo-Cat slot fills shaped as a v6 .faf partial ({ project, stack }) for fillEmpties. */
 export function turboCatSlots(projectDir: string): { project?: Record<string, string>; stack?: Record<string, string> } {
-  const { slotFills } = turboCatScan(projectDir);
-  const out: { project?: Record<string, string>; stack?: Record<string, string> } = {};
+  return turboCatFill(projectDir).slots;
+}
+
+/** A value Turbo-Cat picked from a tie, at its .faf path (`stack.hosting`). */
+export interface TiePick {
+  path: string;
+  picked: string;
+  others: string[];
+}
+
+/** turboCatSlots, plus the ties behind its picks, keyed by .faf path. */
+export function turboCatFill(projectDir: string): {
+  slots: { project?: Record<string, string>; stack?: Record<string, string> };
+  ties: TiePick[];
+} {
+  const { slotFills, ties } = turboCatScan(projectDir);
+  const slots: { project?: Record<string, string>; stack?: Record<string, string> } = {};
+  const picks = new Map<string, TiePick>();
   for (const [key, value] of Object.entries(slotFills)) {
     const target = SLOT_MAP[key];
     if (!target || !value) {continue;}
     const [section, field] = target;
-    if (section === 'project') {(out.project ??= {})[field] = value;}
-    else {(out.stack ??= {})[field] = value;}
+    if (section === 'project') {(slots.project ??= {})[field] = value;}
+    else {(slots.stack ??= {})[field] = value;}
+    const path = `${section}.${field}`;
+    if (ties[key]) {picks.set(path, { path, picked: value, others: ties[key] });} else {picks.delete(path);}
   }
-  return out;
+  return { slots, ties: [...picks.values()] };
 }
 
 /** A directory's entries by name (code-point order): the scan budget, the

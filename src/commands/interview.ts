@@ -7,6 +7,7 @@ import { enrichScore } from '../core/scorer.js';
 import { scoreCeiling } from '../core/ceiling.js';
 import { bold, dim } from '../ui/colors.js';
 import { goCommand } from './go.js';
+import { pendingTies, type PendingTie } from '../core/tie-note.js';
 
 /** How the offer talks to the person: whether one is at the keyboard, and one
  *  question. `ask` gives null for Ctrl-C or a closed input. */
@@ -44,7 +45,12 @@ export function terminalIO(): OfferIO {
  *  a terminal, and project.faf under 100% with 100% in reach. The lines that
  *  point to `faf go` are then held back; the offer says it. */
 export function offerFollows(fafPath: string): boolean {
-  return Boolean(process.stdin.isTTY && process.stdout.isTTY) && hundredInReach(fafPath) === true;
+  return Boolean(process.stdin.isTTY && process.stdout.isTTY) && (hundredInReach(fafPath) === true || tiesIn(fafPath).length > 0);
+}
+
+/** The slots faf picked from a tie and still notes (core/tie-note.ts). */
+function tiesIn(fafPath: string): PendingTie[] {
+  return existsSync(fafPath) ? pendingTies(readFafRaw(fafPath)) : [];
 }
 
 /** Enter, y or yes. */
@@ -76,7 +82,20 @@ function hundredInReach(fafPath: string): boolean | null {
 export async function offerInterview(dir: string = process.cwd(), io: OfferIO = terminalIO()): Promise<void> {
   if (!io.tty) {return;}
   const fafPath = join(dir, 'project.faf');
-  if (hundredInReach(fafPath) !== true) {return;}
+  if (hundredInReach(fafPath) !== true) {
+    // At 100% (or out of reach) a tie faf picked is still the person's call.
+    const ties = tiesIn(fafPath);
+    if (ties.length === 0) {return;}
+    const slots = ties.map(t => t.path.split('.').pop()!.replace(/_/g, ' ')).join(', ');
+    const answer = await io.ask(`\n  ${bold(`faf picked between two values for ${slots}. Would you like to choose?`)} [Y/n] `);
+    if (!saysYes(answer)) {
+      console.log(dim(`  Any time: ${bold('faf go')}`));
+      return;
+    }
+    console.log('');
+    await io.interview();
+    return;
+  }
 
   console.log(`\n  faf read your code. Now the part only you know.\n`);
   const answer = await io.ask(`  ${bold("Would you like to take this project's context score to 100%?")} [Y/n] `);

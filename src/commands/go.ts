@@ -21,6 +21,7 @@ import { sayWhyDnaIsLeft } from './dna.js';
 import { bold, dim, fafCyan } from '../ui/colors.js';
 import { assertProjectCwd } from '../core/cwd-guard.js';
 import { readBytesIfPresent, resolveInside, SafePathError, safeUnlink, safeWriteFile } from '../core/safe-write.js';
+import { pendingTies, resolveTie, type PendingTie } from '../core/tie-note.js';
 
 export interface GoOptions {
   resume?: boolean;
@@ -144,20 +145,30 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
 
   refuseBlockedSections(data as Record<string, unknown>, emptySlots.map(s => s.path));
 
-  if (emptySlots.length === 0) {
+  // A person at a terminal sees the repo's suggestions for the goal and the
+  // six W's in gray, and confirms them. With no TTY (CI, a pipe) there are no
+  // suggestions: nothing is written that a human didn't confirm.
+  const tty = Boolean(process.stdin.isTTY && process.stdout.isTTY);
+
+  // Slots faf picked from a tie (core/tie-note.ts): asked at a terminal only,
+  // even when every slot is filled. Piped answers never meet them, so the
+  // piped question order is the same as before.
+  const ties: PendingTie[] = tty ? pendingTies(readFafRaw(fafPath)) : [];
+
+  if (emptySlots.length === 0 && ties.length === 0) {
     console.log(`${fafCyan('◆')} go  all slots populated — ✪ Trophy`);
     displayScore(current, fafPath);
     return;
   }
 
-  console.log(`${fafCyan('go')} ${dim('— guided interview to ✪ Trophy')}`);
-  const noun = emptySlots.length === 1 ? 'slot' : 'slots';
-  console.log(dim(`  ${emptySlots.length} ${noun} from Trophy. Enter a value, "skip" to skip, or "quit" to stop.\n`));
+  if (emptySlots.length > 0) {
+    console.log(`${fafCyan('go')} ${dim('— guided interview to ✪ Trophy')}`);
+    const noun = emptySlots.length === 1 ? 'slot' : 'slots';
+    console.log(dim(`  ${emptySlots.length} ${noun} from Trophy. Enter a value, "skip" to skip, or "quit" to stop.\n`));
+  } else {
+    console.log(`${fafCyan('go')} ${dim('— faf picked between values; the choice is yours')}\n`);
+  }
 
-  // A person at a terminal sees the repo's suggestions for the goal and the
-  // six W's in gray, and confirms them. With no TTY (CI, a pipe) there are no
-  // suggestions: nothing is written that a human didn't confirm.
-  const tty = Boolean(process.stdin.isTTY && process.stdout.isTTY);
   if (options.github && !tty) {console.log(dim('  --github: no terminal, so no suggestions; nothing is fetched.'));}
   const goalEmpty = emptySlots.some(s => s.path === 'project.goal');
   const github = tty && options.github && goalEmpty ? await githubSuggestionSource(dir) : null;
@@ -198,6 +209,13 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
         console.log(NEW_APP_TYPE_INVITATION);
       }
     }
+  }
+
+  // Each tie: the person's answer is written, or Enter keeps the pick; the
+  // note goes either way, so it is asked once. A quit leaves it for next time.
+  if (!quit && ties.length > 0) {
+    quit = await askTies(fafPath, ties, q => answerer.ask(q, null));
+    data = readFaf(fafPath);
   }
 
   const slotsToProcess = quit ? [] : emptySlots;
@@ -252,6 +270,33 @@ function keepFallbackType(fafPath: string): void {
     '$1  # found: kept by the person in faf go',
   );
   if (next !== text) {safeWriteFile(fafPath, next, { expect: text });}
+}
+
+/** Ask each tie in turn; returns true when the person quit. The answer is
+ *  written on the slot's line, or Enter keeps the pick; the note goes either
+ *  way, so each tie is asked once. Exported for tests. */
+export async function askTies(fafPath: string, ties: PendingTie[], ask: (question: string) => Promise<FieldDone>): Promise<boolean> {
+  for (const tie of ties) {
+    const done = await ask(tieQuestion(tie));
+    if (done.kind === 'quit') {return true;}
+    const typed = done.kind === 'value' && done.value.trim() !== '' ? done.value.trim() : null;
+    // An answer that names an offered value takes its spelling (`docker compose`).
+    const answer = typed === null ? null
+      : [tie.value, ...tie.others].find(v => v.toLowerCase() === typed.toLowerCase()) ?? typed;
+    const text = readFafRaw(fafPath);
+    const next = resolveTie(text, tie.path, answer);
+    if (next === null) {continue;}
+    safeWriteFile(fafPath, next, { expect: text });
+    if (answer !== null && answer !== tie.value) {console.log(`${fafCyan('updated')} ${tie.path} ${dim('→')} ${answer}`);}
+  }
+  return false;
+}
+
+/** The question for a slot faf picked from a tie. */
+function tieQuestion(tie: PendingTie): string {
+  const label = tie.path.split('.').pop()!.replace(/_/g, ' ');
+  const name = label.charAt(0).toUpperCase() + label.slice(1);
+  return `  ${bold(`${name}: ${[tie.value, ...tie.others].join(' or ')}?`)} ${dim(`faf picked ${tie.value}; Enter keeps it`)}: `;
 }
 
 /** The goal and the six W's: the slots only the person can fill. */
