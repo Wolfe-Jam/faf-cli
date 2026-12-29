@@ -9,6 +9,7 @@ import { spawnSync } from 'child_process';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { renderAgentsMd } from '../../src/interop/agents.js';
+import { renderGeminiMd } from '../../src/interop/gemini.js';
 import { enrichFromRepo } from '../../src/detect/enrich.js';
 import { declaredCommands } from '../../src/interop/command-note.js';
 import { tempDirs } from '../helpers/temp-dirs.js';
@@ -55,6 +56,13 @@ describe('BRAKE: commands under instant_context reach AGENTS.md (R8)', () => {
     const data = { project: { name: 'demo' }, commands: { lint: null } } as unknown as FafData;
     const md = renderAgentsMd(enrichFromRepo(dir, data));
     expect(md).not.toMatch(/Done when:[^\n]*lint/);
+  });
+
+  test('GEMINI.md keeps them too, with nothing to detect', () => {
+    const dir = tempFolders.mkdtemp(join(tmpdir(), 'faf-r8-'));
+    const md = renderGeminiMd(enrichFromRepo(dir, RUST));
+    expect(md).toContain('cargo clippy -- -D warnings');
+    expect(md).toContain('cargo test');
   });
 
   test('publish is never in the setup block (Ask first)', () => {
