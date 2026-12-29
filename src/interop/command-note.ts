@@ -26,6 +26,8 @@
  * reader would try to run.
  */
 
+import type { FafData } from '../core/types.js';
+
 /** The separator a command value uses to carry its note. */
 export const NOTE_SEPARATOR = ' — ';
 
@@ -56,4 +58,15 @@ export function splitCommandNote(value: unknown): CommandAndNote {
 /** The command alone — for prose and for authors that show no comments. */
 export function commandOnly(value: unknown): string {
   return splitCommandNote(value).cmd;
+}
+
+/** The commands a .faf declares: its top-level `commands` block, or, when
+ *  it has none, the legacy `instant_context.commands` older files keep them
+ *  in (rust-faf-mcp, R8). The whole top-level block wins, so a migrated
+ *  file's leftover legacy commands never come back. Values as written. */
+export function declaredCommands(data: FafData): Record<string, string> {
+  const block = (v: unknown): v is Record<string, string> => typeof v === 'object' && v !== null && !Array.isArray(v);
+  if (block(data.commands)) {return data.commands;}
+  const instant = (data.instant_context as { commands?: unknown } | undefined)?.commands;
+  return block(instant) ? instant : {};
 }

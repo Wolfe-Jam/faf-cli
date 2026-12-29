@@ -4,7 +4,7 @@ import { FAF_CONTEXT_FILES } from '../core/safe-write.js';
 import { fafMetaTag } from './claude.js';
 import { injectFafBlock } from './inject.js';
 import { asWrittenData, filled, notSlotIgnored, sixWsFilled, slotLabel } from './labels.js';
-import { splitCommandNote } from './command-note.js';
+import { declaredCommands, splitCommandNote } from './command-note.js';
 
 /** A value carrying real content — non-empty, not slotignored, non-empty array. */
 const present = (v: unknown): boolean =>
@@ -26,7 +26,8 @@ export function renderGeminiMd(data: FafData, factsRef = 'project.faf'): string 
   const lines: string[] = [];
 
   const instant = data.instant_context as { key_files?: string[] } | undefined;
-  const commands = data.commands;
+  // The top-level block, or the legacy instant_context.commands (R8).
+  const commands = declaredCommands(data);
   const keyFiles = data.key_files ?? instant?.key_files;
 
   const entries = commands ? Object.entries(commands).filter(([, v]) => present(v)) : [];
