@@ -83,6 +83,40 @@ interface FoundFormat {
   priority: number;
   frameworks: string[];
   fileName?: string; // set for the config-file layer (real files on disk)
+  /** Source files behind it (extension layer): more files win a tie. */
+  files?: number;
+}
+
+/**
+ * File names that mean different things in different projects. Each counts
+ * only when its content (or the file beside it) proves the stack the
+ * knowledge base names; otherwise it asserts nothing. An honest empty beats a
+ * wrong fact: `.nvmrc` wrote `runtime: Node.js` on a Rails app, Heroku's
+ * `app.json` wrote React Native, and generic YAML wrote a cloud host.
+ */
+const CONFIRMED_BY: Record<string, (dir: string, text: string) => boolean> = {
+  '.nvmrc': (dir) => repoFileExists(dir, 'package.json'),
+  // Expo's app.json has a top-level `expo` key; Heroku's has none.
+  'app.json': (_dir, text) => {
+    try {
+      const j = JSON.parse(text) as unknown;
+      return typeof j === 'object' && j !== null && !Array.isArray(j) && 'expo' in j;
+    } catch {
+      return false;
+    }
+  },
+  // Google App Engine: a top-level `runtime:`.
+  'app.yaml': (_dir, text) => /^runtime:\s*\S/m.test(text),
+  // Helm: values.yaml beside a Chart.yaml.
+  'values.yaml': (dir) => repoFileExists(dir, 'Chart.yaml'),
+  // AWS SAM / CloudFormation: the template's own markers.
+  'template.yaml': (_dir, text) => /AWSTemplateFormatVersion|AWS::Serverless/.test(text),
+  // Ansible: a play names its hosts.
+  'playbook.yml': (_dir, text) => /^\s*-?\s*hosts:/m.test(text),
+};
+
+function repoFileExists(dir: string, name: string): boolean {
+  return statRepoFile(dir, name)?.isFile() === true;
 }
 
 /** slot-family → display category (first match wins; deterministic). */
@@ -390,6 +424,8 @@ function scanConfigFiles(projectDir: string): FoundFormat[] {
         continue;
       }
     }
+    const confirm = CONFIRMED_BY[f];
+    if (confirm && !confirm(cur, readRepoFile(cur, f) ?? '')) {continue;}
     found.push({ slots: (k.slots as Record<string, string>) || {}, priority: k.priority, frameworks: k.frameworks, fileName: f });
   }
   return found;
@@ -400,10 +436,10 @@ function scanConfigFiles(projectDir: string): FoundFormat[] {
  *  come from config files, Layer 1A). */
 function scanExtensions(projectDir: string): FoundFormat[] {
   const found: FoundFormat[] = [];
-  for (const ext of withRepoRoot(projectDir, () => collectExtensions(projectDir, 2, { count: 0 }))) {
+  for (const [ext, files] of withRepoRoot(projectDir, () => collectExtensions(projectDir, 2, { count: 0 }))) {
     const k = KNOWLEDGE_BASE[`*${ext}`];
     const lang = (k?.slots as Record<string, string> | undefined)?.mainLanguage;
-    if (lang) {found.push({ slots: { mainLanguage: lang }, priority: k.priority, frameworks: k.frameworks });}
+    if (lang) {found.push({ slots: { mainLanguage: lang }, priority: k.priority, frameworks: k.frameworks, files });}
   }
   return found;
 }
@@ -412,18 +448,27 @@ function scanExtensions(projectDir: string): FoundFormat[] {
 export function turboCatScan(projectDir: string): TurboCatResult {
   const found = [...scanConfigFiles(projectDir), ...scanExtensions(projectDir)];
 
-  // Analyze — highest priority wins each slot (deterministic, order-independent).
+  // Analyze — highest priority wins each slot. A tie goes to the value with
+  // more source files behind it, then to the first by name: never to the
+  // order the file system lists entries in (node and bun list them apart).
   // Skip ambiguous multi-option hints (e.g. "npm/yarn/pnpm") — only confident
   // single values fill; v6's specific detection handles the rest.
   const slotFills: Record<string, string> = {};
-  const slotPrio: Record<string, number> = {};
+  const slotRank: Record<string, [priority: number, files: number]> = {};
   const fw = new Set<string>();
+  const beats = (p: number, n: number, val: string, slot: string): boolean => {
+    if (!(slot in slotFills)) {return true;}
+    const [bp, bn] = slotRank[slot];
+    if (p !== bp) {return p > bp;}
+    if (n !== bn) {return n > bn;}
+    return val.localeCompare(slotFills[slot]) < 0;
+  };
   for (const item of found) {
     item.frameworks.forEach((f) => fw.add(f));
     for (const [slot, val] of Object.entries(item.slots)) {
-      if (val && !val.includes('/') && (!(slot in slotFills) || item.priority > slotPrio[slot])) {
+      if (val && !val.includes('/') && beats(item.priority, item.files ?? 0, val, slot)) {
         slotFills[slot] = val;
-        slotPrio[slot] = item.priority;
+        slotRank[slot] = [item.priority, item.files ?? 0];
       }
     }
   }
@@ -467,8 +512,9 @@ export function turboCatSlots(projectDir: string): { project?: Record<string, st
   return out;
 }
 
-function collectExtensions(dir: string, depth: number, budget: { count: number }): Set<string> {
-  const exts = new Set<string>();
+/** Source files by extension (ext → how many), within the depth and budget. */
+function collectExtensions(dir: string, depth: number, budget: { count: number }): Map<string, number> {
+  const exts = new Map<string, number>();
   if (depth < 0 || budget.count > 400) {return exts;}
   const entries = readRepoDir(dir);
   if (!entries) {return exts;}
@@ -476,11 +522,11 @@ function collectExtensions(dir: string, depth: number, budget: { count: number }
     if (budget.count++ > 400) {break;}
     if (!e.isDirectory()) {
       const ext = extname(e.name);
-      if (SCAN_EXTS.has(ext)) {exts.add(ext);}
+      if (SCAN_EXTS.has(ext)) {exts.set(ext, (exts.get(ext) ?? 0) + 1);}
       continue;
     }
     if (IGNORE.has(e.name) || e.name.startsWith('.')) {continue;}
-    for (const x of collectExtensions(join(dir, e.name), depth - 1, budget)) {exts.add(x);}
+    for (const [x, n] of collectExtensions(join(dir, e.name), depth - 1, budget)) {exts.set(x, (exts.get(x) ?? 0) + n);}
   }
   return exts;
 }
