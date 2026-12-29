@@ -125,7 +125,8 @@ function parseJson(text: string): unknown {
   try { return JSON.parse(text) as unknown; } catch { return undefined; }
 }
 function parseYamlSafe(text: string): unknown {
-  try { return parseYaml(text) as unknown; } catch { return undefined; }
+  // Silent: a playbook's !vault / !unsafe tags must not print parser warnings.
+  try { return parseYaml(text, { logLevel: 'silent' }) as unknown; } catch { return undefined; }
 }
 
 function repoFileExists(dir: string, name: string): boolean {

@@ -149,3 +149,24 @@ describe('BRAKE: more name-only facts (review of #366)', () => {
     expect(fills({ 'app.json': '{"name":"x","expo":false}' }).framework).toBeUndefined();
   });
 });
+
+describe('BRAKE: confirm pass on #366', () => {
+  test('a playbook with !vault and !unsafe tags prints no parser warning', () => {
+    const spy = spyOn(process, 'emitWarning');
+    try {
+      const f = fills({ 'playbook.yml': '- hosts: web\n  vars:\n    pw: !vault |\n      $ANSIBLE_VAULT;1.1;AES256\n      6162\n    raw: !unsafe "{{ x }}"\n  tasks: []\n' });
+      expect(f.cicd).toBe('Ansible');
+      expect(spy).not.toHaveBeenCalled();
+    } finally { spy.mockRestore(); }
+  });
+  test('project.faf gets no Django from a manage.py that is not Django', () => {
+    expect(stack({ 'manage.py': 'print("manage the farm")\n' }).backend).not.toBe('Django');
+    expect(stack({
+      'manage.py': 'from flask.cli import FlaskGroup\nfrom app import app\ncli = FlaskGroup(app)\n',
+      'requirements.txt': 'flask\n', 'app.py': 'from flask import Flask\napp = Flask(__name__)\n',
+    }).backend).not.toBe('Django');
+  });
+  test('a real Django manage.py still gives Django', () => {
+    expect(stack({ 'manage.py': "import os\nos.environ.setdefault('DJANGO_SETTINGS_MODULE', 'site.settings')\nfrom django.core.management import execute_from_command_line\n" }).backend).toBe('Django');
+  });
+});

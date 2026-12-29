@@ -542,7 +542,7 @@ export function detectPythonProject(dir: string): PythonProject | null {
     appType = 'backend';
     framework = server[1];
     found = `${fileOf(server[0])} depends on ${server[0]}${entry ? ` + ${entry}` : ''} (Python backend)`;
-  } else if (entry === 'manage.py') {
+  } else if (entry === 'manage.py' && /\bdjango\b/i.test(readRepoFile(dir, 'manage.py') ?? '')) {
     appType = 'backend';
     framework = 'Django';
     found = 'manage.py (Django)';
