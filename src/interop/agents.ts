@@ -54,7 +54,9 @@ export function renderAgentsMd(data: FafData, factsRef = 'project.faf', repo?: R
   // Mutually exclusive so a key like `test:check` classifies ONCE (as a test).
   const testCmds = entries.filter(([k]) => /test/i.test(k));
   const lintCmds = entries.filter(([k]) => /lint|check/i.test(k) && !/test/i.test(k));
-  const setupRaw = entries.filter(([k]) => !/test|lint|check/i.test(k));
+  // Publish, release and deploy are "Ask first" (Guardrails): never in the
+  // setup block an agent runs.
+  const setupRaw = entries.filter(([k]) => !/test|lint|check|publish|release|deploy/i.test(k));
   // Stable setup order: install → build → dev → start → other (enrich merge order is nondeterministic)
   const setupRank = (k: string): number => {
     const n = k.toLowerCase();

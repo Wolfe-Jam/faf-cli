@@ -1,4 +1,3 @@
-import type { FafData } from '../core/types.js';
 /**
  * A command value may carry its own note: `cmd — note`.
  *
@@ -26,6 +25,8 @@ import type { FafData } from '../core/types.js';
  * leaks into the command itself — an authored `bun run build — clean…` that a
  * reader would try to run.
  */
+
+import type { FafData } from '../core/types.js';
 
 /** The separator a command value uses to carry its note. */
 export const NOTE_SEPARATOR = ' — ';
@@ -59,17 +60,13 @@ export function commandOnly(value: unknown): string {
   return splitCommandNote(value).cmd;
 }
 
-/** The commands a .faf declares: top-level `commands`, plus the legacy
- *  `instant_context.commands` older files keep them in (rust-faf-mcp, R8).
- *  A top-level key wins. Values that are not text are left out. */
+/** The commands a .faf declares: its top-level `commands` block, or, when
+ *  it has none, the legacy `instant_context.commands` older files keep them
+ *  in (rust-faf-mcp, R8). The whole top-level block wins, so a migrated
+ *  file's leftover legacy commands never come back. Values as written. */
 export function declaredCommands(data: FafData): Record<string, string> {
+  const block = (v: unknown): v is Record<string, string> => typeof v === 'object' && v !== null && !Array.isArray(v);
+  if (block(data.commands)) {return data.commands;}
   const instant = (data.instant_context as { commands?: unknown } | undefined)?.commands;
-  const out: Record<string, string> = {};
-  for (const src of [instant, data.commands]) {
-    if (!src || typeof src !== 'object' || Array.isArray(src)) {continue;}
-    for (const [k, v] of Object.entries(src as Record<string, unknown>)) {
-      if (typeof v === 'string') {out[k] = v;}
-    }
-  }
-  return out;
+  return block(instant) ? instant : {};
 }
