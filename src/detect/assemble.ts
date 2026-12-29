@@ -12,7 +12,8 @@ import { detectStack, detectStackWithFacts } from './stack.js';
 import { detectDatabase, narrowMcpType } from './database.js';
 import { runtimeBacked } from './scanner.js';
 import { interrogateRepo } from '../interrogate/index.js';
-import { turboCatSlots } from './turbo-cat.js';
+import { turboCatFill, type TiePick } from './turbo-cat.js';
+import { getNestedValue } from '../core/dot-path.js';
 import {
   APP_TYPE_ADDS,
   APP_TYPE_CATEGORIES,
@@ -44,9 +45,57 @@ export function assembleFreshFaf(dir: string): Record<string, unknown> {
   // The goal and the six W's are the human's: README prose and the
   // package.json description are suggestions (core/suggest.ts), confirmed in
   // `faf go` — never written here. The slots are left empty.
+  const hostingPick = preferDeployTarget(factLayer, detected, undefined);
   const seeded = fillEmpties(factLayer, blankIntent(detected));
   applySlotIgnore(seeded);
-  return fillEmpties(seeded, turboCatSlots(dir) as Record<string, unknown>);
+  const cat = turboCatFill(dir);
+  const out = fillEmpties(seeded, cat.slots as Record<string, unknown>);
+  return withTies(out, cat.ties, seeded, hostingPick);
+}
+
+/**
+ * Compose and a deploy target disagree on hosting (docker-compose.yml says
+ * Docker Compose, fly.toml says Fly.io): Compose is how the repo runs on a
+ * laptop, the deploy target is where it is hosted. The deploy target is
+ * picked and the slot flagged, so the person decides in `faf go`. Only when
+ * the slot is empty in `existing` (a slot with a value is never flagged).
+ * `facts` is changed in place.
+ */
+function preferDeployTarget(
+  facts: Record<string, unknown>,
+  detected: Record<string, unknown>,
+  existing: Record<string, unknown> | undefined,
+): TiePick | null {
+  const compose = getNestedValue(facts, 'stack.hosting');
+  const target = getNestedValue(detected, 'stack.hosting');
+  if (compose !== 'Docker Compose' || typeof target !== 'string' || isPlaceholder(target) || target === compose) {return null;}
+  if (existing && !isPlaceholder(getNestedValue(existing, 'stack.hosting'))) {return null;}
+  (facts.stack as Record<string, unknown>).hosting = target;
+  return { path: 'stack.hosting', picked: target, others: [compose] };
+}
+
+/**
+ * The ties `out` really carries: the slot was empty `before` Turbo-Cat's pick and
+ * holds the picked value now (a detector's own value, a slotignore or a value
+ * the file had is not a tie). They ride in `_meta.ties` for writeFaf, which
+ * notes them on the slot's line; `faf go` asks. A file with a `_meta` of its
+ * own gets none (that key is the person's).
+ */
+function withTies(
+  out: Record<string, unknown>,
+  ties: TiePick[],
+  before: Record<string, unknown>,
+  hostingPick: TiePick | null,
+  fileHasMeta = false,
+): Record<string, unknown> {
+  if (fileHasMeta) {return out;}
+  const real = ties.filter(t => isPlaceholder(getNestedValue(before, t.path)) && getNestedValue(out, t.path) === t.picked);
+  // The hosting pick was checked against the file before it was made.
+  if (hostingPick && getNestedValue(out, hostingPick.path) === hostingPick.picked) {real.unshift(hostingPick);}
+  if (real.length === 0) {return out;}
+  const meta = isMapping(out._meta) ? out._meta : {};
+  out._meta = { ...meta, ties: real };
+  return out;
 }
 
 /** A copy of `layer` with the goal and every six-W slot it carries set to
@@ -112,15 +161,18 @@ export function updateExistingFaf(dir: string, existing: Record<string, unknown>
   // Interrogated file-facts only: its goal / six-W prose is a suggestion
   // (core/suggest.ts) for `faf go`, never a fill.
   const { project: _prose, human_context: _sixWs, ...fileFacts } = interrogateRepo(dir);
+  const hostingPick = preferDeployTarget(fileFacts as Record<string, unknown>, detected, base);
   const withInterrogated = fillEmpties(base, fileFacts as Record<string, unknown>);
   const merged = fillEmpties(withInterrogated, blankIntent(detected));
-  const filled = narrowMcp(useFileSlotNames(fillEmpties(merged, turboCatSlots(dir) as Record<string, unknown>), base), base, dir, facts);
+  const cat = turboCatFill(dir);
+  const filled = narrowMcp(useFileSlotNames(fillEmpties(merged, cat.slots as Record<string, unknown>), base), base, dir, facts);
   const decided = scoredNamesInStep(appTypeIsFact(existing, base, detected)
     ? applyAppType(keepNotApplicable(filled, base), base, facts)
     : keepNotApplicable(filled, base), base);
+  const tied = withTies(decided, cat.ties, merged, hostingPick, '_meta' in base);
   // The result is the read `existing` came from, filled: writeFaf checks it
   // against that read, so an edit made while detection ran is never written over.
-  return markAsFill(carryFafSource(existing, decided));
+  return markAsFill(carryFafSource(existing, tied));
 }
 
 /** The database slot's value when it may narrow `mcp`: not a framework found
