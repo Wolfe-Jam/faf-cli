@@ -132,9 +132,10 @@ export const FRAMEWORKS: FrameworkSignature[] = [
   { name: 'Koa', slug: 'koa', category: 'backend', signals: [
     { type: 'dependency', key: 'koa' },
   ]},
+  // Content-aware — a manage.py or settings.py of any other kind is not Django.
   { name: 'Django', slug: 'django', category: 'backend', signals: [
-    { type: 'file', pattern: 'manage.py' },
-    { type: 'file', pattern: 'settings.py' },
+    { type: 'content', pattern: 'manage.py', key: 'django' },
+    { type: 'content', pattern: 'settings.py', key: 'django' },
   ]},
   // Content-aware — app.py/main.py alone ≠ Flask/FastAPI (generic entry-point
   // filenames; same false-positive shape as the Rails/Spring/Vapor kill lines
