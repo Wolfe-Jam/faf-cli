@@ -17,6 +17,7 @@
 
 import type { Dirent } from 'fs';
 import { join, extname, resolve } from 'path';
+import { parse as parseYaml } from 'yaml';
 import { readRepoDir, readRepoFile, statRepoFile, withRepoRoot } from '../core/safe-write.js';
 import { KNOWLEDGE_BASE } from './turbo-cat-knowledge.js';
 import { primaryPython, pythonRuntime, type PythonProject } from './python.js';
@@ -96,24 +97,36 @@ interface FoundFormat {
  */
 const CONFIRMED_BY: Record<string, (dir: string, text: string) => boolean> = {
   '.nvmrc': (dir) => repoFileExists(dir, 'package.json'),
-  // Expo's app.json has a top-level `expo` key; Heroku's has none.
+  // Expo's app.json has a top-level `expo` object; Heroku's has none.
   'app.json': (_dir, text) => {
-    try {
-      const j = JSON.parse(text) as unknown;
-      return typeof j === 'object' && j !== null && !Array.isArray(j) && 'expo' in j;
-    } catch {
-      return false;
-    }
+    const j = parseJson(text);
+    return isObject(j) && isObject(j.expo);
   },
   // Google App Engine: a top-level `runtime:`.
   'app.yaml': (_dir, text) => /^runtime:\s*\S/m.test(text),
   // Helm: values.yaml beside a Chart.yaml.
   'values.yaml': (dir) => repoFileExists(dir, 'Chart.yaml'),
-  // AWS SAM / CloudFormation: the template's own markers.
-  'template.yaml': (_dir, text) => /AWSTemplateFormatVersion|AWS::Serverless/.test(text),
-  // Ansible: a play names its hosts.
-  'playbook.yml': (_dir, text) => /^\s*-?\s*hosts:/m.test(text),
+  // AWS SAM / CloudFormation: the template's own top-level keys (a comment doesn't count).
+  'template.yaml': (_dir, text) =>
+    /^AWSTemplateFormatVersion:/m.test(text) || /^Transform:.*AWS::Serverless/m.test(text),
+  // Ansible: a top-level list of plays, one naming its hosts.
+  'playbook.yml': (_dir, text) => {
+    const doc = parseYamlSafe(text);
+    return Array.isArray(doc) && doc.some((play) => isObject(play) && 'hosts' in play);
+  },
+  // Django: manage.py names Django (a Flask or plain script of that name doesn't).
+  'manage.py': (_dir, text) => /\bdjango\b/i.test(text),
 };
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+function parseJson(text: string): unknown {
+  try { return JSON.parse(text) as unknown; } catch { return undefined; }
+}
+function parseYamlSafe(text: string): unknown {
+  try { return parseYaml(text) as unknown; } catch { return undefined; }
+}
 
 function repoFileExists(dir: string, name: string): boolean {
   return statRepoFile(dir, name)?.isFile() === true;
@@ -203,7 +216,7 @@ function scanConfigFiles(projectDir: string): FoundFormat[] {
   const jvmDirsDone = new Set<string>();
   /** One Python classification per directory (pyproject + requirements would double-fire). */
   let python: PythonProject | null | undefined;
-  const entries = readRepoDir(cur);
+  const entries = sortedDir(cur);
   if (!entries) {return found;}
   for (const e of entries) {
     const f = e.name;
@@ -436,11 +449,22 @@ function scanConfigFiles(projectDir: string): FoundFormat[] {
  *  come from config files, Layer 1A). */
 function scanExtensions(projectDir: string): FoundFormat[] {
   const found: FoundFormat[] = [];
+  // Count per language, not per extension: .ts and .tsx are one TypeScript.
+  const byLang = new Map<string, FoundFormat>();
   for (const [ext, files] of withRepoRoot(projectDir, () => collectExtensions(projectDir, 2, { count: 0 }))) {
     const k = KNOWLEDGE_BASE[`*${ext}`];
     const lang = (k?.slots as Record<string, string> | undefined)?.mainLanguage;
-    if (lang) {found.push({ slots: { mainLanguage: lang }, priority: k.priority, frameworks: k.frameworks, files });}
+    if (!lang) {continue;}
+    const had = byLang.get(lang);
+    if (had) {
+      had.files = (had.files ?? 0) + files;
+      had.priority = Math.max(had.priority, k.priority);
+      for (const f of k.frameworks) {if (!had.frameworks.includes(f)) {had.frameworks.push(f);}}
+    } else {
+      byLang.set(lang, { slots: { mainLanguage: lang }, priority: k.priority, frameworks: [...k.frameworks], files });
+    }
   }
+  found.push(...byLang.values());
   return found;
 }
 
@@ -461,7 +485,7 @@ export function turboCatScan(projectDir: string): TurboCatResult {
     const [bp, bn] = slotRank[slot];
     if (p !== bp) {return p > bp;}
     if (n !== bn) {return n > bn;}
-    return val.localeCompare(slotFills[slot]) < 0;
+    return val < slotFills[slot]; // code-point order: the same on every machine
   };
   for (const item of found) {
     item.frameworks.forEach((f) => fw.add(f));
@@ -486,7 +510,7 @@ export function turboCatScan(projectDir: string): TurboCatResult {
     }
   }
   const discoveredFormats = [...seen.values()].sort(
-    (a, b) => b.priority - a.priority || a.fileName.localeCompare(b.fileName),
+    (a, b) => b.priority - a.priority || (a.fileName < b.fileName ? -1 : a.fileName > b.fileName ? 1 : 0),
   );
 
   // Deterministic stack signature: language + framework, lowercased, dash-joined.
@@ -512,11 +536,19 @@ export function turboCatSlots(projectDir: string): { project?: Record<string, st
   return out;
 }
 
+/** A directory's entries by name (code-point order): the scan budget, the
+ *  first-found JVM file and the format list never depend on the order the
+ *  file system lists entries in (node and bun list them apart). */
+function sortedDir(dir: string): Dirent[] | null {
+  const entries = readRepoDir(dir);
+  return entries ? [...entries].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) : null;
+}
+
 /** Source files by extension (ext → how many), within the depth and budget. */
 function collectExtensions(dir: string, depth: number, budget: { count: number }): Map<string, number> {
   const exts = new Map<string, number>();
   if (depth < 0 || budget.count > 400) {return exts;}
-  const entries = readRepoDir(dir);
+  const entries = sortedDir(dir);
   if (!entries) {return exts;}
   for (const e of entries) {
     if (budget.count++ > 400) {break;}
