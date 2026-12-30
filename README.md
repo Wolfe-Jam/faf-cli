@@ -18,9 +18,9 @@ The context every AI coding agent reads — authored from your repo's real stack
 
 One IANA-registered `.faf` file ([`application/vnd.faf+yaml`](https://www.iana.org/assignments/media-types/application/vnd.faf+yaml)) becomes `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and `.cursorrules`. Detected, scored and versioned with your code.
 
-![npx faf-cli auto writes project.faf on a fresh repo, npx faf-cli export --agents writes AGENTS.md, and the top of that AGENTS.md is shown](https://raw.githubusercontent.com/Wolfe-Jam/faf-cli/main/demos/faf-hero.gif)
+![Type faf. That's it. bunx faf runs on a fresh repo, writes project.faf at 47%, offers to take it to 100%, the answers fast-forward to Trophy 100%, then faf defines context](https://raw.githubusercontent.com/Wolfe-Jam/faf-cli/main/demos/one-word-fused.gif)
 
-<sub>A real run on a fresh repo: <code>npx faf-cli auto</code>, then <code>npx faf-cli export --agents</code>, then the AGENTS.md it wrote (<a href="./demos/faf-hero.tape">tape</a>, recorded with <a href="https://github.com/charmbracelet/vhs">VHS</a>).</sub>
+<sub>This is a real repo, showing real scores: <a href="https://github.com/Wolfe-Jam/acme-orders">Wolfe-Jam/acme-orders</a>. A run of <code>bunx faf</code> recorded with faf-cli 8.19.0, with the answers played at 4× (<a href="./demos/one-word-fused.tape">tape</a>, made with <a href="https://github.com/charmbracelet/vhs">VHS</a>).</sub>
 
 </div>
 
