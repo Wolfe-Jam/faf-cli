@@ -160,6 +160,14 @@ valid ~/demo-api/project.faf
 $ faf check --strict   # fails the build below 100%
 ```
 
+`--facts` tests the facts against the repo: it detects the repo afresh, in memory, and prints one line per fact. A fact matches, is a question (the repo shows something else, or a key file isn't there), isn't checked (nothing detected to compare with), or is one only a person can confirm (the goal and six W's). Nothing is written and the score doesn't change. A mismatch warns (exit 0); `--fail-on-mismatch` exits 1; `--json` prints the same result.
+
+```bash
+$ faf check --facts
+  ! stack.cicd             CircleCI  repo shows GitHub Actions
+  ✓ commands.build         npm run build  matches
+```
+
 ### Are the context files in sync? `faf drift`
 
 Compares `project.faf` with the files written from it.

@@ -1,5 +1,5 @@
 <!-- faf: faf-cli | TypeScript | cli | CLI for the .faf format — IANA-registered AI context that versions with your code -->
-<!-- faf: doc=changelog | latest=v8.19.0 | canonical=project.faf | family=FAF -->
+<!-- faf: doc=changelog | latest=v8.20.0 | canonical=project.faf | family=FAF -->
 
 # Changelog
 
@@ -9,6 +9,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [8.20.0] - 2026-12-30 — The Facts Edition
+
+`faf check --facts` tests project.faf against the repo: each fact matches, is a question for you, or is one only you can confirm.
+
+### Added
+
+- **`faf check --facts`** ([#370](https://github.com/Wolfe-Jam/faf-cli/pull/370)). A project.faf can score 100% and still say Python in a TypeScript repo: the score counts filled slots, not true ones. `--facts` detects the repo afresh, in memory, and compares it with the file, one line per fact:
+  - **matches** — the file and the repo agree, in whole words (`Bun (bun build) + tsc` matches `Bun`; `JavaScript` never matches `Java`).
+  - **a question** — the repo shows something else, or a key file isn't there. Detection can be wrong, so it asks; change a fact with `faf edit`.
+  - **not checked** — detection found nothing to compare with.
+  - **only a person can confirm** — the goal and the six W's.
+
+  It compares the stack slots, the project type, `tech_stack` (against the dependencies the manifests declare), `commands` (in the repo's own package manager, or the script's body) and `key_files`. It writes nothing and the score doesn't change. A mismatch warns (exit 0); `--fail-on-mismatch` exits 1 for CI; `--json` prints the same result; `--strict` still means "require 100%".
 
 ## [8.19.0] - 2026-12-29 — The One Word Edition
 
