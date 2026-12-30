@@ -1,7 +1,7 @@
 # The README GIF (demos/one-word-fused.gif): the terminal part is this real run of faf-cli 8.19.0.
 # Demo repo: https://github.com/Wolfe-Jam/acme-orders, at /tmp/acme-orders, without its project.faf and .faf-dna.
 # Recorded before its README, LICENSE and src/server.js were added; a fresh run on the repo scores the same 47%.
-# The frames go into a film page that adds the release card, the 4x fast-forward with its score counter, and the finale.
+# The frames go into a film page that adds the card (no version on it), the 4x fast-forward with its score counter, and the finale.
 Output "one-word-fused/"
 Set Width 1200
 Set Height 630
