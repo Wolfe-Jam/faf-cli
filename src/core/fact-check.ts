@@ -116,6 +116,9 @@ export function declaredDependencies(dir: string): string[] {
   for (const block of pyproject.matchAll(/dependencies\s*=\s*\[([\s\S]*?)\]/g)) {
     for (const m of block[1].matchAll(/["']([A-Za-z0-9][A-Za-z0-9._-]*)/g)) {out.add(m[1]);}
   }
+  for (const sec of pyproject.matchAll(/^\[project\.optional-dependencies\]([\s\S]*?)(?=^\[|$(?![\s\S]))/gm)) {
+    for (const m of sec[1].matchAll(/["']([A-Za-z0-9][A-Za-z0-9._-]*)/g)) {out.add(m[1]);}
+  }
   for (const sec of pyproject.matchAll(/^\[tool\.poetry\.(?:dev-)?dependencies\]([\s\S]*?)(?=^\[|$(?![\s\S]))/gm)) {
     for (const m of sec[1].matchAll(/^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*=/gm)) {out.add(m[1]);}
   }
@@ -130,11 +133,14 @@ export function declaredDependencies(dir: string): string[] {
   return [...out];
 }
 
-/** The ways a repo can run its `name` script: `<pm> run name`, `<pm> name`
- *  (npm only for test and start), and the script's own body. */
-function commandForms(name: string, scripts: Record<string, unknown>): string[] {
+/** The ways this repo runs its `name` script, with the package manager
+ *  detection found (`detected` starts with it): `<pm> run name`, `<pm> name`
+ *  (npm only for test and start), and the script's own body. Another
+ *  manager's form is not this repo's command. */
+function commandForms(name: string, detected: string, scripts: Record<string, unknown>): string[] {
+  const pm = PMS.find(p => detected.startsWith(`${p} `));
   const forms: string[] = [];
-  for (const pm of PMS) {
+  if (pm) {
     forms.push(`${pm} run ${name}`);
     if (pm !== 'npm' || name === 'test' || name === 'start') {forms.push(`${pm} ${name}`);}
   }
@@ -177,17 +183,20 @@ export function checkFacts(data: FafData, dir: string): FactReport {
   const stackList = Array.isArray(file.tech_stack) ? file.tech_stack : [];
   const seen = [
     ...(Array.isArray(fresh.tech_stack) ? fresh.tech_stack : []),
-    ...declaredDependencies(dir),
     ...Object.values((fresh.stack ?? {}) as Record<string, unknown>),
     freshProject.main_language,
   ].map(asText).filter((v): v is string => v !== null);
+  const deps = declaredDependencies(dir);
   for (const entry of stackList) {
     const value = asText(entry);
     if (value === null) {continue;}
-    const hit = seen.find(s => sameFact(value, s));
+    // A declared dependency counts by its whole name (React is not
+    // eslint-plugin-react); detection's own values by whole words.
+    const dep = deps.find(d => d.toLowerCase() === value.toLowerCase());
+    const hit = dep ?? seen.find(s => sameFact(value, s));
     facts.push(hit
       ? { path: 'tech_stack', status: 'match', value, detected: hit }
-      : seen.length === 0
+      : seen.length === 0 && deps.length === 0
         ? { path: 'tech_stack', status: 'not-checked', value }
         : { path: 'tech_stack', status: 'question', value, note: 'not detected in the repo' });
   }
@@ -203,7 +212,9 @@ export function checkFacts(data: FafData, dir: string): FactReport {
       if (value === null) {continue;}
       const detected = asText(freshCommands[name]);
       const row = compare(`commands.${name}`, value, detected);
-      if (row.status === 'question' && commandForms(name, scripts).some(form => sameFact(value, form))) {
+      // The file's value holds the whole command (annotations after it are fine).
+      if (row.status === 'question' && detected !== null
+        && commandForms(name, detected, scripts).some(form => containsRun(words(value), words(form)))) {
         row.status = 'match';
       }
       facts.push(row);

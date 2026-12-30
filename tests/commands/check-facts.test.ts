@@ -172,6 +172,32 @@ describe('BRAKE: check --facts', () => {
     expect(questions(facts(dir, CORRECT.replace('build: npm run build', 'build: make all')))).toEqual(['commands.build=make all']);
   });
 
+  test('another package manager\'s command is a question, not a match', () => {
+    const yaml = CORRECT.replace('build: npm run build', 'build: yarn build').replace('test: npm run test', 'test: pnpm test');
+    expect(questions(facts(dir, yaml)).sort()).toEqual(['commands.build=yarn build', 'commands.test=pnpm test']);
+  });
+
+  test('one word from a script body is not the command', () => {
+    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf-8'));
+    pkg.scripts.build = 'tsc -p tsconfig.build.json';
+    writeFileSync(join(dir, 'package.json'), JSON.stringify(pkg));
+    expect(questions(facts(dir, CORRECT.replace('build: npm run build', 'build: tsc')))).toEqual(['commands.build=tsc']);
+  });
+
+  test('a tech_stack entry matches a dependency by its whole name only', () => {
+    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf-8'));
+    pkg.devDependencies = { typescript: '5', 'eslint-plugin-react': '7', '@types/pg': '8', 'js-yaml': '4' };
+    writeFileSync(join(dir, 'package.json'), JSON.stringify(pkg));
+    const yaml = CORRECT.replace('  - ajv-formats', '  - ajv-formats\n  - React\n  - pg\n  - JavaScript');
+    expect(questions(facts(dir, yaml)).sort()).toEqual(['tech_stack=JavaScript', 'tech_stack=React', 'tech_stack=pg']);
+  });
+
+  test('pyproject optional dependencies count', () => {
+    writeFileSync(join(dir, 'pyproject.toml'), '[project]\nname = "x"\n\n[project.optional-dependencies]\ndev = ["pytest>=8", "ruff"]\n');
+    const yaml = CORRECT.replace('  - ajv-formats', '  - ajv-formats\n  - pytest\n  - ruff');
+    expect(questions(facts(dir, yaml))).toEqual([]);
+  });
+
   test('the project name is never compared: a display name is the person\'s choice', () => {
     const rows = facts(dir, CORRECT.replace('name: card-check', 'name: Card Check for MCP'));
     expect(rows.some(f => f.path === 'project.name')).toBe(false);
