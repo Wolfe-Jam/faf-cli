@@ -25,8 +25,10 @@ One IANA-registered `.faf` file ([`application/vnd.faf+yaml`](https://www.iana.o
 </div>
 
 ```bash
-bunx faf
+bunx faf@latest
 ```
+
+Tip: if you're on latest, just use `bunx faf`.
 
 `faf` alone writes `project.faf` from the repo and scores it. Then `bunx faf-cli export` writes `AGENTS.md` and the rest ([How it works](#how-it-works)).
 
@@ -82,7 +84,8 @@ No setup, no drift, no re-explaining.
 ## Install
 
 ```bash
-bunx faf                      # Bun — zero install, fastest path
+bunx faf@latest               # Bun — zero install, always the newest
+bunx faf                      # tip: if you're on latest, just use this
 npx faf                       # npm — works everywhere
 pnpm dlx faf                  # pnpm — zero install
 brew install wolfe-jam/faf/faf-cli && faf   # Homebrew (auto-taps)
@@ -133,7 +136,7 @@ Nelly greets you every time you run `faf`:
 | `faf taf setup` | Show the CI workflow that gives every run a Test Receipt (`--write` creates it): a test job with a read-only token, then a receipt job (JavaScript with Jest, Vitest or Bun; Python; Go; Rust; Java with Maven or Gradle; .NET) |
 | `faf taf receipts` | Your Test Receipts in the terminal, newest first |
 | `faf compile` / `decompile` | `.faf` → `.fafb` **v2** sealed brick; `decompile` shows sections as JSON |
-| `faf check` | Validate a `.faf` file |
+| `faf check` | Validate a `.faf` file; `--facts` tests its facts against the repo (read-only) |
 | `faf hash` | The facts hash of a `.faf`: `v1:<sha256>`, recomputable by anyone |
 | `faf show` | Render `project.faf` to a browsable HTML page |
 | `faf formats` | List supported stacks and formats |
@@ -154,22 +157,27 @@ faf memory etch "a durable fact" --id my-fact
 faf memory show
 ```
 
-### What's New in v8.19.0 — The One Word Edition
+### What's New in v8.20.0 — The Facts Edition
+
+**`faf check --facts` tests project.faf against the repo: each fact matches, is a question for you, or is one only you can confirm.**
+
+A project.faf can score 100% and still be wrong: the score counts filled slots, not true ones. `--facts` detects the repo afresh and compares ([#370](https://github.com/Wolfe-Jam/faf-cli/pull/370)):
+
+```
+$ faf check --facts
+  ! project.main_language  Python  repo shows TypeScript
+  ? human_context.who      People who run MCP servers, and anyone checking…  only a person can confirm
+  ! stack.cicd             CircleCI  repo shows GitHub Actions
+  ✓ commands.build         npm run build  matches
+```
+
+- **Read-only:** nothing is written and the score doesn't change. Change a fact with `faf edit`.
+- **A mismatch is a question:** detection can be wrong, so it asks. Same words spelled differently still match (`Bun (bun build) + tsc` = `Bun`); `JavaScript` never matches `Java`.
+- **For CI:** warns by default (exit 0); `--fail-on-mismatch` exits 1; `--json` prints the same result.
+
+#### v8.19.0 — The One Word Edition
 
 **Type `faf` in any project: it writes project.faf from the repo, scores it, and asks if you'd like to take it to 100%.**
-
-- **The interview, offered** ([#363](https://github.com/Wolfe-Jam/faf-cli/pull/363)): under 100%, `faf` asks "Would you like to take this project's context score to 100%? [Y/n]". Enter goes through the goal, the six W's and the stack slots, saving each answer as you give it. Only at a terminal: scripts, CI and AI agents are never asked.
-- **Ties, asked** ([#367](https://github.com/Wolfe-Jam/faf-cli/pull/367)): when two values have an equal claim on a slot (Compose and `fly.toml` on hosting), faf writes the more likely one and notes the other on the line; `faf go` asks you once.
-- **`faf` is `faf auto`** ([#360](https://github.com/Wolfe-Jam/faf-cli/pull/360)): `bunx faf` in a new project creates `project.faf` instead of ending in "project.faf not found". A script that only wants the score runs `faf score`, which writes nothing.
-- **Clojure** ([#353](https://github.com/Wolfe-Jam/faf-cli/pull/353)): `deps.edn` and `project.clj` read as Clojure: `backend`, `cli` or `library`.
-- **Servers with a JS frontend** ([#356](https://github.com/Wolfe-Jam/faf-cli/pull/356)): a Go, Ruby, JVM, .NET, Rust, Clojure or Python server reads in its own language, and as `fullstack` when it has a real frontend; the runtime follows the main language ([#355](https://github.com/Wolfe-Jam/faf-cli/pull/355)).
-- **Workspaces and MCP servers** ([#350](https://github.com/Wolfe-Jam/faf-cli/pull/350), [#352](https://github.com/Wolfe-Jam/faf-cli/pull/352), [#358](https://github.com/Wolfe-Jam/faf-cli/pull/358), [#359](https://github.com/Wolfe-Jam/faf-cli/pull/359), [#361](https://github.com/Wolfe-Jam/faf-cli/pull/361)): the workspace member that names the project is read; only runtime dependencies make an MCP server `mcp-database`.
-- **Stack facts need proof** ([#366](https://github.com/Wolfe-Jam/faf-cli/pull/366)): `.nvmrc`, `app.json`, `manage.py` and similar names count only when their content proves the stack, and the result no longer depends on file order. Commands kept under `instant_context` reach AGENTS.md and GEMINI.md ([#365](https://github.com/Wolfe-Jam/faf-cli/pull/365)).
-- **Nelly is redrawn** ([#362](https://github.com/Wolfe-Jam/faf-cli/pull/362)), and a refused folder's `cd` line names where to go ([#357](https://github.com/Wolfe-Jam/faf-cli/pull/357)).
-
-#### v8.18.0 — The Jira Edition
-
-**A Jira project gets its own app type, scored on its name, goal and six W's, and faf-cli's app-type table is public, so other tools read it instead of keeping a copy** ([#347](https://github.com/Wolfe-Jam/faf-cli/pull/347)).
 
 Earlier editions: [CHANGELOG.md](./CHANGELOG.md) · [Releases](https://github.com/Wolfe-Jam/faf-cli/releases)
 
@@ -232,6 +240,7 @@ For a specific agent: [Grok, xAI & Cursor 👀](docs/faf-cli-for-agents.md) · [
 
 Pivotal releases — full history in [CHANGELOG.md](./CHANGELOG.md):
 
+- **v8.20 — Facts** — `faf check --facts` tests project.faf against the repo: matches, questions, and what only a person can confirm.
 - **v8.19 — One Word** — `faf` alone writes and scores `project.faf`, then offers the interview to 100%; a tie is asked, not guessed; Clojure; servers with a JS frontend read as `fullstack`.
 - **v8.18 — Jira** — a `jira` app type for Jira projects with no code; the app-type table is public.
 - **v8.17 — MCP Variant** — `mcp` narrows to `mcp-stateless` or `mcp-database` from the facts; the app type owns the slots.
