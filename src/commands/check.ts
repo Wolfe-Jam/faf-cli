@@ -7,13 +7,25 @@ import * as kernel from '../wasm/kernel.js';
 import { scoreFafYaml } from '../core/scorer.js';
 import { displayScore } from '../ui/display.js';
 import { bold, dim, fafCyan } from '../ui/colors.js';
+import { checkFacts, type FactReport, type FactRow } from '../core/fact-check.js';
 
 export interface CheckOptions {
   strict?: boolean;
   verbose?: boolean;
+  /** Compare the file's facts with the repo (read-only). */
+  facts?: boolean;
+  /** With --facts: exit 1 when a fact doesn't match the repo. */
+  failOnMismatch?: boolean;
+  /** With --facts: print one JSON object instead of text. */
+  json?: boolean;
 }
 
 export function checkCommand(file?: string, options: CheckOptions = {}): void {
+  if ((options.json || options.failOnMismatch) && !options.facts) {
+    console.error(`Error: ${options.json ? '--json' : '--fail-on-mismatch'} needs --facts`);
+    process.exit(2);
+    return;
+  }
   const fafPath = file ?? findFafFile();
   if (!fafPath) {
     console.error("Error: project.faf not found\n\n  Run 'faf init' to create one.");
@@ -41,6 +53,11 @@ export function checkCommand(file?: string, options: CheckOptions = {}): void {
     process.exit(3);
   }
 
+  if (options.facts) {
+    factsReport(fafPath, data, yaml, options);
+    return;
+  }
+
   console.log(`${fafCyan('valid')} ${fafPath}`);
 
   // A key_files path that no longer exists is context that went stale: say
@@ -54,6 +71,49 @@ export function checkCommand(file?: string, options: CheckOptions = {}): void {
     console.log(dim('\n  --strict requires 100%'));
     process.exit(1);
   }
+}
+
+function factsReport(fafPath: string, data: FafData, yaml: string, options: CheckOptions): void {
+  const report = checkFacts(data, dirname(resolve(fafPath)));
+  const result = withKernel(fafPath, () => scoreFafYaml(yaml));
+  if (options.json) {
+    console.log(JSON.stringify({ file: fafPath, valid: true, score: result.score, ...report }, null, 2));
+  } else {
+    console.log(`${fafCyan('valid')} ${fafPath}`);
+    printFacts(report);
+    displayScore(result, fafPath, options.verbose);
+  }
+  if (options.strict && result.score < 100) {
+    if (!options.json) {console.log(dim('\n  --strict requires 100%'));}
+    process.exit(1);
+  }
+  if (options.failOnMismatch && report.counts.question > 0) {
+    if (!options.json) {console.log(dim('\n  --fail-on-mismatch: a fact does not match the repo'));}
+    process.exit(1);
+  }
+}
+
+const MARK: Record<FactRow['status'], string> = { match: '✓', question: '!', 'not-checked': '○', person: '?' };
+
+function factLine(f: FactRow): string {
+  switch (f.status) {
+    case 'match': return dim('matches');
+    case 'question': return f.detected !== undefined ? `${bold('repo shows')} ${f.detected}` : bold(f.note ?? 'check it');
+    case 'not-checked': return dim(f.note ? `not checked (${f.note})` : 'not checked');
+    case 'person': return dim('only a person can confirm');
+  }
+}
+
+function printFacts(report: FactReport): void {
+  const width = Math.min(28, Math.max(...report.facts.map(f => f.path.length), 0));
+  for (const f of report.facts) {
+    const value = f.value.length > 48 ? `${f.value.slice(0, 47)}…` : f.value;
+    const mark = f.status === 'question' ? bold(MARK[f.status]) : dim(MARK[f.status]);
+    console.log(`  ${mark} ${f.path.padEnd(width)}  ${value}  ${factLine(f)}`);
+  }
+  const c = report.counts;
+  console.log(`\n  ${c.match} match · ${bold(String(c.question))} to check · ${c['not-checked']} not checked · ${c.person} only a person can confirm`);
+  if (c.question > 0) {console.log(dim('  A mismatch is a question: detection can be wrong. Change a fact with faf edit.'));}
 }
 
 function printKeyFiles(paths: KeyFilesCheck): void {

@@ -288,6 +288,9 @@ program
   .description('Validate .faf file')
   .option('--strict', 'Require 100% score')
   .option('--verbose', 'Show slot breakdown')
+  .option('--facts', 'Compare the facts with the repo (read-only; the score is unchanged)')
+  .option('--fail-on-mismatch', 'With --facts: exit 1 when a fact does not match the repo')
+  .option('--json', 'With --facts: print the result as JSON')
   .action((file, options) => checkCommand(file, options));
 
 program
