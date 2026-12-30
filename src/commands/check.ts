@@ -21,6 +21,11 @@ export interface CheckOptions {
 }
 
 export function checkCommand(file?: string, options: CheckOptions = {}): void {
+  if ((options.json || options.failOnMismatch) && !options.facts) {
+    console.error(`Error: ${options.json ? '--json' : '--fail-on-mismatch'} needs --facts`);
+    process.exit(2);
+    return;
+  }
   const fafPath = file ?? findFafFile();
   if (!fafPath) {
     console.error("Error: project.faf not found\n\n  Run 'faf init' to create one.");

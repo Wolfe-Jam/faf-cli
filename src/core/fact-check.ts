@@ -12,6 +12,8 @@
  *   person      the goal and the six W's: only a person can confirm them
  */
 
+import { existsSync, readFileSync } from 'fs';
+import { join } from 'path';
 import { checkKeyFiles } from '../commands/check.js';
 import { assembleFreshFaf } from '../detect/assemble.js';
 import { SLOTS, SLOTIGNORED, isPlaceholder, readSlotValue } from './slots.js';
@@ -36,11 +38,18 @@ export interface FactReport {
   counts: Record<FactStatus, number>;
 }
 
-/** Lower-case words. `#` and `+` stay in a word (C#, C++); everything else
- *  splits, so "Node.js" is node + js and "Bun (bun build) + tsc" is
- *  bun bun build tsc. */
+/** Short forms that mean the same word. Kept short on purpose: a wrong
+ *  alias would hide a real mismatch. */
+const ALIASES: Record<string, string> = { ts: 'typescript', js: 'javascript', gh: 'github' };
+
+/** Lower-case words. `#` and `+` stay in a word after letters (C#, C++);
+ *  a version's `+` is dropped (3.10+ is 3 + 10); everything else splits, so
+ *  "Node.js" is node + js and "Bun (bun build) + tsc" is bun bun build tsc. */
 export function words(value: string): string[] {
-  return value.toLowerCase().split(/[^a-z0-9#+]+/).filter(w => w && w !== '+');
+  return value.toLowerCase().split(/[^a-z0-9#+]+/)
+    .map(w => (/^[0-9]+[+#]+$/.test(w) ? w.replace(/[+#]+$/, '') : w))
+    .filter(w => w && !/^[+#]+$/.test(w))
+    .map(w => ALIASES[w] ?? w);
 }
 
 function containsRun(hay: string[], needle: string[]): boolean {
@@ -80,6 +89,60 @@ function compare(path: string, fileValue: string, detected: string | null): Fact
   return { path, status: 'question', value: fileValue, detected };
 }
 
+const PMS = ['npm', 'pnpm', 'yarn', 'bun'];
+
+function readJson(path: string): Record<string, unknown> {
+  try { return JSON.parse(readFileSync(path, 'utf-8')) as Record<string, unknown>; } catch { return {}; }
+}
+
+function readText(path: string): string {
+  try { return existsSync(path) ? readFileSync(path, 'utf-8') : ''; } catch { return ''; }
+}
+
+/** The dependency names the repo's manifests declare: package.json (every
+ *  dependency field), pyproject.toml, requirements.txt, Cargo.toml, go.mod.
+ *  Detection's tech_stack lists only a few of them. */
+export function declaredDependencies(dir: string): string[] {
+  const out = new Set<string>();
+  const pkg = readJson(join(dir, 'package.json'));
+  for (const field of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) {
+    const deps = pkg[field];
+    if (deps && typeof deps === 'object') {for (const name of Object.keys(deps)) {out.add(name);}}
+  }
+  const pyNames = (text: string) => {
+    for (const m of text.matchAll(/^\s*["']?([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*(?:[<>=!~;,"'@]|$)/gm)) {out.add(m[1]);}
+  };
+  const pyproject = readText(join(dir, 'pyproject.toml'));
+  for (const block of pyproject.matchAll(/dependencies\s*=\s*\[([\s\S]*?)\]/g)) {
+    for (const m of block[1].matchAll(/["']([A-Za-z0-9][A-Za-z0-9._-]*)/g)) {out.add(m[1]);}
+  }
+  for (const sec of pyproject.matchAll(/^\[tool\.poetry\.(?:dev-)?dependencies\]([\s\S]*?)(?=^\[|$(?![\s\S]))/gm)) {
+    for (const m of sec[1].matchAll(/^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*=/gm)) {out.add(m[1]);}
+  }
+  pyNames(readText(join(dir, 'requirements.txt')));
+  for (const sec of readText(join(dir, 'Cargo.toml')).matchAll(/^\[(?:dev-|build-)?dependencies\]([\s\S]*?)(?=^\[|$(?![\s\S]))/gm)) {
+    for (const m of sec[1].matchAll(/^\s*([A-Za-z0-9_-]+)\s*=/gm)) {out.add(m[1]);}
+  }
+  for (const m of readText(join(dir, 'go.mod')).matchAll(/^\s*(?:require\s+)?([a-z0-9.-]+\.[a-z]+\/[^\s]+)\s+v[0-9]/gm)) {
+    out.add(m[1]);
+    out.add(m[1].split('/').pop() as string);
+  }
+  return [...out];
+}
+
+/** The ways a repo can run its `name` script: `<pm> run name`, `<pm> name`
+ *  (npm only for test and start), and the script's own body. */
+function commandForms(name: string, scripts: Record<string, unknown>): string[] {
+  const forms: string[] = [];
+  for (const pm of PMS) {
+    forms.push(`${pm} run ${name}`);
+    if (pm !== 'npm' || name === 'test' || name === 'start') {forms.push(`${pm} ${name}`);}
+  }
+  const body = scripts[name];
+  if (typeof body === 'string' && body.trim()) {forms.push(body.trim());}
+  return forms;
+}
+
 function isHuman(path: string): boolean {
   return path === 'project.goal' || path.startsWith('human_context.');
 }
@@ -92,6 +155,8 @@ export function checkFacts(data: FafData, dir: string): FactReport {
 
   // The scored slots, in slot order. The goal and six W's are the person's.
   for (const slot of SLOTS) {
+    // The name is the person's choice (a display name is not wrong).
+    if (slot.path === 'project.name') {continue;}
     const value = asText(readSlotValue(file, slot));
     if (value === null) {continue;}
     if (isHuman(slot.path)) {
@@ -112,6 +177,7 @@ export function checkFacts(data: FafData, dir: string): FactReport {
   const stackList = Array.isArray(file.tech_stack) ? file.tech_stack : [];
   const seen = [
     ...(Array.isArray(fresh.tech_stack) ? fresh.tech_stack : []),
+    ...declaredDependencies(dir),
     ...Object.values((fresh.stack ?? {}) as Record<string, unknown>),
     freshProject.main_language,
   ].map(asText).filter((v): v is string => v !== null);
@@ -123,17 +189,24 @@ export function checkFacts(data: FafData, dir: string): FactReport {
       ? { path: 'tech_stack', status: 'match', value, detected: hit }
       : seen.length === 0
         ? { path: 'tech_stack', status: 'not-checked', value }
-        : { path: 'tech_stack', status: 'question', value, note: 'not found in the repo' });
+        : { path: 'tech_stack', status: 'question', value, note: 'not detected in the repo' });
   }
 
   // commands: compared by name; a command detection doesn't know is not checked.
   const commands = (file.commands ?? {}) as Record<string, unknown>;
   const freshCommands = (fresh.commands ?? {}) as Record<string, unknown>;
+  const pkgScripts = readJson(join(dir, 'package.json')).scripts;
+  const scripts = (pkgScripts && typeof pkgScripts === 'object' ? pkgScripts : {}) as Record<string, unknown>;
   if (commands && typeof commands === 'object' && !Array.isArray(commands)) {
     for (const [name, raw] of Object.entries(commands)) {
       const value = asText(raw);
       if (value === null) {continue;}
-      facts.push(compare(`commands.${name}`, value, asText(freshCommands[name])));
+      const detected = asText(freshCommands[name]);
+      const row = compare(`commands.${name}`, value, detected);
+      if (row.status === 'question' && commandForms(name, scripts).some(form => sameFact(value, form))) {
+        row.status = 'match';
+      }
+      facts.push(row);
     }
   }
 

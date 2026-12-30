@@ -142,6 +142,58 @@ describe('BRAKE: check --facts', () => {
     expect(lang?.detected).toBe('JavaScript');
   });
 
+  test('a declared dependency is never "not detected", however many there are', () => {
+    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf-8'));
+    pkg.dependencies = { ajv: '1', 'ajv-formats': '1', a1: '1', a2: '1', a3: '1', zod: '1', undici: '1' };
+    pkg.devDependencies = { typescript: '5', vitest: '1' };
+    writeFileSync(join(dir, 'package.json'), JSON.stringify(pkg));
+    const yaml = CORRECT.replace('  - ajv-formats', '  - ajv-formats\n  - zod\n  - undici\n  - vitest');
+    expect(questions(facts(dir, yaml))).toEqual([]);
+  });
+
+  test('Python dependencies count: pyproject.toml and requirements.txt', () => {
+    writeFileSync(join(dir, 'pyproject.toml'), '[project]\nname = "x"\ndependencies = [\n  "fastmcp>=2.0",\n  "claude-fafm-sdk==1.2",\n]\n');
+    writeFileSync(join(dir, 'requirements.txt'), 'httpx[http2]>=0.27\n');
+    const yaml = CORRECT.replace('  - ajv-formats', '  - ajv-formats\n  - FastMCP\n  - claude-fafm-sdk\n  - httpx');
+    expect(questions(facts(dir, yaml))).toEqual([]);
+  });
+
+  test('an entry detection never reports reads "not detected", a question not a verdict', () => {
+    const row = facts(dir, WRONG).find(f => f.value === 'django');
+    expect(row?.note).toBe('not detected in the repo');
+  });
+
+  test('the same command in another form matches: npm test, and the script body', () => {
+    const yaml = CORRECT.replace('build: npm run build', 'build: tsc').replace('test: npm run test', 'test: npm test');
+    expect(questions(facts(dir, yaml))).toEqual([]);
+  });
+
+  test('a command the scripts do not run is still a question', () => {
+    expect(questions(facts(dir, CORRECT.replace('build: npm run build', 'build: make all')))).toEqual(['commands.build=make all']);
+  });
+
+  test('the project name is never compared: a display name is the person\'s choice', () => {
+    const rows = facts(dir, CORRECT.replace('name: card-check', 'name: Card Check for MCP'));
+    expect(rows.some(f => f.path === 'project.name')).toBe(false);
+  });
+
+  test('--json or --fail-on-mismatch without --facts is an error (exit 2)', () => {
+    writeFileSync(join(dir, 'project.faf'), CORRECT);
+    const errSpy = spyOn(console, 'error').mockImplementation(() => {});
+    const logSpy = spyOn(console, 'log').mockImplementation(() => {});
+    const exitSpy = spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    checkCommand(join(dir, 'project.faf'), { json: true });
+    checkCommand(join(dir, 'project.faf'), { failOnMismatch: true });
+    const exits = exitSpy.mock.calls.map(c => c[0]);
+    const errs = errSpy.mock.calls.map(c => String(c[0])).join('\n');
+    errSpy.mockRestore();
+    logSpy.mockRestore();
+    exitSpy.mockRestore();
+    expect(exits).toEqual([2, 2]);
+    expect(errs).toContain('--json needs --facts');
+    expect(errs).toContain('--fail-on-mismatch needs --facts');
+  });
+
   test('nothing is written: project.faf, .faf-dna and git status are the same after a run', () => {
     writeFileSync(join(dir, 'project.faf'), WRONG);
     writeFileSync(join(dir, '.faf-dna'), 'birth: kept\n');
@@ -214,6 +266,13 @@ describe('ENGINE: sameFact matches whole words', () => {
     ['C#', 'C', false],
     ['CircleCI', 'GitHub Actions', false],
     ['pytest', 'npm run test', false],
+    ['Python 3.10+', 'Python >=3.10', true],
+    ['C++', 'C', false],
+    ['TS', 'TypeScript', true],
+    ['GH Actions', 'GitHub Actions', true],
+    ['JS', 'JavaScript', true],
+    ['JS', 'Java', false],
+    ['Svelte', 'SvelteKit', false],
   ])('%p vs %p → %p', (a, b, want) => {
     expect(sameFact(a, b)).toBe(want);
   });
