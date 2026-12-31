@@ -19,7 +19,7 @@
  * nothing: no lines. Reads the text only; nothing is written.
  */
 import { parseDocument } from 'yaml';
-import { SLOTS, SLOTIGNORED, appTypeUsesSlot, isTypedWords } from './slots.js';
+import { SLOTS, SLOTIGNORED, fileUsesSlot, isTypedWords } from './slots.js';
 import { isMapping } from './shape.js';
 import { typeIsFallback } from './typed-none.js';
 import type { ScoreResult } from './types.js';
@@ -58,10 +58,10 @@ function overrides(yaml: string, result: Pick<ScoreResult, 'slots'>): SlotOverri
   const type = data.project.type;
   // The slots the type counts, plus any slot it leaves out that holds a real
   // value: `faf auto` keeps a real value, and the kernel counts it (#338 N1).
-  const counted = SLOTS.filter(s => appTypeUsesSlot(type, s) === true || result.slots[s.path] === 'populated').length;
+  const counted = SLOTS.filter(s => fileUsesSlot(data, s) === true || result.slots[s.path] === 'populated').length;
   const found: SlotOverrides = { type: String(type), counted, handIgnored: [], typed: [] };
   for (const slot of SLOTS) {
-    if (slot.category === 'human' || slot.path === 'project.goal' || appTypeUsesSlot(type, slot) !== true) {continue;}
+    if (slot.category === 'human' || slot.path === 'project.goal' || fileUsesSlot(data, slot) !== true) {continue;}
     const [section, field] = slot.path.split('.');
     const s = (data as Record<string, unknown>)[section];
     const value = isMapping(s) ? s[field] : undefined;

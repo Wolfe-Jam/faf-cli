@@ -4,7 +4,7 @@ import { dirname, join } from 'path';
 import { aliasKeptNote, findFafFile, readFaf, readFafRaw, withKernel, writeFaf } from '../interop/faf.js';
 import { APP_TYPE_CATEGORIES, NO_CLASSIFYING_SIGNALS, SLOTS, SLOTIGNORED, isPlaceholder, isTypedWords } from '../core/slots.js';
 import { typeIsFallback } from '../core/typed-none.js';
-import { withTypeSlots } from './edit.js';
+import { withTypeSlots, COMPLEX_IS_FAFB } from './edit.js';
 import type { SlotDef } from '../core/types.js';
 import { helpForSlot, questionForSlot } from '../core/interview.js';
 import { suggestIntent, isIntentPath, type IntentPath, type IntentSuggestions } from '../core/suggest.js';
@@ -200,7 +200,9 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
       data = readFaf(fafPath);
     } else if (done.kind === 'value') {
       const type = done.value.trim().toLowerCase();
-      if (Object.prototype.hasOwnProperty.call(APP_TYPE_CATEGORIES, type)) {
+      if (type === 'complex') {
+        console.log(`  ${COMPLEX_IS_FAFB}`);
+      } else if (Object.prototype.hasOwnProperty.call(APP_TYPE_CATEGORIES, type)) {
         setNestedValue(data as Record<string, unknown>, 'project.type', type);
         save(withTypeSlots(data));
         console.log(`${fafCyan('updated')} project.type ${dim('→')} ${type}`);
