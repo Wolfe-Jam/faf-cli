@@ -1,7 +1,7 @@
 /**
  * WJTTC — app-types canonical ladder (v6.6.0)
  *
- * ENGINE: locks the 30-type ladder, slot allocation, and the universal-
+ * ENGINE: locks the 33-type ladder, slot allocation, and the universal-
  *         category extension to small types (cli/library/mcp/frontend/
  *         data-science).
  *
@@ -29,9 +29,9 @@ const CATEGORY_SIZES: Record<SlotCategory, number> = {
   enterprise_ops: 3,
 };
 
-describe('WJTTC ENGINE: app-types canonical ladder (30 types)', () => {
-  test('exactly 30 types defined', () => {
-    expect(Object.keys(APP_TYPE_CATEGORIES).length).toBe(30);
+describe('WJTTC ENGINE: app-types canonical ladder (33 types)', () => {
+  test('exactly 33 types defined', () => {
+    expect(Object.keys(APP_TYPE_CATEGORIES).length).toBe(33);
   });
 
   test('all canonical types present', () => {
@@ -41,7 +41,7 @@ describe('WJTTC ENGINE: app-types canonical ladder (30 types)', () => {
       'documentation',
       'encyclopedia',
       'skills', 'agent-plugin',
-      'cli', 'library', 'sdk', 'wasm', 'html', 'server-card', 'skills-plugin',
+      'cli', 'library', 'base', 'custom', 'complex', 'sdk', 'wasm', 'html', 'server-card', 'skills-plugin',
       'frontend', 'website', 'mobile', 'app', 'extension',
       'mcp', 'mcp-database', 'mcp-stateless', 'backend', 'data-science',
       'fullstack', 'svelte', 'framework', 'monorepo-root',

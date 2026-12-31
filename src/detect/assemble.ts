@@ -24,6 +24,8 @@ import {
   SLOT_BY_PATH,
   SLOTIGNORED,
   appTypeUsesSlot,
+  fileUsesSlot,
+  FILE_DECIDES_TYPES,
   isPlaceholder,
   isTypedWords,
 } from '../core/slots.js';
@@ -350,8 +352,13 @@ function applyAppType(filled: Record<string, unknown>, base: Record<string, unkn
   const out = { ...filled };
   for (const slot of SLOTS) {
     if (slot.category === 'human') {continue;}
-    const uses = appTypeUsesSlot(type, slot);
+    let uses = appTypeUsesSlot(type, slot);
     if (uses === null) {return filled;}
+    if (!uses && typeof type === 'string' && FILE_DECIDES_TYPES.has(type)) {
+      // custom / complex: the file decides this slot, as it was before
+      // detection's own `slotignored` merged in. Neither opened nor closed.
+      uses = fileUsesSlot({ ...base, project: { ...(isMapping(base.project) ? base.project : {}), type } }, slot) === true;
+    }
     if (slot.category === 'project') {
       // name, goal and language stay as written; a type may leave one out (jira: the language)
       if (!uses) {markLeftOutSlot(out, slot);}

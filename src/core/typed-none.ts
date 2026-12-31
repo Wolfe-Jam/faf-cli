@@ -7,7 +7,7 @@
  * words still sit, and never show a slot the app-type needs as slotignored.
  */
 import { isScalar, parseDocument } from 'yaml';
-import { APP_TYPE_CATEGORIES, NO_CLASSIFYING_SIGNALS, SLOTS, appTypeUsesSlot, isTypedWords } from './slots.js';
+import { APP_TYPE_CATEGORIES, NO_CLASSIFYING_SIGNALS, SLOTS, appTypeUsesSlot, fileUsesSlot, isTypedWords } from './slots.js';
 import { isMapping } from './shape.js';
 import type { ScoreResult } from './types.js';
 
@@ -85,7 +85,7 @@ export function typedNoneHints(yaml: string, result: Pick<ScoreResult, 'slots'>,
     const value = valueAt(data, slot.path);
     if (result.slots[slot.path] !== 'empty' || !isTypedWords(value)) {continue;}
     const inLibrary = APP_TYPE_CATEGORIES.library.includes(slot.category);
-    const line = hintFor(slot.path, String(value).trim(), appTypeUsesSlot(type, slot), inLibrary, opts.outOfType !== false);
+    const line = hintFor(slot.path, String(value).trim(), type === undefined ? appTypeUsesSlot(type, slot) : fileUsesSlot(data, slot), inLibrary, opts.outOfType !== false);
     if (line !== null) {lines.push(line);}
   }
   return lines;

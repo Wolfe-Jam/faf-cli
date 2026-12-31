@@ -201,6 +201,43 @@ export const APP_TYPE_ADDS: Readonly<Record<string, ReadonlySet<string>>> = {
   'agent-plugin': new Set(['stack.frontend', 'stack.hosting']),
 };
 
+/** The types whose slots beyond the 12 every app uses (name, goal,
+ *  language, the six W's, build, CI, hosting) are decided by the file, not
+ *  by a table: a slot is on unless the file marks it `slotignored`.
+ *  - `custom`: a repo no named type matches, with frontend or backend facts.
+ *    Its slots are the ones the repo shows.
+ *  - `complex`: fafb's name for a repo that needs Advanced slots its type
+ *    doesn't have. faf-cli knows the name and leaves those slots as fafb
+ *    wrote them.
+ *  `faf auto` and `faf edit` fill an on slot from the repo's facts and never
+ *  open or close one of these slots. */
+export const FILE_DECIDES_TYPES: ReadonlySet<string> = new Set(['custom', 'complex']);
+
+/** Whether `slot` is on in a file of a FILE_DECIDES_TYPES type: none of the
+ *  slot's names the file holds says `slotignored`. A slot the file doesn't
+ *  hold is on (the scorer counts it, empty). */
+function onInFile(data: Record<string, unknown>, slot: SlotDef): boolean {
+  const names = slot.canonical ? [slot.path, slot.canonical] : [slot.path];
+  return !names.some(name => {
+    const [section, field] = name.split('.');
+    const s = data[section];
+    const value = s !== null && typeof s === 'object' && !Array.isArray(s) ? (s as Record<string, unknown>)[field] : undefined;
+    return typeof value === 'string' && value.trim() === SLOTIGNORED;
+  });
+}
+
+/** Whether the file `data` uses `slot`, by its own `project.type`: the
+ *  type's rule (appTypeUsesSlot), except that in a FILE_DECIDES_TYPES file a
+ *  slot beyond the type's 12 is on unless the file marks it `slotignored`.
+ *  `null` when the file's type is not one faf knows. */
+export function fileUsesSlot(data: Record<string, unknown>, slot: SlotDef): boolean | null {
+  const project = data.project;
+  const type = project !== null && typeof project === 'object' && !Array.isArray(project) ? (project as Record<string, unknown>).type : undefined;
+  const uses = appTypeUsesSlot(type, slot);
+  if (uses === false && typeof type === 'string' && FILE_DECIDES_TYPES.has(type)) {return onInFile(data, slot);}
+  return uses;
+}
+
 /** Whether the app-type `type` uses `slot` — the one rule for which slots
  *  count: the type's active categories, plus the slots it adds, less the
  *  slots it leaves out (APP_TYPE_LEAVES_OUT). `null` when `type` is not an
@@ -262,6 +299,15 @@ export const APP_TYPE_CATEGORIES: Record<string, SlotCategory[]> = {
   // runtime (APP_TYPE_ADDS): 14 slots.
   'skills-plugin': ['project', 'human', 'universal'],
   library: ['project', 'human', 'universal'],
+  // base: a repo no named type matches, with no frontend or backend facts
+  // of its own. The 12 slots every app uses; what the project is goes in
+  // the person's own words, human_context.what.
+  base: ['project', 'human', 'universal'],
+  // custom and complex: these 12 always, and each slot beyond them as the
+  // file marks it (FILE_DECIDES_TYPES): custom's are the slots the repo
+  // shows, complex's are fafb's (Advanced).
+  custom: ['project', 'human', 'universal'],
+  complex: ['project', 'human', 'universal'],
   sdk: ['project', 'human', 'universal'],
   wasm: ['project', 'human', 'universal'],
   html: ['project', 'human', 'universal'],
@@ -309,14 +355,21 @@ export const APP_TYPE_CATEGORIES: Record<string, SlotCategory[]> = {
 };
 
 /** The slots `type` scores (`active`) and the ones it leaves out
- *  (`slotignored`), as slot paths in SLOTS order; null when faf does not know
+ *  (`slotignored`), as slot paths in SLOTS order; for custom and complex
+ *  also `byFile`, the slots each file decides (FILE_DECIDES_TYPES); null when faf does not know
  *  the type. The same table `faf init`, `faf auto` and `faf edit project.type`
  *  apply: a tool that writes a .faf without them reads it here instead of
  *  keeping a copy. */
-export function appTypeSlots(type: string): { active: string[]; slotignored: string[] } | null {
+export function appTypeSlots(type: string): { active: string[]; slotignored: string[]; byFile?: string[] } | null {
   if (appTypeUsesSlot(type, SLOTS[0]) === null) {return null;}
   const active: string[] = [];
   const slotignored: string[] = [];
-  for (const slot of SLOTS) {(appTypeUsesSlot(type, slot) ? active : slotignored).push(slot.path);}
-  return { active, slotignored };
+  const byFile: string[] = [];
+  const fileDecides = FILE_DECIDES_TYPES.has(type);
+  for (const slot of SLOTS) {
+    if (appTypeUsesSlot(type, slot)) {active.push(slot.path);} else {(fileDecides ? byFile : slotignored).push(slot.path);}
+  }
+  // custom and complex: `active` is the 12 always on; `byFile` the slots each
+  // file decides (on unless it marks them slotignored).
+  return fileDecides ? { active, slotignored, byFile } : { active, slotignored };
 }

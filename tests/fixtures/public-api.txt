@@ -11,6 +11,7 @@
 . FAF_END
 . FAF_HEX
 . FAF_START
+. FILE_DECIDES_TYPES
 . FafDNAManager
 . FafmSoul
 . INTENT_PATHS
@@ -62,6 +63,7 @@
 . fafMetaTag
 . fafaDomain
 . fafaYaml
+. fileUsesSlot
 . fillEmpties
 . findFafBlock
 . findFafFile
