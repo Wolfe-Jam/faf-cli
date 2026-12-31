@@ -9,7 +9,7 @@
  * After a deliberate change, rewrite the list:
  *   FAF_API_SNAPSHOT=write bun test tests/core/public-api-snapshot.test.ts
  */
-import { test, expect } from 'bun:test';
+import { describe, test, expect } from 'bun:test';
 import { readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 
@@ -31,13 +31,16 @@ async function listing(): Promise<string> {
   return lines.join('\n') + '\n';
 }
 
-test('the package entry points in package.json are the ones listed here', () => {
-  const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf-8'));
-  expect(Object.keys(pkg.exports).sort()).toEqual(ENTRIES.map(([e]) => e).sort());
-});
+// BRAKE: a removed export breaks every consumer that composes faf-cli.
+describe('BRAKE: the public API is written down', () => {
+  test('the package entry points in package.json are the ones listed here', () => {
+    const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf-8'));
+    expect(Object.keys(pkg.exports).sort()).toEqual(ENTRIES.map(([e]) => e).sort());
+  });
 
-test('every exported name matches tests/fixtures/public-api.txt', async () => {
-  const now = await listing();
-  if (process.env.FAF_API_SNAPSHOT === 'write') writeFileSync(FILE, now);
-  expect(now).toBe(readFileSync(FILE, 'utf-8'));
+  test('every exported name matches tests/fixtures/public-api.txt', async () => {
+    const now = await listing();
+    if (process.env.FAF_API_SNAPSHOT === 'write') writeFileSync(FILE, now);
+    expect(now).toBe(readFileSync(FILE, 'utf-8'));
+  });
 });
