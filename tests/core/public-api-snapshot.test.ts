@@ -41,6 +41,7 @@ describe('BRAKE: the public API is written down', () => {
   test('every exported name matches tests/fixtures/public-api.txt', async () => {
     const now = await listing();
     if (process.env.FAF_API_SNAPSHOT === 'write') writeFileSync(FILE, now);
-    expect(now).toBe(readFileSync(FILE, 'utf-8'));
+    // Windows checkouts may turn the file's line endings into CRLF.
+    expect(now).toBe(readFileSync(FILE, 'utf-8').replace(/\r\n/g, '\n'));
   });
 });
