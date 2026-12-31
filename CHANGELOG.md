@@ -1,5 +1,5 @@
 <!-- faf: faf-cli | TypeScript | cli | CLI for the .faf format — IANA-registered AI context that versions with your code -->
-<!-- faf: doc=changelog | latest=v8.20.0 | canonical=project.faf | family=FAF -->
+<!-- faf: doc=changelog | latest=v8.20.1 | canonical=project.faf | family=FAF -->
 
 # Changelog
 
@@ -9,6 +9,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [8.20.1] - 2026-12-31
+
+`checkFacts` and `sameFact` are exported, so the MCP servers can run the same facts check as `faf check --facts`.
+
+### Added
+
+- **`checkFacts` and `sameFact` in the library exports** ([#372](https://github.com/Wolfe-Jam/faf-cli/pull/372)), with the `FactRow`, `FactReport` and `FactStatus` types. No command's output changes.
 
 ## [8.20.0] - 2026-12-30 — The Facts Edition
 

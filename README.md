@@ -175,6 +175,8 @@ $ faf check --facts
 - **A mismatch is a question:** detection can be wrong, so it asks. Same words spelled differently still match (`Bun (bun build) + tsc` = `Bun`); `JavaScript` never matches `Java`.
 - **For CI:** warns by default (exit 0); `--fail-on-mismatch` exits 1; `--json` prints the same result.
 
+**8.20.1:** `checkFacts` and `sameFact` are exported, so the MCP servers can run the same facts check as `faf check --facts` ([#372](https://github.com/Wolfe-Jam/faf-cli/pull/372)).
+
 #### v8.19.0 — The One Word Edition
 
 **Type `faf` in any project: it writes project.faf from the repo, scores it, and asks if you'd like to take it to 100%.**
