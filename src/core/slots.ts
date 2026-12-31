@@ -202,15 +202,19 @@ export const APP_TYPE_ADDS: Readonly<Record<string, ReadonlySet<string>>> = {
 };
 
 /** The types whose slots beyond the 12 every app uses (name, goal,
- *  language, the six W's, build, CI, hosting) are decided by the file, not
- *  by a table: a slot is on unless the file marks it `slotignored`.
+ *  language, the six W's, build, CI, hosting) the type decides from the
+ *  file, not from a fixed list: a slot is on unless the file marks it
+ *  `slotignored`. `slotignored` still comes only from the app type (#336);
+ *  faf applies the type's rule.
  *  - `custom`: a repo no named type matches, with frontend or backend facts.
  *    Its slots are the ones the repo shows.
  *  - `complex`: fafb's name for a repo that needs Advanced slots its type
  *    doesn't have. faf-cli knows the name and leaves those slots as fafb
  *    wrote them.
- *  `faf auto` and `faf edit` fill an on slot from the repo's facts and never
- *  open or close one of these slots. */
+ *  `faf auto` and `faf edit` never open or close one of these slots. They
+ *  fill an empty on slot from the repo's facts, except complex's Advanced
+ *  slots, which they leave exactly as written. In a custom file, a slot the
+ *  file doesn't hold is on only when the repo verifies a fact for it. */
 export const FILE_DECIDES_TYPES: ReadonlySet<string> = new Set(['custom', 'complex']);
 
 /** Whether `slot` is on in a file of a FILE_DECIDES_TYPES type: none of the
@@ -356,7 +360,9 @@ export const APP_TYPE_CATEGORIES: Record<string, SlotCategory[]> = {
 
 /** The slots `type` scores (`active`) and the ones it leaves out
  *  (`slotignored`), as slot paths in SLOTS order; for custom and complex
- *  also `byFile`, the slots each file decides (FILE_DECIDES_TYPES); null when faf does not know
+ *  also `byFile`, the slots each file decides (FILE_DECIDES_TYPES), and
+ *  `slotignored` is empty: a tool that writes such a file marks each byFile
+ *  slot itself (custom: `slotignored` where the repo verifies no fact); null when faf does not know
  *  the type. The same table `faf init`, `faf auto` and `faf edit project.type`
  *  apply: a tool that writes a .faf without them reads it here instead of
  *  keeping a copy. */

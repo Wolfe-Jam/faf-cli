@@ -352,12 +352,11 @@ function applyAppType(filled: Record<string, unknown>, base: Record<string, unkn
   const out = { ...filled };
   for (const slot of SLOTS) {
     if (slot.category === 'human') {continue;}
-    let uses = appTypeUsesSlot(type, slot);
+    const uses = appTypeUsesSlot(type, slot);
     if (uses === null) {return filled;}
     if (!uses && typeof type === 'string' && FILE_DECIDES_TYPES.has(type)) {
-      // custom / complex: the file decides this slot, as it was before
-      // detection's own `slotignored` merged in. Neither opened nor closed.
-      uses = fileUsesSlot({ ...base, project: { ...(isMapping(base.project) ? base.project : {}), type } }, slot) === true;
+      applyFileDecidedSlot(out, base, slot, type, facts);
+      continue;
     }
     if (slot.category === 'project') {
       // name, goal and language stay as written; a type may leave one out (jira: the language)
@@ -372,6 +371,30 @@ function applyAppType(filled: Record<string, unknown>, base: Record<string, unkn
     }
   }
   return out;
+}
+
+/** A slot beyond the 12 in a custom or complex file. The app type decides
+ *  it, never faf: from the file as it was before detection merged in (`base`).
+ *  - complex, an Advanced slot: fafb's. Each name keeps exactly what the file
+ *    had: no fact from the repo, nothing merged.
+ *  - A slot the file holds: on stays on (and takes the repo's fact when it is
+ *    empty); `slotignored` stays.
+ *  - custom, a slot the file doesn't hold: on with the repo's fact when the
+ *    repo verifies one; `slotignored` when it doesn't. custom's slots are the
+ *    ones the repo shows.
+ *  - complex, any other slot the file doesn't hold: on, as the scorer counts it. */
+function applyFileDecidedSlot(out: Record<string, unknown>, base: Record<string, unknown>, slot: SlotDef, type: string, facts: Record<string, string>): void {
+  const locs = slotLocations(slot);
+  if (type === 'complex' && slot.category.startsWith('enterprise')) {
+    for (const loc of locs) {putField(out, loc, hasField(base, loc) ? fieldAt(base, loc) : undefined);}
+    return;
+  }
+  const fact = slot.path.startsWith('stack.') ? facts[slot.path.slice('stack.'.length)] : undefined;
+  const held = locs.some(loc => hasField(base, loc));
+  const on = held
+    ? fileUsesSlot({ ...base, project: { ...(isMapping(base.project) ? base.project : {}), type } }, slot) === true
+    : type !== 'custom' || isFact(fact);
+  if (on) {keepUsedSlot(out, base, slot, fact);} else {markLeftOutSlot(out, slot);}
 }
 
 /** `data` with its slots set by its own `project.type`, as `faf edit

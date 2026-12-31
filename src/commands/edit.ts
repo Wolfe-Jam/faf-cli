@@ -39,6 +39,11 @@ export function editCommand(path: string, value: string): void {
     process.exit(1);
   }
 
+  if (path === 'project.type' && value.trim().toLowerCase() === 'complex') {
+    console.error(`Error: ${COMPLEX_IS_FAFB}`);
+    process.exit(1);
+  }
+
   setNestedValue(data as Record<string, unknown>, path, value);
   // A new type sets which slots count (#336): its slots open, the rest are
   // slotignored. Real values stay.
@@ -57,6 +62,10 @@ export function editCommand(path: string, value: string): void {
   if (before) {sayTypeSlots(before, slotValues(toWrite as Record<string, unknown>), value);}
   recordEditGrowth(fafPath, path);
 }
+
+/** `complex` is the type fafb writes, for a repo that needs Advanced slots:
+ *  faf-cli reads it and never sets it. */
+export const COMPLEX_IS_FAFB = 'complex is the app type fafb writes, for repos that need Advanced slots. In faf-cli, use custom: its slots are the ones your repo shows.';
 
 /** The data with the new type's slots set, still carrying the file it was
  *  read from: writeFaf then refuses to write over a file changed since. */

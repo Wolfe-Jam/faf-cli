@@ -4,10 +4,16 @@
  * those 12, and every other slot is on unless the file marks it
  * `slotignored`: faf never opens or closes one.
  */
-import { describe, test, expect } from 'bun:test';
+import { afterAll, describe, test, expect } from 'bun:test';
+import { spawnSync } from 'child_process';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import { stringify } from 'yaml';
 import { SLOTS, appTypeSlots, appTypeUsesSlot, fileUsesSlot, FILE_DECIDES_TYPES } from '../../src/core/slots.js';
-import { slotsForType } from '../../src/detect/assemble.js';
+import { slotsForType, updateExistingFaf } from '../../src/detect/assemble.js';
+import { scoreCeiling } from '../../src/core/ceiling.js';
+import { typedNoneHints } from '../../src/core/typed-none.js';
 import { scoreFafYaml } from '../../src/core/scorer.js';
 
 const slot = (path: string) => SLOTS.find(s => s.path === path)!;
@@ -79,5 +85,93 @@ describe('BRAKE: custom and complex: the file decides the slots beyond the 12', 
     const asCustom = slotsForType({ ...lib, project: { ...(lib.project as object), type: 'custom' } }) as { stack: Record<string, string> };
     for (const p of library.slotignored.filter(p => p.startsWith('stack.'))) {expect(asCustom.stack[p.split('.')[1]]).toBe('slotignored');}
     expect(scoreFafYaml(stringify(asCustom)).active).toBe(12);
+  });
+});
+
+const made: string[] = [];
+afterAll(() => { for (const d of made) {rmSync(d, { recursive: true, force: true });} });
+function repo(files: Record<string, string>): string {
+  const dir = mkdtempSync(join(tmpdir(), 'faf-base-custom-'));
+  made.push(dir);
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(join(dir, name, '..'), { recursive: true });
+    writeFileSync(join(dir, name), text);
+  }
+  return dir;
+}
+type Faf = { stack: Record<string, string>; monorepo: Record<string, string> };
+/** A Node CLI repo: detection reads it as a type that leaves out database and frontend. */
+const NODE_CLI = { 'package.json': JSON.stringify({ name: 'shop', bin: { shop: 'cli.js' }, dependencies: { commander: '^12.0.0' } }) };
+
+describe('BRAKE: faf auto never opens or closes a slot the custom file decides', () => {
+  test('an on, empty slot stays on although detection reads the repo as a type that leaves it out', () => {
+    const out = updateExistingFaf(repo(NODE_CLI), fileOf('custom', { stack: { database: '' } })) as Faf;
+    expect(out.stack.database).toBe('');
+  });
+
+  test('an off slot stays off when the repo shows a fact for it', () => {
+    const dir = repo({ 'package.json': JSON.stringify({ name: 'shop', dependencies: { react: '^19.0.0' } }) });
+    const out = updateExistingFaf(dir, fileOf('custom')) as Faf;
+    expect(out.stack.frontend).toBe('slotignored');
+  });
+
+  test('an on, empty slot takes the repo\'s fact', () => {
+    const out = updateExistingFaf(repo(NODE_CLI), fileOf('custom', { stack: { runtime: '' } })) as Faf;
+    expect(out.stack.runtime).toBe('Node.js');
+  });
+
+  test('a slot the file doesn\'t hold: on with a verified fact, slotignored without one', () => {
+    const data = fileOf('custom');
+    delete (data.stack as Record<string, string>).runtime;
+    delete (data.stack as Record<string, string>).database;
+    const out = updateExistingFaf(repo(NODE_CLI), data) as Faf;
+    expect(out.stack.runtime).toBe('Node.js');
+    expect(out.stack.database).toBe('slotignored');
+  });
+
+  test('a second faf auto changes nothing', () => {
+    const dir = repo(NODE_CLI);
+    const once = updateExistingFaf(dir, fileOf('custom', { stack: { database: '', runtime: '' } }));
+    expect(updateExistingFaf(dir, once)).toEqual(once);
+  });
+});
+
+describe('BRAKE: faf auto leaves complex\'s Advanced slots exactly as written', () => {
+  test('a pnpm workspace fills no Advanced slot, empty or not', () => {
+    const dir = repo({
+      'package.json': JSON.stringify({ name: 'mono', private: true, workspaces: ['packages/*'] }),
+      'pnpm-workspace.yaml': 'packages:\n  - packages/*\n',
+      'pnpm-lock.yaml': 'lockfileVersion: 9.0\n',
+    });
+    const data = fileOf('complex', { stack: { package_manager: '' }, monorepo: { packages_count: '36', workspaces: '', admin: 'slotignored' } });
+    const out = updateExistingFaf(dir, data) as Faf;
+    expect(out.stack.package_manager).toBe('');
+    expect(out.monorepo.packages_count).toBe('36');
+    expect(out.monorepo.workspaces).toBe('');
+    expect(out.monorepo.admin).toBe('slotignored');
+  });
+});
+
+describe('ENGINE: the ceiling and the typed-words hints read a custom file\'s own slots', () => {
+  const yaml = stringify(fileOf('custom', { stack: { database: 'None' } }));
+  test('database \'None\' on a custom file with database on caps the score', () => {
+    const c = scoreCeiling(yaml, scoreFafYaml(yaml));
+    expect(c?.causes).toEqual(["stack.database 'None'"]);
+  });
+  test('the hint never says the type doesn\'t use an on slot', () => {
+    const hints = typedNoneHints(yaml, scoreFafYaml(yaml));
+    expect(hints.join('\n')).not.toContain("doesn't use it");
+  });
+});
+
+describe('BRAKE: complex is fafb\'s to write', () => {
+  test('faf edit project.type complex is refused and the file is unchanged', () => {
+    const dir = repo({ 'project.faf': stringify(fileOf('library')) });
+    const before = readFileSync(join(dir, 'project.faf'), 'utf-8');
+    const cli = join(import.meta.dir, '..', '..', 'src', 'cli.ts');
+    const r = spawnSync('bun', [cli, 'edit', 'project.type', 'complex'], { cwd: dir, env: { ...process.env, HOME: dir }, encoding: 'utf-8' });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain('complex is the app type fafb writes');
+    expect(readFileSync(join(dir, 'project.faf'), 'utf-8')).toBe(before);
   });
 });
