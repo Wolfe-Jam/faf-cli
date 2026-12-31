@@ -167,6 +167,10 @@ export type { TurboCatResult, DiscoveredFormat } from './detect/turbo-cat.js';
 export { relentlessContext, relentlessContextDetailed } from './detect/relentless.js';
 export type { SeededContext, SeededContextDetailed, SourcedValue } from './detect/relentless.js';
 export { assembleFreshFaf, updateExistingFaf, fillEmpties, slotsForType } from './detect/assemble.js';
+// The facts check behind `faf check --facts`: the file's facts against a fresh,
+// in-memory detection of the repo. Read-only. claude-faf-mcp's faf_check composes it.
+export { checkFacts, sameFact } from './core/fact-check.js';
+export type { FactRow, FactReport, FactStatus } from './core/fact-check.js';
 // Intent suggestions — the goal + six W's the repo suggests; faf go (and the
 // /faf-go skill, CFM's faf_go via buildTableOf8) confirm them. Never written by init/auto.
 export { suggestIntent, suggestionNote, isIntentPath, INTENT_PATHS } from './core/suggest.js';
