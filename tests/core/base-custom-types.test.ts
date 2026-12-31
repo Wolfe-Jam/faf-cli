@@ -41,13 +41,18 @@ describe('ENGINE: base is the 12 slots every app uses', () => {
 });
 
 describe('BRAKE: custom and complex: the file decides the slots beyond the 12', () => {
-  test('appTypeSlots gives the 12 as active and the rest as byFile, none slotignored', () => {
-    for (const type of ['custom', 'complex']) {
-      const s = appTypeSlots(type)!;
-      expect(s.active).toEqual(library.active);
-      expect(s.slotignored).toEqual([]);
-      expect(s.byFile).toEqual(library.slotignored);
-    }
+  test('appTypeSlots: custom decides its 9 other free slots and leaves out the 12 Advanced; complex decides all 21', () => {
+    const advanced = SLOTS.filter(s => s.category.startsWith('enterprise')).map(s => s.path);
+    expect(advanced).toHaveLength(12);
+    const custom = appTypeSlots('custom')!;
+    expect(custom.active).toEqual(library.active);
+    expect(custom.slotignored).toEqual(advanced);
+    expect(custom.byFile).toEqual(library.slotignored.filter(p => !advanced.includes(p)));
+    expect(custom.byFile).toHaveLength(9);
+    const complex = appTypeSlots('complex')!;
+    expect(complex.active).toEqual(library.active);
+    expect(complex.slotignored).toEqual([]);
+    expect(complex.byFile).toEqual(library.slotignored);
     expect([...FILE_DECIDES_TYPES].sort()).toEqual(['complex', 'custom']);
   });
 
@@ -136,13 +141,30 @@ describe('BRAKE: faf auto never opens or closes a slot the custom file decides',
   });
 });
 
+const PNPM_WORKSPACE = {
+  'package.json': JSON.stringify({ name: 'mono', private: true, workspaces: ['packages/*'] }),
+  'pnpm-workspace.yaml': 'packages:\n  - packages/*\n',
+  'pnpm-lock.yaml': 'lockfileVersion: 9.0\n',
+};
+
+describe('BRAKE: the custom type leaves out the 12 Advanced slots', () => {
+  test('faf auto marks them slotignored, held or not, even where the repo shows a fact', () => {
+    const data = fileOf('custom', { stack: { package_manager: '' } });
+    delete (data.stack as Record<string, string>).workspaces;
+    const out = updateExistingFaf(repo(PNPM_WORKSPACE), data) as Faf;
+    expect(out.stack.package_manager).toBe('slotignored');
+    expect(out.stack.workspaces).toBe('slotignored');
+  });
+
+  test('a value a person typed there is kept, as for every type', () => {
+    const out = slotsForType(fileOf('custom', { monorepo: { packages_count: '4' } })) as Faf;
+    expect(out.monorepo.packages_count).toBe('4');
+  });
+});
+
 describe('BRAKE: faf auto leaves complex\'s Advanced slots exactly as written', () => {
   test('a pnpm workspace fills no Advanced slot, empty or not', () => {
-    const dir = repo({
-      'package.json': JSON.stringify({ name: 'mono', private: true, workspaces: ['packages/*'] }),
-      'pnpm-workspace.yaml': 'packages:\n  - packages/*\n',
-      'pnpm-lock.yaml': 'lockfileVersion: 9.0\n',
-    });
+    const dir = repo(PNPM_WORKSPACE);
     const data = fileOf('complex', { stack: { package_manager: '' }, monorepo: { packages_count: '36', workspaces: '', admin: 'slotignored' } });
     const out = updateExistingFaf(dir, data) as Faf;
     expect(out.stack.package_manager).toBe('');

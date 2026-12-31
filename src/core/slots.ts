@@ -207,7 +207,10 @@ export const APP_TYPE_ADDS: Readonly<Record<string, ReadonlySet<string>>> = {
  *  `slotignored`. `slotignored` still comes only from the app type (#336);
  *  faf applies the type's rule.
  *  - `custom`: a repo no named type matches, with frontend or backend facts.
- *    Its slots are the ones the repo shows.
+ *    It covers the 21 free slots: the 12, and each of the other 9 where the
+ *    repo verifies a fact. The 12 Advanced slots are not part of the type:
+ *    it leaves them out (`slotignored`), as any type leaves out a category.
+ *    A repo that needs them is `complex`.
  *  - `complex`: fafb's name for a repo that needs Advanced slots its type
  *    doesn't have. faf-cli knows the name and leaves those slots as fafb
  *    wrote them.
@@ -216,6 +219,14 @@ export const APP_TYPE_ADDS: Readonly<Record<string, ReadonlySet<string>>> = {
  *  slots, which they leave exactly as written. In a custom file, a slot the
  *  file doesn't hold is on only when the repo verifies a fact for it. */
 export const FILE_DECIDES_TYPES: ReadonlySet<string> = new Set(['custom', 'complex']);
+
+/** Whether a `type` file decides `slot` itself: a FILE_DECIDES_TYPES type,
+ *  a slot beyond its 12, and not an Advanced slot of `custom` (custom leaves
+ *  those out). */
+export function fileDecidesSlot(type: unknown, slot: SlotDef): boolean {
+  if (typeof type !== 'string' || !FILE_DECIDES_TYPES.has(type) || appTypeUsesSlot(type, slot) !== false) {return false;}
+  return !(type === 'custom' && slot.category.startsWith('enterprise'));
+}
 
 /** Whether `slot` is on in a file of a FILE_DECIDES_TYPES type: none of the
  *  slot's names the file holds says `slotignored`. A slot the file doesn't
@@ -237,9 +248,8 @@ function onInFile(data: Record<string, unknown>, slot: SlotDef): boolean {
 export function fileUsesSlot(data: Record<string, unknown>, slot: SlotDef): boolean | null {
   const project = data.project;
   const type = project !== null && typeof project === 'object' && !Array.isArray(project) ? (project as Record<string, unknown>).type : undefined;
-  const uses = appTypeUsesSlot(type, slot);
-  if (uses === false && typeof type === 'string' && FILE_DECIDES_TYPES.has(type)) {return onInFile(data, slot);}
-  return uses;
+  if (fileDecidesSlot(type, slot)) {return onInFile(data, slot);}
+  return appTypeUsesSlot(type, slot);
 }
 
 /** Whether the app-type `type` uses `slot` — the one rule for which slots
@@ -360,9 +370,10 @@ export const APP_TYPE_CATEGORIES: Record<string, SlotCategory[]> = {
 
 /** The slots `type` scores (`active`) and the ones it leaves out
  *  (`slotignored`), as slot paths in SLOTS order; for custom and complex
- *  also `byFile`, the slots each file decides (FILE_DECIDES_TYPES), and
- *  `slotignored` is empty: a tool that writes such a file marks each byFile
- *  slot itself (custom: `slotignored` where the repo verifies no fact); null when faf does not know
+ *  also `byFile`, the slots each file decides (FILE_DECIDES_TYPES): a tool
+ *  that writes such a file marks each byFile slot itself (custom:
+ *  `slotignored` where the repo verifies no fact). custom's `slotignored` is
+ *  the 12 Advanced slots; complex's is empty; null when faf does not know
  *  the type. The same table `faf init`, `faf auto` and `faf edit project.type`
  *  apply: a tool that writes a .faf without them reads it here instead of
  *  keeping a copy. */
@@ -373,9 +384,10 @@ export function appTypeSlots(type: string): { active: string[]; slotignored: str
   const byFile: string[] = [];
   const fileDecides = FILE_DECIDES_TYPES.has(type);
   for (const slot of SLOTS) {
-    if (appTypeUsesSlot(type, slot)) {active.push(slot.path);} else {(fileDecides ? byFile : slotignored).push(slot.path);}
+    if (appTypeUsesSlot(type, slot)) {active.push(slot.path);} else {(fileDecidesSlot(type, slot) ? byFile : slotignored).push(slot.path);}
   }
   // custom and complex: `active` is the 12 always on; `byFile` the slots each
-  // file decides (on unless it marks them slotignored).
+  // file decides (on unless it marks them slotignored). custom leaves the 12
+  // Advanced slots out, so they are in `slotignored`.
   return fileDecides ? { active, slotignored, byFile } : { active, slotignored };
 }

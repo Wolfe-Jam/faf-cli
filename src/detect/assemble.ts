@@ -25,7 +25,7 @@ import {
   SLOTIGNORED,
   appTypeUsesSlot,
   fileUsesSlot,
-  FILE_DECIDES_TYPES,
+  fileDecidesSlot,
   isPlaceholder,
   isTypedWords,
 } from '../core/slots.js';
@@ -354,8 +354,14 @@ function applyAppType(filled: Record<string, unknown>, base: Record<string, unkn
     if (slot.category === 'human') {continue;}
     const uses = appTypeUsesSlot(type, slot);
     if (uses === null) {return filled;}
-    if (!uses && typeof type === 'string' && FILE_DECIDES_TYPES.has(type)) {
-      applyFileDecidedSlot(out, base, slot, type, facts);
+    if (fileDecidesSlot(type, slot)) {
+      applyFileDecidedSlot(out, base, slot, type as string, facts);
+      continue;
+    }
+    if (type === 'custom' && !uses) {
+      // custom leaves out the Advanced slots: only a value the file itself
+      // held stays; detection's facts never fill them.
+      leaveOutFromFile(out, base, slot);
       continue;
     }
     if (slot.category === 'project') {
@@ -371,6 +377,22 @@ function applyAppType(filled: Record<string, unknown>, base: Record<string, unkn
     }
   }
   return out;
+}
+
+/** A slot the type leaves out, judged by the file as it was before
+ *  detection merged in (`base`): a real value the file held stays under its
+ *  own names; every other name it holds, or the on-wire name, says
+ *  `slotignored`. Detection's fact for the slot is dropped. */
+function leaveOutFromFile(out: Record<string, unknown>, base: Record<string, unknown>, slot: SlotDef): void {
+  const locs = slotLocations(slot);
+  const realIn = (loc: string): boolean => hasField(base, loc) && !isPlaceholder(fieldAt(base, loc)) && !isSlotIgnored(fieldAt(base, loc));
+  if (locs.some(realIn)) {
+    for (const loc of locs) {putField(out, loc, hasField(base, loc) ? fieldAt(base, loc) : undefined);}
+    return;
+  }
+  const held = locs.filter(loc => hasField(base, loc));
+  for (const loc of locs) {putField(out, loc, undefined);}
+  for (const loc of held.length > 0 ? held : [slot.path]) {putField(out, loc, SLOTIGNORED);}
 }
 
 /** A slot beyond the 12 in a custom or complex file. The app type decides
