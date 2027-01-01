@@ -206,8 +206,11 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
         console.log(`  ${COMPLEX_IS_FAFB}`);
       } else if (Object.prototype.hasOwnProperty.call(APP_TYPE_CATEGORIES, type)) {
         setNestedValue(data as Record<string, unknown>, 'project.type', type);
-        save(withTypeSlots(data, dirname(fafPath)));
-        console.log(`${fafCyan('updated')} project.type ${dim('→')} ${type}`);
+        const set = withTypeSlots(data, dirname(fafPath));
+        save(set);
+        // `base` on a repo with backend facts is written as custom: say what was written.
+        const written = (set as { project?: { type?: unknown } }).project?.type;
+        console.log(`${fafCyan('updated')} project.type ${dim('→')} ${typeof written === 'string' ? written : type}`);
         emptySlots = findEmpty();
       } else {
         console.log(NEW_APP_TYPE_INVITATION);

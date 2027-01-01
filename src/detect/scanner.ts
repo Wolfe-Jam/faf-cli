@@ -1053,8 +1053,11 @@ function typeLadder(dir: string, languages?: LanguageCount): ProjectTypeDetectio
   }
 
   // No named type matches: `base`, the 12 slots every app uses. assemble.ts
-  // makes it `custom` when the repo shows frontend or backend facts.
-  return { type: 'base', found };
+  // makes it `custom` when the repo shows frontend or backend facts. No
+  // signal matched, so none is named on the type line; a stray file's hint
+  // (`build.zig: a hint, Zig is 0% of the code`) stays, once, to say why it
+  // is not that type.
+  return { type: 'base', found: found.filter(f => f.includes(': a hint, ')) };
 }
 
 /** Detect the project type for slot mapping. Backward-compatible wrapper —

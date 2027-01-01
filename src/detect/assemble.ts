@@ -55,7 +55,7 @@ export function assembleFreshFaf(dir: string): Record<string, unknown> {
   applySlotIgnore(seeded);
   const cat = turboCatFill(dir);
   const out = fillEmpties(seeded, cat.slots as Record<string, unknown>);
-  const repo = repoStackFacts(stackFacts, factLayer, cat.slots as Record<string, unknown>);
+  const repo = repoStackFacts(dir, stackFacts, factLayer, cat.slots as Record<string, unknown>);
   const settled = toCustom(out, repo, undefined);
   const typed = typeOf(settled) === 'custom' ? applyAppType(settled, out, repo) : settled;
   return withTies(typed, cat.ties, seeded, hostingPick);
@@ -185,7 +185,7 @@ export function updateExistingFaf(dir: string, existing: Record<string, unknown>
   const withInterrogated = fillEmpties(base, fileFacts as Record<string, unknown>);
   const merged = fillEmpties(withInterrogated, blankIntent(detected));
   const cat = turboCatFill(dir);
-  const repo = repoStackFacts(facts, fileFacts as Record<string, unknown>, cat.slots as Record<string, unknown>);
+  const repo = repoStackFacts(dir, facts, fileFacts as Record<string, unknown>, cat.slots as Record<string, unknown>);
   const filled = toCustom(narrowMcp(useFileSlotNames(fillEmpties(merged, cat.slots as Record<string, unknown>), base), base, dir, facts), repo, base);
   const decided = scoredNamesInStep(appTypeIsFact(existing, base, detected)
     ? applyAppType(keepNotApplicable(filled, base), base, typeOf(filled) === 'custom' ? repo : facts)
@@ -204,9 +204,12 @@ function typeOf(data: Record<string, unknown>): string | undefined {
 
 /** The repo's fact for each stack slot (field → value, '' for none): from
  *  detection, then the file-facts (docker-compose, Makefile …), then
- *  Turbo-Cat, first real value wins. A slot found under its Mk4 name counts. */
-function repoStackFacts(detected: Record<string, string>, ...layers: Array<Record<string, unknown>>): Record<string, string> {
-  const out: Record<string, string> = { ...detected };
+ *  Turbo-Cat, first real value wins. A slot found under its Mk4 name counts.
+ *  A framework detection found only in devDependencies (Prisma's CLI) is a
+ *  tool, not a fact about the app (#340): it is left out. */
+function repoStackFacts(dir: string, detected: Record<string, string>, ...layers: Array<Record<string, unknown>>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [field, value] of Object.entries(detected)) {out[field] = isFact(value) && !runtimeBacked(dir, value) ? '' : value;}
   for (const slot of SLOTS) {
     if (!slot.path.startsWith('stack.')) {continue;}
     const field = slot.path.slice('stack.'.length);
@@ -486,8 +489,8 @@ export function slotsForTypeFromRepo(dir: string, data: Record<string, unknown>)
   if (type !== 'base' && type !== 'custom') {return slotsForType(data);}
   const { facts } = detectStackWithFacts(dir);
   const { project: _prose, human_context: _sixWs, ...fileFacts } = interrogateRepo(dir);
-  const repo = repoStackFacts(facts, fileFacts as Record<string, unknown>, turboCatFill(dir).slots as Record<string, unknown>);
-  const typed = toCustom(data, repo, undefined);
+  const repo = repoStackFacts(dir, facts, fileFacts as Record<string, unknown>, turboCatFill(dir).slots as Record<string, unknown>);
+  const typed = toCustom(data, repo, data);
   return applyAppType(typed, data, repo);
 }
 

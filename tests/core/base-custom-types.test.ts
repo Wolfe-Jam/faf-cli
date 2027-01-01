@@ -272,3 +272,23 @@ describe('BRAKE: no named type — base, or custom when the repo shows frontend 
     expect(out.project.type).toBe('library');
   });
 });
+
+describe('BRAKE: review fixes on #376', () => {
+  test('base has no note on its type line, even where a signal was read first (build.zig)', () => {
+    const out = assembleFreshFaf(repo({ 'build.zig': '' })) as Faf & { project: Record<string, string> };
+    expect(out.project.type).toBe('base');
+    expect(serializeFaf(out)).toMatch(/^ {2}type: base$/m);
+  });
+
+  test('faf edit project.type base never writes closest into a _meta the file keeps', () => {
+    const out = slotsForTypeFromRepo(repo(NODE_PG), { ...fileOf('base'), _meta: { mine: true } }) as Faf & { project: Record<string, string>; _meta?: Record<string, unknown> };
+    expect(out.project.type).toBe('custom');
+    expect(out._meta).toEqual({ mine: true });
+  });
+
+  test('a framework only in devDependencies is a tool: it never makes a repo custom', () => {
+    const out = assembleFreshFaf(repo({ 'package.json': JSON.stringify({ name: 'jobs', devDependencies: { prisma: '^5.0.0', '@types/pg': '^8.0.0' } }), 'index.js': 'x\n' })) as Faf & { project: Record<string, string> };
+    expect(out.project.type).toBe('base');
+    expect(out.stack.database).toBe('slotignored');
+  });
+});

@@ -240,6 +240,14 @@ describe('ENGINE: a type faf does not know', () => {
     expect(runOffer(dir, '', ['quit'])).not.toContain('What kind of app is it?');
   });
 
+  test('an answer of base on a repo with a database says what was written: custom', () => {
+    const dir = based();
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'jobs', dependencies: { pg: '^8.0.0' } }));
+    const out = runOffer(dir, '', ['base', 'quit']);
+    expect(out).toContain('project.type → custom');
+    expect(readFileSync(join(dir, 'project.faf'), 'utf-8')).toMatch(/^\s+type: custom/m);
+  });
+
   test('the question never says faf fell back or couldn\'t tell', () => {
     const out = runOffer(based(), '', ['quit']);
     expect(out).toContain('What kind of app is it?');
