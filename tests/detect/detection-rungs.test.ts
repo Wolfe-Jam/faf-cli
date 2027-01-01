@@ -84,7 +84,9 @@ describe('ENGINE: the app crate builds a program', () => {
     const d = detectProjectTypeWithRationale(
       repo('nobins', { 'Cargo.toml': '[package]\nname = "nobins"\nautobins = false\n', 'src/main.rs': kb(20), 'src/lib.rs': kb(20) }),
     );
-    expect(d.type).toBe('library');
+    // Not a program (autobins = false); with src/main.rs beside src/lib.rs no
+    // library is claimed either (cargo-workspace.test.ts), so no named type: base.
+    expect(d.type).toBe('base');
   });
 });
 
@@ -168,12 +170,12 @@ describe('TYRE: a list of links is documentation (awesome)', () => {
 
   test('a README of links beside real code is not', () => {
     const d = detectProjectTypeWithRationale(repo('linked-code', { 'README.md': links(40), 'src/a.c': kb(30) }));
-    expect(d.type).toBe('library');
+    expect(d.type).toBe('base');
   });
 
   test('a short README of links is not', () => {
     const d = detectProjectTypeWithRationale(repo('few-links', { 'README.md': links(10) }));
-    expect(d.type).toBe('library');
+    expect(d.type).toBe('base');
   });
 
   test('a manifest wins: a Python package with a README of links', () => {
@@ -247,9 +249,11 @@ describe('BRAKE: shapes from the #328 review (each was wrong before the fix)', (
     expect(d.type).toBe('monorepo-root');
   });
 
-  test('a library with a small demo src/main.rs stays a library', () => {
+  test('a crate with a small demo src/main.rs is never a cli', () => {
     const d = detectProjectTypeWithRationale(repo('libdemo', { 'Cargo.toml': '[package]\nname = "libdemo"\n', 'src/lib.rs': kb(80), 'src/main.rs': kb(1) }));
-    expect(d.type).toBe('library');
+    // The demo main never makes it a cli; with src/main.rs beside src/lib.rs
+    // no library is claimed (cargo-workspace.test.ts): no named type, base.
+    expect(d.type).toBe('base');
   });
 
   test('the common-prefix member wins over a helper in a folder named like the repo', () => {
@@ -264,7 +268,9 @@ describe('BRAKE: shapes from the #328 review (each was wrong before the fix)', (
         'tools/jprec-repo/src/main.rs': kb(2),
       }),
     );
-    expect(d.type).toBe('library');
+    // No member is read as the project's crate, so no named type matches:
+    // base. The helper's src/main.rs never makes it a cli.
+    expect(d.type).toBe('base');
   });
 
   test('the folder name matches the crate in any case', () => {

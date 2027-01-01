@@ -176,9 +176,14 @@ describe('BRAKE: R04 — every typed word is handled like a typed none', () => {
     expect(faf(fw, 'auto').status).toBe(0);
     expect(read(fw).split('\n')).toEqual(expect.arrayContaining(['  database: slotignored # DB', '  backend: None # BE']));
 
-    // The `library` detection only falls back to (no classifying signal) decides nothing — on this
-    // run or the next, while its line carries faf's fallback note; faf score promises nothing for it.
-    const bare = repo({ 'project.faf': 'project:\n  name: bare\nstack:\n  frontend: None # FE\n' });
+    // No named type matches: faf auto writes base, a type like any other, which leaves frontend out.
+    const based = repo({ 'project.faf': 'project:\n  name: bare\nstack:\n  frontend: None # FE\n' });
+    expect(faf(based, 'auto').status).toBe(0);
+    expect(read(based).split('\n')).toEqual(expect.arrayContaining(['  type: base', '  frontend: slotignored # FE']));
+
+    // The `library` an older faf-cli wrote with its no-classifying-signals note decides nothing — on
+    // this run or the next, while its line carries that note; faf score promises nothing for it.
+    const bare = repo({ 'project.faf': 'project:\n  name: bare\n  type: library # found: no classifying signals — fallback\nstack:\n  frontend: None # FE\n' });
     expect(faf(bare, 'auto').status).toBe(0);
     expect(read(bare)).toContain('  type: library # found: no classifying signals — fallback');
     expect(faf(bare, 'auto').status).toBe(0);

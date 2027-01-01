@@ -3,7 +3,6 @@ import { mainCrate, crateDependencyText, crateDependsOn, crateHasBin, crateIsLib
 import type { CargoCrate } from './cargo.js';
 import { readRepoDir, readRepoFile, repoExists, statRepoFile, withRepoRoot } from '../core/safe-write.js';
 import type { DetectedFramework, Signal } from '../core/types.js';
-import { NO_CLASSIFYING_SIGNALS } from '../core/slots.js';
 import { familyShare, languageBacked, languageCount, mainLanguageFromBytes, MIN_CODE_BYTES, TYPE_MIN_SHARE, type LanguageCount } from './language-bytes.js';
 import { FRAMEWORKS } from './frameworks.js';
 import { detectDartProject } from './dart.js';
@@ -1002,7 +1001,7 @@ function typeLadder(dir: string, languages?: LanguageCount): ProjectTypeDetectio
 
   // ─── 19b. polyglot — real stack lives in sibling app dirs (FE + BE, ≥2
   //          languages). NOT a monorepo tool (that's xai-faf-rust) — this only
-  //          rescues the repo from the `library` fallback lie below. Uses the
+  //          keeps the repo from being read as `base`. Uses the
   //          existing `fullstack` type (21 slots); no new app_type. ──────────
   const polyglotSignal = detectPolyglotSignal(dir, pkg);
   if (polyglotSignal) {
@@ -1010,7 +1009,7 @@ function typeLadder(dir: string, languages?: LanguageCount): ProjectTypeDetectio
     return { type: 'fullstack', found };
   }
 
-  // ─── 20. library — fallback (has main/exports but no bin) ──────────────
+  // ─── 20. library — has main/exports but no bin ─────────────────────────
   if (pkg?.main && !pkg?.bin) {
     found.push('package.json main (no bin)');
     return { type: 'library', found };
@@ -1053,11 +1052,12 @@ function typeLadder(dir: string, languages?: LanguageCount): ProjectTypeDetectio
     return { type: 'documentation', found };
   }
 
-  // Default — bare repo with no classifying signals. The type is a
-  // classification, not a slot: the file says it is the fallback (`# found:`),
-  // and faf auto never writes slotignored over typed words on it.
-  found.push(NO_CLASSIFYING_SIGNALS);
-  return { type: 'library', found };
+  // No named type matches: `base`, the 12 slots every app uses. assemble.ts
+  // makes it `custom` when the repo shows frontend or backend facts. No
+  // signal matched, so none is named on the type line; a stray file's hint
+  // (`build.zig: a hint, Zig is 0% of the code`) stays, once, to say why it
+  // is not that type.
+  return { type: 'base', found: found.filter(f => f.includes(': a hint, ')) };
 }
 
 /** Detect the project type for slot mapping. Backward-compatible wrapper —

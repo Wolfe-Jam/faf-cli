@@ -8,7 +8,7 @@
  * can't drift — `faf git` previously ran detectStack alone (~33% vs ~75%).
  */
 
-import { detectStack, detectStackWithFacts } from './stack.js';
+import { detectStackWithFacts } from './stack.js';
 import { detectDatabase, narrowMcpType } from './database.js';
 import { runtimeBacked } from './scanner.js';
 import { interrogateRepo } from '../interrogate/index.js';
@@ -20,6 +20,7 @@ import {
   APP_TYPE_CATEGORIES,
   MCP_TYPES,
   NO_CLASSIFYING_SIGNALS,
+  closestType,
   SLOTS,
   SLOT_BY_PATH,
   SLOTIGNORED,
@@ -36,7 +37,8 @@ import { typeIsFallback } from '../core/typed-none.js';
 
 /** Build a fresh .faf for `dir` using the full slot-filling pipeline. */
 export function assembleFreshFaf(dir: string): Record<string, unknown> {
-  const detected = detectStack(dir) as Record<string, unknown>;
+  const { data, facts: stackFacts } = detectStackWithFacts(dir);
+  const detected = data as Record<string, unknown>;
   const facts = interrogateRepo(dir);
 
   // File-facts (stack / commands / security — docker-compose, Makefile, .env)
@@ -53,7 +55,10 @@ export function assembleFreshFaf(dir: string): Record<string, unknown> {
   applySlotIgnore(seeded);
   const cat = turboCatFill(dir);
   const out = fillEmpties(seeded, cat.slots as Record<string, unknown>);
-  return withTies(out, cat.ties, seeded, hostingPick);
+  const repo = repoStackFacts(dir, stackFacts, factLayer, cat.slots as Record<string, unknown>);
+  const settled = toCustom(out, repo, undefined);
+  const typed = typeOf(settled) === 'custom' ? applyAppType(settled, out, repo) : settled;
+  return withTies(typed, cat.ties, seeded, hostingPick);
 }
 
 /** Deploy configs that name where a repo is hosted, in the order faf prefers them. */
@@ -155,8 +160,8 @@ function blankIntent(layer: Record<string, unknown>): Record<string, unknown> {
  *     when detection reads the repo as another type; such a slot gets the
  *     repo's fact for it instead (`runtime: Go` from go.mod), or keeps what
  *     it had. A `project.type` faf does not know decides nothing, and neither
- *     does the `library` detection falls back to when the repo has no
- *     classifying signal.
+ *     does a `library` an older faf-cli wrote with its no-classifying-signals
+ *     note.
  *   - In a 6W (`human_context.*`) the words are the person's: auto never
  *     replaces them (`faf go` asks).
  * A slot that says `slotignored` under either of its names (`stack.db` for
@@ -180,14 +185,62 @@ export function updateExistingFaf(dir: string, existing: Record<string, unknown>
   const withInterrogated = fillEmpties(base, fileFacts as Record<string, unknown>);
   const merged = fillEmpties(withInterrogated, blankIntent(detected));
   const cat = turboCatFill(dir);
-  const filled = narrowMcp(useFileSlotNames(fillEmpties(merged, cat.slots as Record<string, unknown>), base), base, dir, facts);
+  const repo = repoStackFacts(dir, facts, fileFacts as Record<string, unknown>, cat.slots as Record<string, unknown>);
+  const filled = toCustom(narrowMcp(useFileSlotNames(fillEmpties(merged, cat.slots as Record<string, unknown>), base), base, dir, facts), repo, base);
   const decided = scoredNamesInStep(appTypeIsFact(existing, base, detected)
-    ? applyAppType(keepNotApplicable(filled, base), base, facts)
+    ? applyAppType(keepNotApplicable(filled, base), base, typeOf(filled) === 'custom' ? repo : facts)
     : keepNotApplicable(filled, base), base);
   const tied = withTies(decided, cat.ties, merged, hostingPick, '_meta' in base);
   // The result is the read `existing` came from, filled: writeFaf checks it
   // against that read, so an edit made while detection ran is never written over.
   return markAsFill(carryFafSource(existing, tied));
+}
+
+/** The type the file declares, trimmed, or undefined. */
+function typeOf(data: Record<string, unknown>): string | undefined {
+  const t = fieldAt(data, 'project.type');
+  return typeof t === 'string' ? t.trim() : undefined;
+}
+
+/** The repo's fact for each stack slot (field → value, '' for none): from
+ *  detection, then the file-facts (docker-compose, Makefile …), then
+ *  Turbo-Cat, first real value wins. A slot found under its Mk4 name counts.
+ *  A database framework found only in devDependencies (Prisma's CLI) is a
+ *  tool, not the app's database (#340): database and connection leave it out.
+ *  Other dev dependencies are the app's (Tailwind builds its CSS). */
+function repoStackFacts(dir: string, detected: Record<string, string>, ...layers: Array<Record<string, unknown>>): Record<string, string> {
+  const out: Record<string, string> = { ...detected };
+  for (const field of ['database', 'connection']) {
+    if (isFact(out[field]) && !runtimeBacked(dir, out[field])) {out[field] = '';}
+  }
+  for (const slot of SLOTS) {
+    if (!slot.path.startsWith('stack.')) {continue;}
+    const field = slot.path.slice('stack.'.length);
+    if (isFact(out[field])) {continue;}
+    for (const layer of layers) {
+      const v = slotLocations(slot).map(loc => fieldAt(layer, loc)).find(isFact);
+      if (typeof v === 'string') {out[field] = v; break;}
+    }
+  }
+  return out;
+}
+
+/** A `base` file becomes `custom` when the repo shows a frontend or backend
+ *  fact (more than its runtime), with the nearest named type as a note on
+ *  the type line (`# closest: backend`), unless the file keeps a `_meta` of
+ *  its own. Never the other way, and never to a named type: the app type is
+ *  the repo's facts, read the same way every run. */
+function toCustom(filled: Record<string, unknown>, facts: Record<string, string>, base: Record<string, unknown> | undefined): Record<string, unknown> {
+  if (typeOf(filled) !== 'base') {return filled;}
+  const closest = closestType(facts);
+  if (closest === null) {return filled;}
+  const out = { ...filled };
+  putField(out, 'project.type', 'custom');
+  if (!base || !('_meta' in base)) {
+    const meta = isMapping(out._meta) ? out._meta : {};
+    out._meta = { ...meta, closest };
+  }
+  return out;
 }
 
 /** The database slot's value when it may narrow `mcp`: not a framework found
@@ -223,10 +276,9 @@ function narrowMcp(filled: Record<string, unknown>, base: Record<string, unknown
 }
 
 /** True when the app-type the filled file will declare is a fact: a type the
- *  file names (unless its line carries faf's `# found: no classifying signals
- *  — fallback` note, as the `library` faf fell back to does), or one detection
- *  fills in from a classifying signal. faf's fallback decides no slot, on
- *  this run or a later one. */
+ *  file names (unless its line carries the no-classifying-signals note older
+ *  faf-cli wrote on `library`), or one detection fills in. That older note
+ *  decides no slot, on this run or a later one. */
 function appTypeIsFact(existing: Record<string, unknown>, base: Record<string, unknown>, detected: Record<string, unknown>): boolean {
   if (!isPlaceholder(fieldAt(base, 'project.type'))) {
     const text = fafSourceOf(existing)?.text;
@@ -400,7 +452,8 @@ function leaveOutFromFile(out: Record<string, unknown>, base: Record<string, unk
  *  - complex, an Advanced slot: fafb's. Each name keeps exactly what the file
  *    had: no fact from the repo, nothing merged.
  *  - A slot the file holds: on stays on (and takes the repo's fact when it is
- *    empty); `slotignored` stays.
+ *    empty). `slotignored` stays, except in custom when the repo verifies a
+ *    fact for it: then it opens with that fact.
  *  - custom, a slot the file doesn't hold: on with the repo's fact when the
  *    repo verifies one; `slotignored` when it doesn't. custom's slots are the
  *    ones the repo shows.
@@ -413,8 +466,10 @@ function applyFileDecidedSlot(out: Record<string, unknown>, base: Record<string,
   }
   const fact = slot.path.startsWith('stack.') ? facts[slot.path.slice('stack.'.length)] : undefined;
   const held = locs.some(loc => hasField(base, loc));
+  // custom: on where the repo verifies a fact, so a fact opens a slot the
+  // file marked slotignored; nothing closes an on slot.
   const on = held
-    ? fileUsesSlot({ ...base, project: { ...(isMapping(base.project) ? base.project : {}), type } }, slot) === true
+    ? fileUsesSlot({ ...base, project: { ...(isMapping(base.project) ? base.project : {}), type } }, slot) === true || (type === 'custom' && isFact(fact))
     : type !== 'custom' || isFact(fact);
   if (on) {keepUsedSlot(out, base, slot, fact);} else {markLeftOutSlot(out, slot);}
 }
@@ -427,6 +482,21 @@ function applyFileDecidedSlot(out: Record<string, unknown>, base: Record<string,
  *  null). With `addSections`, for a .faf built without `faf init`, a missing
  *  `stack:` or `monorepo:` section is made so its left-out slots can say
  *  `slotignored`; `faf edit` leaves it off. */
+/** `data` with its `base` or `custom` type set from the repo in `dir`, the
+ *  same detection `faf auto` runs: a `base` repo that shows a frontend or
+ *  backend fact becomes `custom` (with its closest note), and `custom`'s
+ *  slots open where the repo verifies a fact. Any other type: as
+ *  {@link slotsForType}. */
+export function slotsForTypeFromRepo(dir: string, data: Record<string, unknown>): Record<string, unknown> {
+  const type = typeOf(data);
+  if (type !== 'base' && type !== 'custom') {return slotsForType(data);}
+  const { facts } = detectStackWithFacts(dir);
+  const { project: _prose, human_context: _sixWs, ...fileFacts } = interrogateRepo(dir);
+  const repo = repoStackFacts(dir, facts, fileFacts as Record<string, unknown>, turboCatFill(dir).slots as Record<string, unknown>);
+  const typed = toCustom(data, repo, data);
+  return applyAppType(typed, data, repo);
+}
+
 export function slotsForType(data: Record<string, unknown>, opts: { addSections?: boolean } = {}): Record<string, unknown> {
   if (!opts.addSections) {return applyAppType(data, data);}
   // addSections: a section the file doesn't have (or holds null) is made when

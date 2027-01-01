@@ -49,7 +49,7 @@ Work surfaces use ✪ for Trophy (not the social emoji 🏆). Sub-Trophy tiers u
 | `saas` | project, frontend, backend, universal, human, enterprise app | 25 |
 | `enterprise` | all categories | 33 |
 
-An app-type that isn't in this table falls back to `library`.
+An app-type that isn't in this table is read with `library`'s slots.
 
 **MCP servers.** `faf init` and `faf auto` narrow `mcp` to its variant from the repo's facts: `mcp-database` when a manifest's runtime dependencies name a database driver, client or ORM (`pg`, `prisma`, `sqlalchemy`, `sqlx`, `Npgsql`, …), else `mcp-stateless`. The reason is in `# found:`. With no manifest faf reads, the type stays `mcp`. A variant you set is never moved back to `mcp-stateless`: set `mcp-database` yourself when your database is one no manifest names (`node:sqlite`, a cloud store).
 

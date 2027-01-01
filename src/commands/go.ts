@@ -3,7 +3,7 @@ import { createInterface, emitKeypressEvents } from 'readline';
 import { dirname, join } from 'path';
 import { aliasKeptNote, findFafFile, readFaf, readFafRaw, withKernel, writeFaf } from '../interop/faf.js';
 import { APP_TYPE_CATEGORIES, NO_CLASSIFYING_SIGNALS, SLOTS, SLOTIGNORED, isPlaceholder, isTypedWords } from '../core/slots.js';
-import { typeIsFallback } from '../core/typed-none.js';
+import { KEPT_IN_GO, typeToAsk } from '../core/typed-none.js';
 import { withTypeSlots, COMPLEX_IS_FAFB } from './edit.js';
 import type { SlotDef } from '../core/types.js';
 import { helpForSlot, questionForSlot } from '../core/interview.js';
@@ -187,16 +187,18 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
   let filled = 0;
   let quit = false;
 
-  // A type faf fell back to: ask what kind of app it is, once. A type faf
-  // doesn't know gets the invitation; the interview carries on either way.
-  if (options.interview && typeIsFallback(readFafRaw(fafPath))) {
-    const done = await answerer.ask(appTypeQuestion(), null);
+  // base or custom (no named type matched): ask what kind of app it is,
+  // once. A type faf doesn't know gets the invitation; the interview carries
+  // on either way.
+  const asked = options.interview ? typeToAsk(readFafRaw(fafPath)) : null;
+  if (asked !== null) {
+    const done = await answerer.ask(appTypeQuestion(asked), null);
     if (done.kind === 'quit') {
       quit = true;
     } else if (done.kind === 'skip') {
-      // Enter keeps library: the person said so, and faf's fallback note goes,
+      // Enter keeps the type: the person said so, and the type line says it,
       // so the question is not asked again.
-      keepFallbackType(fafPath);
+      keepAskedType(fafPath, asked);
       data = readFaf(fafPath);
     } else if (done.kind === 'value') {
       const type = done.value.trim().toLowerCase();
@@ -204,8 +206,11 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
         console.log(`  ${COMPLEX_IS_FAFB}`);
       } else if (Object.prototype.hasOwnProperty.call(APP_TYPE_CATEGORIES, type)) {
         setNestedValue(data as Record<string, unknown>, 'project.type', type);
-        save(withTypeSlots(data));
-        console.log(`${fafCyan('updated')} project.type ${dim('→')} ${type}`);
+        const set = withTypeSlots(data, dirname(fafPath));
+        save(set);
+        // `base` on a repo with backend facts is written as custom: say what was written.
+        const written = (set as { project?: { type?: unknown } }).project?.type;
+        console.log(`${fafCyan('updated')} project.type ${dim('→')} ${typeof written === 'string' ? written : type}`);
         emptySlots = findEmpty();
       } else {
         console.log(NEW_APP_TYPE_INVITATION);
@@ -261,16 +266,17 @@ export async function goCommand(options: GoOptions = {}): Promise<void> {
 
 }
 
-/** Enter at the type question: the person keeps `library`. faf's own
- *  fallback note on the type line becomes theirs, so the question is not
- *  asked again. Only that note changes (a comment, so it is written as text),
- *  and only over the file as faf read it. */
-function keepFallbackType(fafPath: string): void {
+/** Enter at the type question: the person keeps the type, and the type line
+ *  says so, so the question is not asked again. `library` (older faf-cli):
+ *  its note becomes `# found: kept by …`. `base`: the note is added. `custom`:
+ *  added after its closest note. Only the type line's comment changes (written
+ *  as text), and only over the file as faf read it. */
+function keepAskedType(fafPath: string, type: string): void {
   const text = readFafRaw(fafPath);
-  const next = text.replace(
-    new RegExp(`^( +type: library) +# found: [^\n]*${NO_CLASSIFYING_SIGNALS}$`, 'm'),
-    '$1  # found: kept by the person in faf go',
-  );
+  const next = type === 'library'
+    ? text.replace(new RegExp(`^( +type: library) +# found: [^\n]*${NO_CLASSIFYING_SIGNALS}$`, 'm'), `$1  # found: ${KEPT_IN_GO}`)
+    : text.replace(new RegExp(`^( +type: ${type})(?: +# ?([^\n]*))?$`, 'm'),
+      (_m, line: string, note: string | undefined) => `${line}  # ${note ? `${note.trim()}; ` : ''}${KEPT_IN_GO}`);
   if (next !== text) {safeWriteFile(fafPath, next, { expect: text });}
 }
 
@@ -306,9 +312,9 @@ function isHumanSlot(path: string): boolean {
   return path === 'project.goal' || path.startsWith('human_context.');
 }
 
-/** The question for a type faf fell back to (`library`, no classifying signals). */
-function appTypeQuestion(): string {
-  return `  ${bold('What kind of app is it?')} ${dim('faf couldn\'t tell (e.g. cli, mcp, frontend, backend, fullstack). Enter keeps library')}: `;
+/** The question for `base`, `custom`, or an older faf-cli's `library`. */
+function appTypeQuestion(type: string): string {
+  return `  ${bold('What kind of app is it?')} ${dim(`No named type matched (e.g. cli, mcp, frontend, backend, fullstack). Enter keeps ${type}`)}: `;
 }
 
 /** A type faf doesn't know: an invitation. faf sends nothing itself. */

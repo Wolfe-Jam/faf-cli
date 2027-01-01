@@ -68,14 +68,14 @@ describe('WJTTC ENGINE: detectProjectTypeWithRationale — signals reported', ()
     expect(r.found).toContain('frontend framework');
   });
 
-  test('fallback library reports the fallback signal', () => {
+  test('no named type: base, and nothing claimed as a signal', () => {
     writeFileSync(join(dir, 'package.json'), JSON.stringify({
       name: 'x', version: '1.0.0',
     }));
     const r = detectProjectTypeWithRationale(dir);
-    expect(r.type).toBe('library');
-    // Fallback case — found should still have a rationale entry, not be empty
-    expect(r.found.length).toBeGreaterThan(0);
+    expect(r.type).toBe('base');
+    // base is no match: there is no signal to report, so no `# found:` note
+    expect(r.found).toEqual([]);
   });
 });
 

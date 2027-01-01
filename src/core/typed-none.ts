@@ -18,15 +18,34 @@ function valueAt(data: Record<string, unknown>, path: string): unknown {
   return isMapping(s) ? s[field] : undefined;
 }
 
-/** True when the .faf text's `project.type` line carries faf's
- *  `# found: no classifying signals — fallback` note: the type is the
- *  `library` detection fell back to, not a fact, and decides no slot. */
+/** True when the .faf text's `project.type` line carries the note older
+ *  faf-cli wrote on `library` when no type matched (NO_CLASSIFYING_SIGNALS):
+ *  that type is not a fact about the repo, and decides no slot. */
 export function typeIsFallback(text: string): boolean {
   try {
     const node = parseDocument(text, { logLevel: 'error' }).getIn(['project', 'type'], true);
     return isScalar(node) && typeof node.comment === 'string' && node.comment.includes(NO_CLASSIFYING_SIGNALS);
   } catch {
     return false;
+  }
+}
+
+/** The note `faf go` writes on the type line when the person keeps the type. */
+export const KEPT_IN_GO = 'kept by the person in faf go';
+
+/** The type `faf go` asks about, once: `base`, `custom`, or the `library`
+ *  older faf-cli wrote with its no-classifying-signals note. Null when the
+ *  type line already says the person kept it, or for any other type. */
+export function typeToAsk(text: string): string | null {
+  if (typeIsFallback(text)) {return 'library';}
+  try {
+    const node = parseDocument(text, { logLevel: 'error' }).getIn(['project', 'type'], true);
+    if (!isScalar(node) || typeof node.value !== 'string') {return null;}
+    const type = node.value.trim();
+    if (type !== 'base' && type !== 'custom') {return null;}
+    return typeof node.comment === 'string' && node.comment.includes(KEPT_IN_GO) ? null : type;
+  } catch {
+    return null;
   }
 }
 
@@ -70,8 +89,8 @@ export interface TypedNoneHintOptions {
  *     `<slot> says '<words>' — this app-type needs it, so it counts as empty until filled.`
  *   - a slot the app-type leaves out (before `faf auto` has run):
  *     `<slot> says '<words>' — this app-type doesn't use it; faf auto marks it slotignored.`
- * A file whose type faf does not know, or whose type is the `library`
- * detection fell back to (see {@link typeIsFallback}), gives the first line
+ * A file whose type faf does not know, or an older faf-cli's `library` with
+ * its no-classifying-signals note (see {@link typeIsFallback}), gives the first line
  * for the slots a library needs (as faf's detection reads such a file) and no
  * second line. Reads `yaml` only; nothing is written. YAML that does not parse
  * to a mapping gives no lines.

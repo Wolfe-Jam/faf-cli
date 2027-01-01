@@ -207,17 +207,55 @@ describe('ENGINE: yes starts the interview', () => {
 });
 
 describe('ENGINE: a type faf does not know', () => {
-  const fallback = (): string => {
-    const dir = temp('fallback-');
+  /** A repo no named type matches: faf auto writes `base`. */
+  const based = (): string => {
+    const dir = temp('base-');
     writeFileSync(join(dir, 'notes.txt'), 'hi');
     const r = spawnSync('bun', [CLI, 'auto'], { cwd: dir, encoding: 'utf-8', env: { ...process.env, NO_COLOR: '1', HOME: temp('home-') } });
     expect(r.status).toBe(0);
-    expect(readFileSync(join(dir, 'project.faf'), 'utf-8')).toContain('no classifying signals');
+    expect(readFileSync(join(dir, 'project.faf'), 'utf-8')).toMatch(/^\s+type: base$/m);
+    return dir;
+  };
+  /** The same file as an older faf-cli wrote it: `library` with its note. */
+  const fallback = (): string => {
+    const dir = based();
+    const path = join(dir, 'project.faf');
+    writeFileSync(path, readFileSync(path, 'utf-8').replace(/^(\s+)type: base$/m, '$1type: library  # found: no classifying signals — fallback'));
     return dir;
   };
 
+  test('Enter keeps base, the type line says so, and the question is not asked again', () => {
+    const dir = based();
+    expect(runOffer(dir, '', ['', 'quit'])).toContain('Enter keeps base');
+    expect(readFileSync(join(dir, 'project.faf'), 'utf-8')).toMatch(/^\s+type: base {2}# kept by the person in faf go$/m);
+    expect(runOffer(dir, '', ['quit'])).not.toContain('What kind of app is it?');
+  });
+
+  test('Enter keeps custom after its closest note', () => {
+    const dir = based();
+    const path = join(dir, 'project.faf');
+    writeFileSync(path, readFileSync(path, 'utf-8').replace(/^(\s+)type: base$/m, '$1type: custom  # closest: backend'));
+    runOffer(dir, '', ['', 'quit']);
+    expect(readFileSync(path, 'utf-8')).toMatch(/^\s+type: custom {2}# closest: backend; kept by the person in faf go$/m);
+    expect(runOffer(dir, '', ['quit'])).not.toContain('What kind of app is it?');
+  });
+
+  test('an answer of base on a repo with a database says what was written: custom', () => {
+    const dir = based();
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'jobs', dependencies: { pg: '^8.0.0' } }));
+    const out = runOffer(dir, '', ['base', 'quit']);
+    expect(out).toContain('project.type → custom');
+    expect(readFileSync(join(dir, 'project.faf'), 'utf-8')).toMatch(/^\s+type: custom/m);
+  });
+
+  test('the question never says faf fell back or couldn\'t tell', () => {
+    const out = runOffer(based(), '', ['quit']);
+    expect(out).toContain('What kind of app is it?');
+    expect(out).not.toMatch(/couldn.t tell|fallback|guess/i);
+  });
+
   test('an unknown type gets the invitation; nothing is sent, and the interview carries on', () => {
-    const dir = fallback();
+    const dir = based();
     const out = runOffer(dir, '', ['robot-arm', 'quit']);
     expect(out).toContain("This looks like an app type faf doesn't detail yet.");
     expect(out.match(/doesn't detail yet/g)).toHaveLength(1);
@@ -225,7 +263,7 @@ describe('ENGINE: a type faf does not know', () => {
     expect(out).toContain('(project.goal)');
   });
 
-  test('Enter keeps library: the fallback note goes, and the question is not asked again', () => {
+  test('an older faf-cli\'s library: Enter keeps it, its note goes, and the question is not asked again', () => {
     const dir = fallback();
     runOffer(dir, '', ['', 'quit']);
     const faf = readFileSync(join(dir, 'project.faf'), 'utf-8');
@@ -234,7 +272,7 @@ describe('ENGINE: a type faf does not know', () => {
     expect(runOffer(dir, '', ['quit'])).not.toContain('What kind of app is it?');
   });
 
-  test('Enter keeps library when the fallback note has a hint in front of it', () => {
+  test('an older faf-cli\'s library: Enter keeps it when the note has a hint in front of it', () => {
     const dir = fallback();
     const path = join(dir, 'project.faf');
     writeFileSync(path, readFileSync(path, 'utf-8').replace('# found: no classifying signals', '# found: build.zig + no classifying signals'));
@@ -244,14 +282,14 @@ describe('ENGINE: a type faf does not know', () => {
   });
 
   test('a name from Object.prototype is not a type', () => {
-    const dir = fallback();
+    const dir = based();
     const out = runOffer(dir, '', ['constructor', 'quit']);
     expect(out).toContain("doesn't detail yet");
     expect(readFileSync(join(dir, 'project.faf'), 'utf-8')).not.toContain('constructor');
   });
 
   test('a known type is written, with its slots', () => {
-    const dir = fallback();
+    const dir = based();
     const out = runOffer(dir, '', ['cli', 'quit']);
     expect(out).not.toContain("doesn't detail yet");
     const faf = readFileSync(join(dir, 'project.faf'), 'utf-8');

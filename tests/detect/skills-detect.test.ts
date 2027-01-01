@@ -16,7 +16,6 @@ import { join } from 'path';
 import { detectProjectTypeWithRationale, detectSkillsFormat, findSkillFiles } from '../../src/detect/scanner.js';
 import { detectStack } from '../../src/detect/stack.js';
 import { scoreFafYaml } from '../../src/core/scorer.js';
-import { NO_CLASSIFYING_SIGNALS } from '../../src/core/slots.js';
 import { stringify } from 'yaml';
 
 let dir: string;
@@ -93,19 +92,19 @@ describe('WJTTC BRAKE: code repos that ship a skill keep their type', () => {
   test('.claude/skills (a project\'s own skills) is not a skills repo', () => {
     skill('.claude/skills/helper');
     const r = detectProjectTypeWithRationale(dir);
-    expect(r.found).toEqual([NO_CLASSIFYING_SIGNALS]);
+    expect(r).toEqual({ type: 'base', found: [] });
     expect(findSkillFiles(dir)).toEqual([]);
   });
 
   test('SKILL.md fixtures deeper down are not a skills repo', () => {
     skill('test/fixtures/good');
     expect(findSkillFiles(dir)).toEqual([]);
-    expect(detectProjectTypeWithRationale(dir).found).toEqual([NO_CLASSIFYING_SIGNALS]);
+    expect(detectProjectTypeWithRationale(dir)).toEqual({ type: 'base', found: [] });
   });
 
   test('a plugin manifest with no skills is not skills-plugin', () => {
     put('.claude-plugin/plugin.json', '{"name":"x"}');
-    expect(detectProjectTypeWithRationale(dir).type).toBe('library');
+    expect(detectProjectTypeWithRationale(dir).type).toBe('base');
   });
 });
 

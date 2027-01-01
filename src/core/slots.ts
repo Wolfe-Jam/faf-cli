@@ -166,11 +166,37 @@ export function isPlaceholder(value: unknown): boolean {
   return false;
 }
 
-/** The `# found:` note of a type detection chose with no classifying signal
- *  (its `library` fallback). A type carrying it is faf's fallback, not a fact
- *  about the repo: `faf auto` writes no `slotignored` over typed words on it,
- *  and `faf score` promises none. */
+/** The `# found:` note older faf-cli wrote on `library` when no type
+ *  matched (it writes `base` now). Kept so those files read as before: a
+ *  type carrying it is not a fact about the repo, so `faf auto` writes no
+ *  `slotignored` over typed words on it, and `faf score` promises none.
+ *  The text is the old note, word for word. */
 export const NO_CLASSIFYING_SIGNALS = 'no classifying signals — fallback';
+
+/** The stack slots whose fact makes a repo with no named type `custom`
+ *  rather than `base`: the frontend and backend slots, but not runtime,
+ *  which follows from the language. */
+export const CUSTOM_SIGNALS = {
+  frontend: ['frontend', 'css_framework', 'ui_library', 'state_management'],
+  backend: ['backend', 'api_type', 'database', 'connection'],
+} as const;
+
+/** The named type nearest a `custom` repo, from its stack facts (field →
+ *  value, '' for none): `backend` (backend facts only), `frontend` (frontend
+ *  facts only), `fullstack` (both), or null when it shows neither, so it is
+ *  `base`. Read by the slot paths' last part. */
+export function closestType(facts: Record<string, string>): 'backend' | 'frontend' | 'fullstack' | null {
+  const shows = (fields: readonly string[]): boolean => fields.some(f => isRealValue(facts[f]));
+  const front = shows(CUSTOM_SIGNALS.frontend);
+  const back = shows(CUSTOM_SIGNALS.backend);
+  return front && back ? 'fullstack' : front ? 'frontend' : back ? 'backend' : null;
+}
+
+/** A value the repo verified: not empty, not a placeholder or typed words,
+ *  not `slotignored`. */
+function isRealValue(v: unknown): boolean {
+  return typeof v === 'string' && v.trim() !== '' && v.trim() !== SLOTIGNORED && !isPlaceholder(v) && !isTypedWords(v);
+}
 
 /** The slots a type leaves out although their categories are active.
  *  - `framework`: framework source code has no CSS framework, UI library,
