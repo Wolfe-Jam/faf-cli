@@ -48,6 +48,9 @@ jobs:
   test:
     name: Bun Test Suite
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      id-token: write  # Codecov OIDC upload on the ubuntu leg
     strategy:
       # A red macOS leg must not cancel ubuntu: the TAF receipt comes from ubuntu's run.
       fail-fast: false
@@ -79,8 +82,16 @@ jobs:
         run: npm run build
 
       - name: Run tests (bun)
+        if: matrix.os != 'ubuntu-latest'
         shell: bash   # -o pipefail: tee must not hide a red run
         run: bun test --timeout=120000 2>&1 | tee test-output.txt
+
+      # Ubuntu is the coverage leg: lcov only, so the console stays the bun
+      # summary the TAF receipt reads. macOS keeps the uninstrumented run.
+      - name: Run tests with coverage (bun)
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash   # -o pipefail: tee must not hide a red run
+        run: bun test --timeout=120000 --coverage --coverage-reporter=lcov --coverage-dir=coverage 2>&1 | tee test-output.txt
 
       # The TAF job prints its receipt from this run's output: one run, one receipt.
       - name: Keep the test output for the receipt
@@ -89,6 +100,15 @@ jobs:
         with:
           name: test-output
           path: test-output.txt
+
+      - name: Upload coverage to Codecov
+        if: "!cancelled() && matrix.os == 'ubuntu-latest'"
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        with:
+          files: ./coverage/lcov.info
+          disable_search: true
+          use_oidc: true
+          fail_ci_if_error: false
 
       - name: Test CLI functionality
         run: |

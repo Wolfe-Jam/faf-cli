@@ -11,6 +11,7 @@ faf-cli
 **FAF defines. AGENTS.md instructs. AI codes.**
 
 [![npm](https://img.shields.io/npm/v/faf-cli?color=CB3837)](https://www.npmjs.com/package/faf-cli)
+[![codecov](https://img.shields.io/codecov/c/github/Wolfe-Jam/faf-cli)](https://app.codecov.io/github/Wolfe-Jam/faf-cli)
 [![IANA vnd.faf+yaml](https://img.shields.io/badge/IANA-vnd.faf%2Byaml-008B8B)](https://www.iana.org/assignments/media-types/application/vnd.faf+yaml)
 [![Anthropic MCP #2759](https://img.shields.io/badge/Anthropic_MCP-merged_%232759-D97757)](https://github.com/modelcontextprotocol/servers/pull/2759)
 
