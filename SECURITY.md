@@ -11,7 +11,12 @@ Where possible, include: affected version (`faf --version`), reproduction steps,
 
 ## Supported versions
 
-faf-cli follows [Semantic Versioning](https://semver.org). The **latest published `6.x`** on npm receives security fixes; older majors are not maintained.
+faf-cli follows [Semantic Versioning](https://semver.org). The **latest published `8.x`** on npm receives security fixes; older majors are not maintained.
+
+| Version | Supported          |
+| ------- | ------------------ |
+| 8.x     | :white_check_mark: |
+| < 8.0   | :x:                |
 
 ## What to expect
 
@@ -24,7 +29,7 @@ faf-cli is local-first and conservative by design:
 - **No remote code execution** — it never runs shell commands or evaluates code from `.faf` files or user input.
 - **Safe YAML** — parsing uses the core schema only (no custom tags, no arbitrary object instantiation).
 - **Path-scoped** — file operations validate paths and stay within the project; read-only by default, writes require explicit commands.
-- **Network** — none, except the opt-in `bench --submit` flag, which posts a benchmark receipt to a public endpoint.
+- **Network** — none by default. Network use is limited to explicit commands: `faf git` fetches the public repo you name, `ai analyze` sends `project.faf` to the Anthropic API, and the opt-in `bench --submit` flag posts a benchmark receipt to a public endpoint.
 
 Dependencies are kept minimal (see `package.json`) and monitored via `npm audit` + Dependabot.
 
