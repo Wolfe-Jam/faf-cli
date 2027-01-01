@@ -108,7 +108,7 @@ export function readFaf(path: string): FafData {
  *  it did. `_meta` is a runtime hint, never a serialized .faf field. Used by
  *  writeFaf and by `faf git --stdout`. */
 export function serializeFaf(data: FafData): string {
-  const meta = (data as FafData & { _meta?: { found?: string[]; language?: string; ties?: TiePick[] } })._meta;
+  const meta = (data as FafData & { _meta?: { found?: string[]; closest?: string; language?: string; ties?: TiePick[] } })._meta;
   // Strip _meta before serialization — it's never part of the .faf schema.
   const cleanData: FafData = { ...data };
   delete (cleanData as Record<string, unknown>)._meta;
@@ -122,15 +122,16 @@ export function serializeFaf(data: FafData): string {
     text = doc.toString({ lineWidth: 0 });
   }
 
-  // Inject `# found: ...` next to `type:` if rationale was provided.
-  if (meta?.found && meta.found.length > 0) {
-    const comment = meta.found.join(' + ');
+  // Inject `# closest: ...` (custom) or `# found: ...` next to `type:`.
+  const typeNote = typeNoteOf(meta);
+  if (typeNote) {
+    const comment = typeNote;
     // Match `  type: <value>` — only inject if there isn't already a comment.
     text = text.replace(
       /^(\s+type:\s+\S+)(\s*)$/m,
       (match, prefix: string, trailing: string) => {
         if (trailing.includes('#')) {return match;}
-        return `${prefix}  # found: ${comment}`;
+        return `${prefix}  # ${comment}`;
       },
     );
   }
@@ -308,7 +309,7 @@ function applyFafData(doc: Document, data: FafData, path: string): void {
   refuseNotMapping(doc, path);
   const root = doc.contents;
   const fileHasMeta = isMap(root) && root.items.some(p => isScalar(p.key) && p.key.value === '_meta');
-  const { _meta: meta, ...rest } = data as FafData & { _meta?: { found?: string[]; ties?: TiePick[] } };
+  const { _meta: meta, ...rest } = data as FafData & { _meta?: { found?: string[]; closest?: string; ties?: TiePick[] } };
   const typeBefore = projectType(doc);
   const before: unknown = isMap(root) ? doc.toJS() : {};
   const noted = notedValues(doc);
@@ -317,7 +318,7 @@ function applyFafData(doc: Document, data: FafData, path: string): void {
   mergeData(doc, map, before, fileHasMeta ? { ...data } : rest);
   // With a `_meta` of the file's own, faf writes no reason, but still drops
   // its own stale `# found:` when this write changed the type.
-  addFoundRationale(doc, fileHasMeta ? undefined : meta?.found, typeBefore);
+  addFoundRationale(doc, fileHasMeta ? undefined : typeNoteOf(meta), typeBefore);
   dropDecidedNotes(doc, noted);
   // A tie note goes only on a slot this write filled: it was empty before.
   if (!fileHasMeta && meta?.ties) {
@@ -343,15 +344,22 @@ function withoutRuntimeMeta(doc: Document, data: FafData): unknown {
   return rest;
 }
 
-/** `# found: …` next to `project.type`: written when this write filled the
+/** The note for the type line: `closest: <type>` for custom (the named
+ *  type nearest the repo), else `found: <reasons>`, else none. */
+function typeNoteOf(meta: { found?: string[]; closest?: string } | undefined): string | undefined {
+  if (meta?.closest) {return `closest: ${meta.closest}`;}
+  return meta?.found && meta.found.length > 0 ? `found: ${meta.found.join(' + ')}` : undefined;
+}
+
+/** `# found: …` or `# closest: …` next to `project.type`: written when this write filled the
  *  type. When this write changed a type the file had (`faf auto` narrowing
  *  `mcp`, `faf edit project.type`), faf's own `# found:` note there no longer
  *  says why: it is replaced with this write's reason, or dropped when there is
  *  none. A comment of the user's own is never touched. */
-function addFoundRationale(doc: Document, found: string[] | undefined, typeBefore: unknown): void {
+function addFoundRationale(doc: Document, note: string | undefined, typeBefore: unknown): void {
   const node = doc.getIn(['project', 'type'], true);
   if (!isScalar(node) || isPlaceholder(node.value)) {return;}
-  const reason = found && found.length > 0 ? ` found: ${found.join(' + ')}` : undefined;
+  const reason = note ? ` ${note}` : undefined;
   const noComment = node.comment === null || node.comment === undefined;
   if (isPlaceholder(typeBefore)) {
     if (reason && noComment) {node.comment = reason;}
@@ -360,7 +368,7 @@ function addFoundRationale(doc: Document, found: string[] | undefined, typeBefor
   if (node.value === typeBefore) {return;}
   if (noComment) {
     if (reason) {node.comment = reason;}
-  } else if (/^\s*found:/.test(node.comment as string)) {
+  } else if (/^\s*(found|closest):/.test(node.comment as string)) {
     node.comment = reason;
   }
 }

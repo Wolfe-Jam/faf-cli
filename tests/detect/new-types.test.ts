@@ -436,10 +436,10 @@ describe('WJTTC ENGINE: polyglot — sibling app dirs (Facts Edition)', () => {
     expect(r.found.join(' ')).not.toMatch(/polyglot:/);
   });
 
-  test('NEG — bare husky-only root, no sibling manifests → library fallback', () => {
+  test('NEG — bare husky-only root, no sibling manifests → base', () => {
     pkg({ private: true, devDependencies: { husky: '^9', 'lint-staged': '^15' } });
     mkdirSync(join(dir, 'scripts'), { recursive: true });
     const r = detectProjectTypeWithRationale(dir);
-    expect(r.type).toBe('library');
+    expect(r.type).toBe('base');
   });
 });

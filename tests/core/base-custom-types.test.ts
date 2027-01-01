@@ -10,8 +10,9 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { stringify } from 'yaml';
-import { SLOTS, appTypeSlots, appTypeUsesSlot, fileUsesSlot, FILE_DECIDES_TYPES } from '../../src/core/slots.js';
-import { slotsForType, updateExistingFaf } from '../../src/detect/assemble.js';
+import { SLOTS, appTypeSlots, appTypeUsesSlot, closestType, fileUsesSlot, FILE_DECIDES_TYPES } from '../../src/core/slots.js';
+import { assembleFreshFaf, slotsForType, slotsForTypeFromRepo, updateExistingFaf } from '../../src/detect/assemble.js';
+import { serializeFaf } from '../../src/interop/faf.js';
 import { scoreCeiling } from '../../src/core/ceiling.js';
 import { typedNoneHints } from '../../src/core/typed-none.js';
 import { scoreFafYaml } from '../../src/core/scorer.js';
@@ -114,10 +115,15 @@ describe('BRAKE: faf auto never opens or closes a slot the custom file decides',
     expect(out.stack.database).toBe('');
   });
 
-  test('an off slot stays off when the repo shows a fact for it', () => {
+  test('an off slot opens with the fact when the repo verifies one (custom: on where the repo shows it)', () => {
     const dir = repo({ 'package.json': JSON.stringify({ name: 'shop', dependencies: { react: '^19.0.0' } }) });
     const out = updateExistingFaf(dir, fileOf('custom')) as Faf;
-    expect(out.stack.frontend).toBe('slotignored');
+    expect(out.stack.frontend).toBe('React');
+  });
+
+  test('an off slot with no fact in the repo stays off', () => {
+    const out = updateExistingFaf(repo(NODE_CLI), fileOf('custom')) as Faf;
+    expect(out.stack.database).toBe('slotignored');
   });
 
   test('an on, empty slot takes the repo\'s fact', () => {
@@ -195,5 +201,74 @@ describe('BRAKE: complex is fafb\'s to write', () => {
     expect(r.status).not.toBe(0);
     expect(r.stderr).toContain('complex is the app type fafb writes');
     expect(readFileSync(join(dir, 'project.faf'), 'utf-8')).toBe(before);
+  });
+});
+
+/** A Node repo no named type matches, with a PostgreSQL driver: a backend fact. */
+const NODE_PG = { 'package.json': JSON.stringify({ name: 'jobs', dependencies: { pg: '^8.0.0' } }), 'index.js': 'require("pg")\n' };
+const FREE_NINE = ['frontend', 'css_framework', 'ui_library', 'state_management', 'backend', 'api_type', 'runtime', 'database', 'connection'];
+
+describe('BRAKE: no named type — base, or custom when the repo shows frontend or backend facts', () => {
+  test('a repo with no match and no facts beyond its runtime is base: the 12, runtime left out, no note', () => {
+    const out = assembleFreshFaf(repo({ 'package.json': JSON.stringify({ name: 'tool', dependencies: { lodash: '^4.0.0' } }), 'index.js': 'x\n' })) as Faf & { project: Record<string, string> };
+    expect(out.project.type).toBe('base');
+    for (const f of FREE_NINE) {expect(out.stack[f]).toBe('slotignored');}
+    expect(serializeFaf(out)).toMatch(/^ {2}type: base$/m);
+  });
+
+  test('a repo with no match and a database is custom (closest: backend): database, connection and runtime on, the rest out', () => {
+    const out = assembleFreshFaf(repo(NODE_PG)) as Faf & { project: Record<string, string> };
+    expect(out.project.type).toBe('custom');
+    expect(out.stack.database).toBe('PostgreSQL');
+    expect(out.stack.connection).toBe('pg');
+    expect(out.stack.runtime).toBe('Node.js');
+    for (const f of ['frontend', 'css_framework', 'ui_library', 'state_management', 'backend', 'api_type']) {expect(out.stack[f]).toBe('slotignored');}
+    for (const s of SLOTS.filter(x => x.category.startsWith('enterprise') && x.path.startsWith('stack.'))) {
+      expect(out.stack[s.path.slice('stack.'.length)]).toBe('slotignored');
+    }
+    expect(serializeFaf(out)).toMatch(/^ {2}type: custom {2}# closest: backend$/m);
+  });
+
+  test('closest: backend facts only, frontend facts only, both; runtime alone is none', () => {
+    expect(closestType({ database: 'PostgreSQL', runtime: 'Node.js' })).toBe('backend');
+    expect(closestType({ ui_library: 'Radix' })).toBe('frontend');
+    expect(closestType({ frontend: 'React', backend: 'Express' })).toBe('fullstack');
+    expect(closestType({ runtime: 'Node.js', frontend: '', database: 'slotignored' })).toBeNull();
+  });
+
+  test('faf auto: a base file becomes custom when the repo shows a database, and never goes back', () => {
+    const dir = repo(NODE_PG);
+    const once = updateExistingFaf(dir, fileOf('base')) as Faf & { project: Record<string, string>; _meta?: { closest?: string } };
+    expect(once.project.type).toBe('custom');
+    expect(once._meta?.closest).toBe('backend');
+    expect(once.stack.database).toBe('PostgreSQL');
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'jobs', dependencies: {} }));
+    const later = updateExistingFaf(dir, { ...once, _meta: undefined }) as Faf & { project: Record<string, string> };
+    expect(later.project.type).toBe('custom');
+    expect(later.stack.database).toBe('PostgreSQL');
+  });
+
+  test('faf auto never turns a named type into base or custom', () => {
+    const out = updateExistingFaf(repo(NODE_PG), fileOf('cli')) as Faf & { project: Record<string, string> };
+    expect(out.project.type).toBe('cli');
+  });
+
+  test('faf edit project.type base runs the same detection: a repo with a database gets custom', () => {
+    const out = slotsForTypeFromRepo(repo(NODE_PG), fileOf('base')) as Faf & { project: Record<string, string>; _meta?: { closest?: string } };
+    expect(out.project.type).toBe('custom');
+    expect(out._meta?.closest).toBe('backend');
+    expect(out.stack.database).toBe('PostgreSQL');
+  });
+
+  test('faf edit project.type custom on a repo with no facts: a slot the file had on stays on; the rest are left out', () => {
+    const custom = slotsForTypeFromRepo(repo({ 'notes.txt': 'hi' }), { ...fileOf('backend', { stack: { backend: 'Express' } }), project: { name: 'x', type: 'custom' } }) as Faf;
+    expect(custom.stack.backend).toBe('Express');
+    expect(custom.stack.css_framework).toBe('slotignored');
+  });
+
+  test('a named library stays library on a repo with a database', () => {
+    const data = fileOf('library');
+    const out = updateExistingFaf(repo(NODE_PG), data) as Faf & { project: Record<string, string> };
+    expect(out.project.type).toBe('library');
   });
 });

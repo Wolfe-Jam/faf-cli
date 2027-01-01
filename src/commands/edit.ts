@@ -6,7 +6,7 @@ import { FafDNAManager } from '../core/faf-dna.js';
 import { sayWhyDnaIsLeft } from './dna.js';
 import { blockingStep, blockedMessage, setNestedValue } from '../core/dot-path.js';
 import { fafCyan, dim } from '../ui/colors.js';
-import { slotsForType } from '../detect/assemble.js';
+import { slotsForType, slotsForTypeFromRepo } from '../detect/assemble.js';
 import { carryFafSource } from '../core/faf-source.js';
 import { SLOTS, SLOTIGNORED } from '../core/slots.js';
 
@@ -49,7 +49,8 @@ export function editCommand(path: string, value: string): void {
   // slotignored. Real values stay.
   const before = path === 'project.type' ? slotValues(data as Record<string, unknown>) : null;
   // The read check carries over, so a file changed since it was read is refused.
-  const toWrite = before ? withTypeSlots(data) : data;
+  // base and custom are read from the repo, as `faf auto` reads them.
+  const toWrite = before ? withTypeSlots(data, dirname(fafPath)) : data;
   // faf never replaces an alias (`summary: *g`): that edit is not written.
   const kept: string[] = [];
   writeFaf(fafPath, toWrite, { onAliasKept: k => kept.push(aliasKeptNote(k)) });
@@ -58,8 +59,10 @@ export function editCommand(path: string, value: string): void {
     process.exit(1);
   }
 
-  console.log(`${fafCyan('updated')} ${path} ${dim('→')} ${value}`);
-  if (before) {sayTypeSlots(before, slotValues(toWrite as Record<string, unknown>), value);}
+  // `faf edit project.type base` on a repo with backend facts writes custom.
+  const written = before ? String((toWrite as { project?: { type?: unknown } }).project?.type ?? value) : value;
+  console.log(`${fafCyan('updated')} ${path} ${dim('→')} ${written}`);
+  if (before) {sayTypeSlots(before, slotValues(toWrite as Record<string, unknown>), written);}
   recordEditGrowth(fafPath, path);
 }
 
@@ -69,8 +72,9 @@ export const COMPLEX_IS_FAFB = 'complex is the app type fafb writes, for repos t
 
 /** The data with the new type's slots set, still carrying the file it was
  *  read from: writeFaf then refuses to write over a file changed since. */
-export function withTypeSlots<T extends object>(data: T): T {
-  return carryFafSource(data, slotsForType(data as Record<string, unknown>)) as T;
+export function withTypeSlots<T extends object>(data: T, dir?: string): T {
+  const set = dir === undefined ? slotsForType(data as Record<string, unknown>) : slotsForTypeFromRepo(dir, data as Record<string, unknown>);
+  return carryFafSource(data, set) as T;
 }
 
 /** Each slot's value, by path (`stack.database` → `slotignored`). */

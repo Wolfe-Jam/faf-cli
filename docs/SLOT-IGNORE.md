@@ -31,7 +31,7 @@ What `faf auto` does with a typed `None`, `N/A`, `not applicable`, `unknown` or 
 - **A tech slot your app-type uses** (every slot except the 6 Ws): if it's a fact, fill the slot. When the repo has the fact, `faf auto` fills it in place of your words. With no fact, your words stay exactly as typed, comment included, and the slot counts as empty.
 - **A tech slot your app-type leaves out:** the app-type's decision is the fact. `faf auto` writes `slotignored` in place of your words (the comment stays). A real value there is kept.
 - **The 6 Ws** (`human_context.*`) are yours: `faf auto` never replaces typed words there; `faf go` asks for the empty ones.
-- The `library` type faf falls back to when a repo has no classifying signal (`type: library # found: no classifying signals — fallback`) decides no slot while its line carries that note. Set the type yourself, and it decides.
+- A repo with no named type is `base` (the 12 slots every app uses), or `custom` when it shows frontend or backend facts (`type: custom  # closest: backend`): `custom`'s slots are the ones the repo shows. A `library` written by an older faf-cli with the note `# found: no classifying signals — fallback` decides no slot while its line carries that note. Set the type yourself, and it decides.
 
 `faf score` prints one line per slot that holds typed words:
 

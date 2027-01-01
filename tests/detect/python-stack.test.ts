@@ -158,9 +158,9 @@ describe('BRAKE: Python apps and CLIs', () => {
     expect(detectProjectTypeWithRationale(dir).type).toBe('library');
   });
 
-  test('a bare requirements.txt classifies nothing: the fallback says so', () => {
+  test('a bare requirements.txt matches no named type: base', () => {
     const dir = repo({ 'requirements.txt': 'requests\n' });
-    expect(detectProjectTypeWithRationale(dir).found).toEqual(['no classifying signals — fallback']);
+    expect(detectProjectTypeWithRationale(dir)).toEqual({ type: 'base', found: [] });
     expect(detectLanguage(dir)).toBe('Python');
   });
 });

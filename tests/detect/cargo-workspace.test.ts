@@ -86,7 +86,7 @@ describe('BRAKE: a Cargo workspace reads the member that names the project (#269
       'beta/Cargo.toml': crate('beta'),
     }, 'mixed');
     expect(mainCrate(dir)).toBeNull();
-    expect(detectProjectTypeWithRationale(dir).found.join(' ')).toContain('fallback');
+    expect(detectProjectTypeWithRationale(dir).type).toBe('base');
     expect((detectStack(dir) as { project: { name: string } }).project.name).toBe('mixed');
   });
 

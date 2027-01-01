@@ -15,7 +15,7 @@
  * A `slotignored` written by hand into a slot the type counts is not a
  * ceiling: the kernel drops it (it counts markers, never the type), and
  * `faf auto` corrects it from the type (#336). It gets its own line, with no
- * percentage. A type faf does not know (or its `library` fallback) decides
+ * percentage. A type faf does not know (or an older faf-cli's `library` with its no-classifying-signals note) decides
  * nothing: no lines. Reads the text only; nothing is written.
  */
 import { parseDocument } from 'yaml';

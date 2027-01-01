@@ -201,9 +201,9 @@ describe('scanner', () => {
       expect(detectProjectType(testDir)).toBe('cli');
     });
 
-    test('Zig: build.zig with no entry file falls through to library default', () => {
+    test('Zig: build.zig with no entry file matches no named type: base', () => {
       writeFileSync(join(testDir, 'build.zig'), '');
-      expect(detectProjectType(testDir)).toBe('library');
+      expect(detectProjectType(testDir)).toBe('base');
     });
   });
 
