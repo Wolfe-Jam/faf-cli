@@ -362,16 +362,86 @@ function gradleDescription(build: string): string | null {
   return (m[1] ?? m[2] ?? m[3] ?? '').replace(/\\(.)/g, '$1');
 }
 
+/** JS `\s`, including the Unicode spaces a Gradle file may hold. */
+function isJsWs(ch: string): boolean {
+  return ch.length === 1 && /\s/.test(ch);
+}
+
+/** Horizontal whitespace: JS `\s` except the line breaks `^` with `m` honours. */
+function isHorizWs(ch: string): boolean {
+  return isJsWs(ch) && ch !== '\n' && ch !== '\r' && ch !== '\u2028' && ch !== '\u2029';
+}
+
+function isLineBreak(ch: string): boolean {
+  return ch === '\n' || ch === '\r' || ch === '\u2028' || ch === '\u2029';
+}
+
+function skipWhile(text: string, i: number, pred: (ch: string) => boolean): number {
+  while (i < text.length && pred(text[i]!)) {i++;}
+  return i;
+}
+
+/** Next `^` position under the `m` flag: start, or just after a line break. */
+function nextLineStart(text: string, i: number): number {
+  while (i < text.length && !isLineBreak(text[i]!)) {i++;}
+  return i < text.length ? i + 1 : text.length;
+}
+
+/**
+ * One `include` statement at `start`, as the old regex matched it:
+ * `include`, optional `(`, one or more quoted names, optional `)`.
+ * `end` is where the match stops; `group` is the argument text.
+ */
+function matchGradleInclude(text: string, start: number): { end: number; group: string } | null {
+  let i = skipWhile(text, start, isHorizWs);
+  if (!text.startsWith('include', i)) {return null;}
+  i += 'include'.length;
+  i = skipWhile(text, i, isJsWs);
+  if (text[i] === '(') {i++;}
+  const groupStart = i;
+  let found = 0;
+  while (i < text.length) {
+    let q = skipWhile(text, i, isJsWs);
+    const quote = text[q];
+    if (quote !== '"' && quote !== "'") {break;}
+    q++;
+    const nameStart = q;
+    while (q < text.length && text[q] !== '"' && text[q] !== "'" && text[q] !== '\n') {q++;}
+    if (q >= text.length || text[q] === '\n' || q === nameStart) {break;}
+    q++;
+    q = skipWhile(text, q, isJsWs);
+    if (text[q] === ',') {q++;}
+    i = q;
+    found++;
+  }
+  if (found === 0) {return null;}
+  const group = text.slice(groupStart, i);
+  if (text[i] === ')') {i++;}
+  return { end: i, group };
+}
+
 /** The sub-projects a settings.gradle(.kts) includes, as their folder paths
- *  (`:spring-boot-project:spring-boot` → spring-boot-project/spring-boot). */
-function gradleIncludes(settings: string): string[] {
+ *  (`:spring-boot-project:spring-boot` → spring-boot-project/spring-boot).
+ *  Walks the text once: a regex with nested `\s*` took seconds on a long
+ *  run of spaces after `include`. */
+export function gradleIncludes(settings: string): string[] {
   const out: string[] = [];
   const text = scanUpToLast(settings.replace(/\/\/[^\n]*/g, ''), '*/', (t) => t.replace(/\/\*[\s\S]*?\*\//g, ''));
-  for (const stmt of text.matchAll(/^[^\S\r\n\u2028\u2029]*include\s*\(?((?:\s*["'][^"'\n]+["']\s*,?)+)\)?/gm)) {
-    for (const q of stmt[1].matchAll(/["']([^"'\n]+)["']/g)) {
-      const path = q[1].replace(/^:/, '').replace(/:/g, '/');
-      if (path) {out.push(path);}
+  let i = 0;
+  while (i < text.length) {
+    const stmt = matchGradleInclude(text, i);
+    if (stmt) {
+      for (const q of stmt.group.matchAll(/["']([^"'\n]+)["']/g)) {
+        const path = q[1].replace(/^:/, '').replace(/:/g, '/');
+        if (path) {out.push(path);}
+      }
+      i = stmt.end;
+      if (i < text.length && !isLineBreak(text[i]!) && i > 0 && !isLineBreak(text[i - 1]!)) {
+        i = nextLineStart(text, i);
+      }
+      continue;
     }
+    i = nextLineStart(text, i);
   }
   return [...new Set(out)];
 }
@@ -483,6 +553,39 @@ function rootGemspec(dir: string): string | null {
   return specs.find(f => basename(f, '.gemspec') === basename(dir)) ?? (specs.length === 1 ? specs[0] : null);
 }
 
+/** The first `Gem::Specification.new … do |var|` on one line, as the old
+ *  regex matched it. Walks the text: nested `\s*` and `[^\n]*?` took
+ *  minutes on a long run of spaces after `new`. */
+function gemspecHead(content: string): { name: string | null; blockVar: string } | null {
+  const key = 'Gem::Specification.new';
+  let from = 0;
+  while (from < content.length) {
+    const at = content.indexOf(key, from);
+    if (at < 0) {return null;}
+    let i = skipWhile(content, at + key.length, isJsWs);
+    if (content[i] === '(') {
+      i++;
+      i = skipWhile(content, i, isJsWs);
+    }
+    let name: string | null = null;
+    const quote = content[i];
+    if (quote === '"' || quote === "'") {
+      let j = i + 1;
+      while (j < content.length && content[j] !== '"' && content[j] !== "'" && content[j] !== '\n') {j++;}
+      if (content[j] === quote && j > i + 1) {
+        name = content.slice(i + 1, j);
+        i = j + 1;
+      }
+    }
+    const lineEnd = content.indexOf('\n', i);
+    const line = content.slice(i, lineEnd < 0 ? content.length : lineEnd);
+    const block = /\bdo\s*\|\s*(\w+)\s*\|/.exec(line);
+    if (block) {return { name, blockVar: block[1]! };}
+    from = at + 1;
+  }
+  return null;
+}
+
 /** .gemspec: the spec's `name` (or `Gem::Specification.new 'name'`), and its
  *  `summary`, else its `description`. Only the spec's own block variable
  *  counts (`s.name`, not `author.name`). */
@@ -490,14 +593,14 @@ function rubyIdentity(dir: string): ManifestIdentity | null {
   const file = rootGemspec(dir);
   if (file === null) {return null;}
   const content = (readRepoFile(dir, file) ?? '').split('\n').filter(l => !/^\s*#/.test(l)).join('\n');
-  const head = content.match(/Gem::Specification\.new\s*\(?\s*(?:(["'])([^"'\n]+)\1)?[^\n]*?\bdo\s*\|\s*(\w+)\s*\|/);
-  const v = head?.[3] ?? '\\w+';
+  const head = gemspecHead(content);
+  const v = head?.blockVar ?? '\\w+';
   const field = (key: string) => {
     const at = content.search(new RegExp(`^[^\\S\\r\\n\\u2028\\u2029]*${v}\\.${key}\\s*=`, 'm'));
     return at < 0 ? null : rubyString(content.slice(at).replace(new RegExp(`^\\s*${v}\\.${key}\\s*=`), ''));
   };
   return {
-    name: declaredName(field('name') ?? head?.[2]),
+    name: declaredName(field('name') ?? head?.name),
     description: declaredText(field('summary')) ?? declaredText(field('description')),
     source: file,
   };

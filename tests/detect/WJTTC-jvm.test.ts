@@ -144,6 +144,7 @@ foo = { module = "com.acme:foo", version = "1.0" }
   test('parseSettingsIncludes', () => {
     expect(parseSettingsIncludes('include("app", "lib")\n')).toEqual(['app', 'lib']);
     expect(parseSettingsIncludes("include ':api'\n")).toContain('api');
+    expect(parseSettingsIncludes('include( "app" , "lib" )\n')).toEqual(['app', 'lib']);
   });
 });
 

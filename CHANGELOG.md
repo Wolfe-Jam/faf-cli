@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Gradle `include` and gemspec headers are read in linear time.** A `settings.gradle` or `.gemspec` with a long run of spaces after `include` or `Gem::Specification.new` could stall detection for seconds to minutes. The same names and modules are still read.
+- **CI pins third-party Actions to a commit SHA, installs npm packages with `--ignore-scripts`, and checks the actionlint tarball against its published SHA-256.** Official `actions/*` stay on version tags.
+
 ## [8.20.0] - 2026-12-30 — The Facts Edition
 
 `faf check --facts` tests project.faf against the repo: each fact matches, is a question for you, or is one only you can confirm.

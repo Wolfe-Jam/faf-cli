@@ -59,6 +59,9 @@ const HOSTILE: Array<[string, Record<string, string>]> = [
   ['pom-groupid-spaces', { 'pom.xml': '<project><dependency><groupId>' + fill(' ') + '</dependency></project>' }],
   ['csproj-outputtype-spaces', { 'Acme.csproj': '<Project Sdk="Microsoft.NET.Sdk"><OutputType>' + fill(' ') }],
   ['gemspec-blank-lines', { 'acme.gemspec': fill('\n') }],
+  ['gradle-settings-include-spaces', { 'build.gradle': '', 'settings.gradle': `include${' '.repeat(SIZE)}x` }],
+  ['gradle-settings-include-paren-spaces', { 'build.gradle': '', 'settings.gradle': `include(${' '.repeat(SIZE)}x` }],
+  ['gemspec-new-spaces', { 'acme.gemspec': `Gem::Specification.new${' '.repeat(SIZE)}x` }],
   ['cargo-many-dependency-tables', { 'Cargo.toml': '[package]\nname = "a"\nversion = "0.1.0"\n' + fill('[dependencies.a]\n \n') }],
   ['pyproject-unclosed-array', { 'pyproject.toml': '[project]\nname = "acme"\ndependencies = [\n' + fill('"a",\n') }],
 ];

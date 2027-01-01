@@ -151,21 +151,42 @@ function loadCatalog(root: string): Catalog {
   return parseVersionCatalog(body);
 }
 
+function skipJsWs(text: string, i: number): number {
+  while (i < text.length && /\s/.test(text[i]!)) {i++;}
+  return i;
+}
+
+function pushIncludeNames(mods: string[], inner: string): void {
+  for (const part of inner.split(',')) {
+    const name = part.replace(/['":\s]/g, '').replace(/^:/, '');
+    if (name) {mods.push(name.replace(/:/g, '/'));}
+  }
+}
+
 /** Parse settings.gradle(.kts) include lines → relative module paths. */
 export function parseSettingsIncludes(content: string): string[] {
   const mods: string[] = [];
   // include("app", "lib") or include 'app', 'lib' or include(":app")
-  for (const m of content.matchAll(/include\s*\(\s*([^)]+)\)/g)) {
-    for (const part of m[1].split(',')) {
-      const name = part.replace(/['":\s]/g, '').replace(/^:/, '');
-      if (name) {mods.push(name.replace(/:/g, '/'));}
+  // The parenthesised form is walked: `include(` plus a long run of spaces
+  // made `\s*` retry from every space when `)` never came.
+  let from = 0;
+  while (from < content.length) {
+    const at = content.indexOf('include', from);
+    if (at < 0) {break;}
+    let i = skipJsWs(content, at + 'include'.length);
+    if (content[i] === '(') {
+      i = skipJsWs(content, i + 1);
+      const close = content.indexOf(')', i);
+      if (close > i) {
+        pushIncludeNames(mods, content.slice(i, close));
+        from = close + 1;
+        continue;
+      }
     }
+    from = at + 1;
   }
   for (const m of content.matchAll(/include\s+((?:['"][^'"]+['"]\s*,?\s*)+)/g)) {
-    for (const part of m[1].split(',')) {
-      const name = part.replace(/['":\s]/g, '').replace(/^:/, '');
-      if (name) {mods.push(name.replace(/:/g, '/'));}
-    }
+    pushIncludeNames(mods, m[1]);
   }
   // project(":app").projectDir = file("applications/app")
   for (const m of content.matchAll(
