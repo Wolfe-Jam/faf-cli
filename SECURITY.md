@@ -29,7 +29,7 @@ faf-cli is local-first and conservative by design:
 - **No remote code execution** — it never runs shell commands or evaluates code from `.faf` files or user input.
 - **Safe YAML** — parsing uses the core schema only (no custom tags, no arbitrary object instantiation).
 - **Path-scoped** — file operations validate paths and stay within the project; read-only by default, writes require explicit commands.
-- **Network** — none by default. Network use is limited to explicit commands: `faf git` fetches the public repo you name, `ai analyze` sends `project.faf` to the Anthropic API, and the opt-in `bench --submit` flag posts a benchmark receipt to a public endpoint.
+- **Network** — none by default. Network use is limited to explicit commands: `faf git` fetches the repo you name (HTTP(S) on any host; Git may use configured credentials), `faf go --github` reads the repo description from the GitHub API and sends `GITHUB_TOKEN` or `GH_TOKEN` when set, `ai analyze` sends `project.faf` to the Anthropic API, and the opt-in `bench --submit` flag posts a benchmark receipt to a public endpoint.
 
 Dependencies are kept minimal (see `package.json`) and monitored via `npm audit` + Dependabot.
 
