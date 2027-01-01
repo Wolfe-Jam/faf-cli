@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Gradle `include` and gemspec headers are read in linear time.** A `settings.gradle` or `.gemspec` with a long run of spaces after `include` or `Gem::Specification.new` could stall detection for seconds to minutes. The same names and modules are still read.
-- **CI pins third-party Actions to a commit SHA, installs npm packages with `--ignore-scripts`, and checks the actionlint tarball against its published SHA-256.** Official `actions/*` stay on version tags.
+- **CI pins third-party Actions to a commit SHA, installs npm packages with `--ignore-scripts`, and checks the actionlint tarball against its published SHA-256.** Official `actions/*` stay on version tags. The Rust and Gradle recipe jobs keep the same action tags `faf taf setup` writes, so the proof that CI ran those steps still holds.
 
 ## [8.20.0] - 2026-12-30 — The Facts Edition
 
