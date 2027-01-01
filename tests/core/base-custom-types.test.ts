@@ -286,7 +286,13 @@ describe('BRAKE: review fixes on #376', () => {
     expect(out._meta).toEqual({ mine: true });
   });
 
-  test('a framework only in devDependencies is a tool: it never makes a repo custom', () => {
+  test('Tailwind in devDependencies is the app\'s CSS: it opens css_framework in a custom file', () => {
+    const dir = repo({ 'package.json': JSON.stringify({ name: 'shop', dependencies: { pg: '^8.0.0' }, devDependencies: { tailwindcss: '^4.0.0' } }), 'index.js': 'x\n' });
+    const out = updateExistingFaf(dir, fileOf('custom')) as Faf;
+    expect(out.stack.css_framework).toBe('Tailwind CSS');
+  });
+
+  test('a database framework only in devDependencies is a tool: it never makes a repo custom', () => {
     const out = assembleFreshFaf(repo({ 'package.json': JSON.stringify({ name: 'jobs', devDependencies: { prisma: '^5.0.0', '@types/pg': '^8.0.0' } }), 'index.js': 'x\n' })) as Faf & { project: Record<string, string> };
     expect(out.project.type).toBe('base');
     expect(out.stack.database).toBe('slotignored');

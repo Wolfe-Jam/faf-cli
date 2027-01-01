@@ -205,11 +205,14 @@ function typeOf(data: Record<string, unknown>): string | undefined {
 /** The repo's fact for each stack slot (field → value, '' for none): from
  *  detection, then the file-facts (docker-compose, Makefile …), then
  *  Turbo-Cat, first real value wins. A slot found under its Mk4 name counts.
- *  A framework detection found only in devDependencies (Prisma's CLI) is a
- *  tool, not a fact about the app (#340): it is left out. */
+ *  A database framework found only in devDependencies (Prisma's CLI) is a
+ *  tool, not the app's database (#340): database and connection leave it out.
+ *  Other dev dependencies are the app's (Tailwind builds its CSS). */
 function repoStackFacts(dir: string, detected: Record<string, string>, ...layers: Array<Record<string, unknown>>): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const [field, value] of Object.entries(detected)) {out[field] = isFact(value) && !runtimeBacked(dir, value) ? '' : value;}
+  const out: Record<string, string> = { ...detected };
+  for (const field of ['database', 'connection']) {
+    if (isFact(out[field]) && !runtimeBacked(dir, out[field])) {out[field] = '';}
+  }
   for (const slot of SLOTS) {
     if (!slot.path.startsWith('stack.')) {continue;}
     const field = slot.path.slice('stack.'.length);
