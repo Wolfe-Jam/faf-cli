@@ -37,7 +37,7 @@ jobs:
         run: npm audit --audit-level=moderate --omit=dev
 
       - name: Check for secrets
-        uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71
+        uses: trufflesecurity/trufflehog@3dc82c45120c916f3c5bbc5d56f4a75bbb70cb47
         with:
           path: ./
           base: ${{ github.event.repository.default_branch }}
