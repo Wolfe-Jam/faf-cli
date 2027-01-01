@@ -75,4 +75,11 @@ describe('BRAKE: hostile include and gemspec lines finish quickly', () => {
     expect(parseSettingsIncludes(text)).toEqual([]);
     expect(performance.now() - start).toBeLessThan(500);
   });
+
+  test('parseSettingsIncludes on repeated include( with no closer', () => {
+    const text = 'include('.repeat(50_000);
+    const start = performance.now();
+    expect(parseSettingsIncludes(text)).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
 });

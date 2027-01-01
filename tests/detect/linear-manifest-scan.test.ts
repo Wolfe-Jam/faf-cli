@@ -62,6 +62,8 @@ const HOSTILE: Array<[string, Record<string, string>]> = [
   ['gradle-settings-include-spaces', { 'build.gradle': '', 'settings.gradle': `include${' '.repeat(SIZE)}x` }],
   ['gradle-settings-include-paren-spaces', { 'build.gradle': '', 'settings.gradle': `include(${' '.repeat(SIZE)}x` }],
   ['gemspec-new-spaces', { 'acme.gemspec': `Gem::Specification.new${' '.repeat(SIZE)}x` }],
+  ['gradle-settings-include-paren-openers', { 'build.gradle': '', 'settings.gradle': fill('include(') }],
+  ['gemspec-new-openers', { 'acme.gemspec': fill('Gem::Specification.new ') }],
   ['cargo-many-dependency-tables', { 'Cargo.toml': '[package]\nname = "a"\nversion = "0.1.0"\n' + fill('[dependencies.a]\n \n') }],
   ['pyproject-unclosed-array', { 'pyproject.toml': '[project]\nname = "acme"\ndependencies = [\n' + fill('"a",\n') }],
 ];

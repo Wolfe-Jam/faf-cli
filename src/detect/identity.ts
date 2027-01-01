@@ -581,7 +581,8 @@ function gemspecHead(content: string): { name: string | null; blockVar: string }
     const line = content.slice(i, lineEnd < 0 ? content.length : lineEnd);
     const block = /\bdo\s*\|\s*(\w+)\s*\|/.exec(line);
     if (block) {return { name, blockVar: block[1]! };}
-    from = at + 1;
+    // A later header on this line can match only if `do |` still appears.
+    from = /\bdo\s*\|/.test(line) ? at + 1 : (lineEnd < 0 ? content.length : lineEnd + 1);
   }
   return null;
 }

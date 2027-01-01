@@ -177,6 +177,8 @@ export function parseSettingsIncludes(content: string): string[] {
     if (content[i] === '(') {
       i = skipJsWs(content, i + 1);
       const close = content.indexOf(')', i);
+      // No later `)` exists, so no later `include(` can match either.
+      if (close < 0) {break;}
       if (close > i) {
         pushIncludeNames(mods, content.slice(i, close));
         from = close + 1;
